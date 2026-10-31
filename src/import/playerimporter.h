@@ -74,10 +74,13 @@ class PlayerImporter {
     Items available_items() const;
   };
 
+  // The summary shown to the user. Messages never contain passwords or tokens.
   struct Result {
     bool success = true;
     Items imported;
-    QStringList messages;
+    QStringList messages;  // What was imported.
+    QStringList skipped;   // What was left out, and why.
+    QStringList dropped;   // Parts of smart playlists that were converted without them.
     QStringList errors;
     QString backup_dir;
   };
@@ -115,6 +118,9 @@ class PlayerImporter {
   // Returns the exit code for the process.
   static int ImportQuiet(const QString &player_option, const QString &items_option);
 
+  // Whether a settings key holds a password, a login token or another secret, these are never imported.
+  static bool IsSecretSettingKey(const QString &key);
+
   // The first start prompt is shown once.
   static bool FirstRunPromptDone();
   static void SetFirstRunPromptDone();
@@ -133,9 +139,15 @@ class PlayerImporter {
 
   static bool ImportStrawberrySettings(const Installation &installation, Result *result);
   static bool ImportClementineSettings(const Installation &installation, Result *result);
+  static void ListClementineOnlyServices(const Installation &installation, Result *result);
+  static void ConvertClementineDynamicPlaylists(QSqlDatabase &db, Result *result, QStringList *errors);
+  static void ConvertClementineSubsonicItems(QSqlDatabase &db, Result *result, QStringList *errors);
   static bool ImportStrawberryDatabase(const Installation &installation, const bool covers, Result *result);
   static bool ImportClementineDatabase(const Installation &installation, const bool covers, Result *result);
   static bool ImportCovers(const Installation &installation, Result *result);
+  static bool ImportStrawberrySmartPlaylists(const Installation &installation, Result *result);
+  static bool ImportClementineSmartPlaylists(const Installation &installation, Result *result);
+  static void ImportClementineServices(const Installation &installation, QSettings *source, Result *result);
 
   static QSettings *OpenSettings(const Installation &installation);
   static QString ClementineLanguage(const QString &language);

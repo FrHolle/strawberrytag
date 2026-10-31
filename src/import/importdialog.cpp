@@ -248,11 +248,24 @@ void ImportDialog::ShowResult(QWidget *parent, const PlayerImporter::Installatio
     text = tr("The import from %1 did not finish.").arg(installation.name);
   }
 
-  QStringList details = result.errors;
-  details << result.messages;
+  // Sections: errors, what was imported, what was skipped, what was dropped from smart playlists.
+  QString details;
+  const auto add_section = [&details](const QString &title, const QStringList &lines) {
+    if (lines.isEmpty()) return;
+    details += u"<p><b>"_s + title.toHtmlEscaped() + u"</b></p><ul style=\"margin-left: 12px; -qt-list-indent: 0;\">"_s;
+    for (const QString &line : lines) {
+      details += u"<li>"_s + line.toHtmlEscaped() + u"</li>"_s;
+    }
+    details += u"</ul>"_s;
+  };
+  add_section(tr("Errors"), result.errors);
+  add_section(tr("Imported"), result.messages);
+  add_section(tr("Skipped"), result.skipped);
+  add_section(tr("Dropped from smart playlists"), result.dropped);
 
   QMessageBox box(result.success ? QMessageBox::Information : QMessageBox::Warning, tr("Import from Strawberry / Clementine"), text, QMessageBox::Ok, parent);
-  box.setInformativeText(details.join(u"\n\n"_s));
+  box.setTextFormat(Qt::PlainText);
+  box.setInformativeText(details);
   box.exec();
 
 }
@@ -277,11 +290,13 @@ bool ImportDialog::ImportAtStartup(const CommandlineOptions &options, const bool
       const std::optional<PlayerImporter::Player> player = PlayerImporter::PlayerFromString(options.import_from());
       if (player.has_value()) dialog.SelectPlayer(player.value());
     }
+    PlayerImporter::Items requested_items = PlayerImporter::Item::All;
     if (!options.import_items().isEmpty()) {
       bool ok = false;
-      const PlayerImporter::Items requested_items = PlayerImporter::ItemsFromString(options.import_items(), &ok);
-      if (ok) dialog.SelectItems(requested_items);
+      requested_items = PlayerImporter::ItemsFromString(options.import_items(), &ok);
+      if (!ok) requested_items = PlayerImporter::Item::All;
     }
+    dialog.SelectItems(requested_items);
     dialog.exec();
     PlayerImporter::SetFirstRunPromptDone();
     return dialog.imported() & PlayerImporter::Item::Settings;

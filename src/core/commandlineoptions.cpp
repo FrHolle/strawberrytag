@@ -122,7 +122,12 @@ constexpr char kHelpText[] =
     "%36:\n"
     "      --import-from <player>  %37\n"
     "      --import-items <items>  %38\n"
-    "      --import-quiet          %39\n";
+    "      --import-quiet          %39\n"
+        "\n"
+    "%40:\n"
+    "      --export-settings <file>  %41\n"
+    "      --import-settings <file>  %42\n"
+    "      --reset-settings          %43\n";
 
 constexpr char kVersionText[] = "Strawberry %1";
 
@@ -146,6 +151,7 @@ CommandlineOptions::CommandlineOptions(int argc, char **argv)
       toggle_pretty_osd_(false),
       log_levels_(QLatin1String(logging::kDefaultLogLevels)),
       import_quiet_(false),
+      reset_settings_(false),
       restarted_(false) {
 
 #ifdef Q_OS_WIN32
@@ -232,6 +238,9 @@ bool CommandlineOptions::Parse() {
       { OPTSTR("import-from"), required_argument, nullptr, LongOptions::ImportFrom },
       { OPTSTR("import-items"), required_argument, nullptr, LongOptions::ImportItems },
       { OPTSTR("import-quiet"), no_argument, nullptr, LongOptions::ImportQuiet },
+      { OPTSTR("export-settings"), required_argument, nullptr, LongOptions::ExportSettings },
+      { OPTSTR("import-settings"), required_argument, nullptr, LongOptions::ImportSettings },
+      { OPTSTR("reset-settings"), no_argument, nullptr, LongOptions::ResetSettings },
       { OPTSTR("restarted"), no_argument, nullptr, LongOptions::Restarted },
       { nullptr, 0, nullptr, 0 }
   };
@@ -288,7 +297,11 @@ bool CommandlineOptions::Parse() {
                      QObject::tr("Import options"),
                      QObject::tr("Import from strawberry, clementine or auto before starting, Akousma must not be running"),
                      QObject::tr("Comma separated list of settings, collection, covers or all (the default)"),
-                     QObject::tr("Import without asking and exit, for installers")
+                     QObject::tr("Import without asking and exit, for installers"),
+                     QObject::tr("Settings options"),
+                     QObject::tr("Export the settings to a file, without passwords and logins, and exit"),
+                     QObject::tr("Back up the settings, replace them with an exported file and exit, Akousma must not be running"),
+                     QObject::tr("Back up the settings, reset them to the defaults and exit, Akousma must not be running")
                      );
 
         std::cout << translated_help_text.toLocal8Bit().constData();
@@ -398,6 +411,18 @@ bool CommandlineOptions::Parse() {
 
       case LongOptions::ImportQuiet:
         import_quiet_ = true;
+        break;
+
+      case LongOptions::ExportSettings:
+        export_settings_ = OptArgToString(optarg);
+        break;
+
+      case LongOptions::ImportSettings:
+        import_settings_ = OptArgToString(optarg);
+        break;
+
+      case LongOptions::ResetSettings:
+        reset_settings_ = true;
         break;
 
       case LongOptions::Restarted:

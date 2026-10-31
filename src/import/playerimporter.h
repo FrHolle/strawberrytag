@@ -121,6 +121,9 @@ class PlayerImporter {
   // Whether a settings key holds a password, a login token or another secret, these are never imported.
   static bool IsSecretSettingKey(const QString &key);
 
+  // Copies Akousma's settings (the settings file where there is one, and all values as settings.ini) to backup_dir.
+  static bool BackupSettings(const QString &backup_dir, QString *error);
+
   // The first start prompt is shown once.
   static bool FirstRunPromptDone();
   static void SetFirstRunPromptDone();
@@ -134,7 +137,6 @@ class PlayerImporter {
   static std::optional<Installation> DetectClementine(const QString &name, const QString &settings_file, const QString &config_dir);
   static void AddCoverDirs(Installation *installation, const QStringList &dir_names);
 
-  static bool BackupSettings(const QString &backup_dir, QString *error);
   static bool BackupDatabase(const QString &backup_dir, QString *error);
 
   static bool ImportStrawberrySettings(const Installation &installation, Result *result);

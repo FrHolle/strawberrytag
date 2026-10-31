@@ -33,6 +33,7 @@
 #include <QSettings>
 #include <QSystemTrayIcon>
 #include <QCheckBox>
+#include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
 #include <QComboBox>
@@ -43,7 +44,9 @@
 #include "core/settings.h"
 #include "settings/settingspage.h"
 #include "credentialsmanager/credentialsmanager.h"
+#include "settings/settingsdialog.h"
 #include "behavioursettingspage.h"
+#include "core/settingstransfer.h"
 #include "ui_behavioursettingspage.h"
 
 using namespace Qt::Literals::StringLiterals;
@@ -77,6 +80,14 @@ BehaviourSettingsPage::BehaviourSettingsPage(SettingsDialog *dialog, QWidget *pa
     ui_->combobox_credentials_backend->addItem(CredentialsManager::BackendDisplayName(credentials_backend), static_cast<int>(credentials_backend));
   }
   QObject::connect(ui_->combobox_credentials_backend, &QComboBox::currentIndexChanged, this, &BehaviourSettingsPage::CredentialsBackendChanged);
+  // Export, import and reset of all settings. Import and reset are done when Akousma starts again.
+  QObject::connect(ui_->button_export_settings, &QPushButton::clicked, this, [this]() { SettingsTransfer::ExportWithDialog(this); });
+  QObject::connect(ui_->button_import_settings, &QPushButton::clicked, this, [this]() {
+    if (SettingsTransfer::ImportWithDialog(this)) this->dialog()->RequestRestart();
+  });
+  QObject::connect(ui_->button_reset_settings, &QPushButton::clicked, this, [this]() {
+    if (SettingsTransfer::ResetWithDialog(this)) this->dialog()->RequestRestart();
+  });
 
 #ifdef Q_OS_MACOS
   ui_->checkbox_showtrayicon->hide();

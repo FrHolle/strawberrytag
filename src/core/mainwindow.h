@@ -241,6 +241,7 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   void AddStreamAccepted();
 
   void PlayingWidgetPositionChanged(const bool above_status_bar);
+  void RestartForSettingsChange();
 
 
   void ShowCoverManager();

@@ -543,6 +543,7 @@ set(SOURCES
   src/core/settings.cpp
   src/core/settingsmigration.cpp
   src/core/settingsprovider.cpp
+  src/core/settingstransfer.cpp
   src/core/signalchecker.cpp
   src/core/song.cpp
   src/core/songloader.cpp

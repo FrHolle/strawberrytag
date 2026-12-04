@@ -96,6 +96,11 @@ class TagTableEditor : public QDialog {
   void TagToTag();
   void ExtendedTags();
   void TagSources();
+  void Actions();
+  void QuickAction();
+  void RunActionGroup(const int index);
+  void ExportCsv();
+  void ExportHtml();
   void EditLyrics();
   void EditCoverAndDetails();
   void UpdateStatus();
@@ -104,6 +109,10 @@ class TagTableEditor : public QDialog {
  private:
   QList<int> SelectedRows() const;
   QList<int> SelectedOrAllRows() const;
+  // The selected or all rows in the order they are shown, and the visible columns in their shown order, for the export.
+  QList<int> RowsInViewOrder() const;
+  QList<int> VisibleColumns() const;
+  void Export(const bool html);
   void RunConverter(const TagConverterDialog::Mode mode);
   // Asks to save unsaved changes before an action which reads the files again, returns false when cancelled.
   bool MaybeSave(const QString &question);

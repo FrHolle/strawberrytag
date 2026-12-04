@@ -880,6 +880,9 @@ set(SOURCES
   src/tagtable/extendedtagsdialog.cpp
   src/tagtable/tagsourcesearch.cpp
   src/tagtable/tagsourcedialog.cpp
+  src/tagtable/tagactions.cpp
+  src/tagtable/tagactionsdialog.cpp
+  src/tagtable/tagexport.cpp
 
   src/osd/osdbase.cpp
   src/osd/osdpretty.cpp
@@ -1202,6 +1205,7 @@ set(HEADERS
   src/tagtable/extendedtagsdialog.h
   src/tagtable/tagsourcesearch.h
   src/tagtable/tagsourcedialog.h
+  src/tagtable/tagactionsdialog.h
 
   src/osd/osdbase.h
   src/osd/osdpretty.h

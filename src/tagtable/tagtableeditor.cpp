@@ -24,10 +24,15 @@
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QFormLayout>
+#include <QSplitter>
+#include <QScrollArea>
 #include <QTableView>
 #include <QHeaderView>
 #include <QSortFilterProxyModel>
 #include <QItemSelectionModel>
+#include <QComboBox>
+#include <QLineEdit>
 #include <QLabel>
 #include <QPushButton>
 #include <QToolBar>
@@ -41,6 +46,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QImage>
+#include <QPixmap>
 #include <QKeySequence>
 #include <QSet>
 
@@ -58,6 +65,11 @@ using std::make_shared;
 namespace {
 
 constexpr char kSettingsGroup[] = "TagTableEditor";
+constexpr int kMaxComboValues = 50;
+constexpr int kCoverSize = 160;
+
+QString KeepText() { return QObject::tr("<keep>"); }
+QString BlankText() { return QObject::tr("<blank>"); }
 
 }  // namespace
 
@@ -72,7 +84,10 @@ TagTableEditor::TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client
       action_save_(nullptr),
       action_undo_(nullptr),
       action_redo_(nullptr),
+      label_cover_(new QLabel(this)),
+      label_cover_info_(new QLabel(this)),
       label_status_(new QLabel(this)),
+      updating_field_panel_(false),
       save_pending_(0) {
 
   setWindowTitle(tr("Tag table"));
@@ -121,6 +136,48 @@ TagTableEditor::TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client
   toolbar_->addWidget(button_columns);
   layout->addWidget(toolbar_);
 
+  // Field panel
+  QWidget *panel = new QWidget(this);
+  QVBoxLayout *panel_layout = new QVBoxLayout(panel);
+  panel_layout->setContentsMargins(0, 0, 0, 0);
+  QFormLayout *form = new QFormLayout;
+  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+  for (const QString &field : TagTableModel::EditableFields()) {
+    QComboBox *combo = new QComboBox(panel);
+    combo->setEditable(true);
+    combo->setInsertPolicy(QComboBox::NoInsert);
+    combo->setMinimumWidth(200);
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    combo->setMinimumContentsLength(16);
+    form->addRow(TagTableModel::FieldTitle(field) + u':', combo);
+    field_combos_.insert(field, combo);
+    QObject::connect(combo, &QComboBox::editTextChanged, this, [this, field]() {
+      if (updating_field_panel_) return;
+      if (!field_panel_dirty_.contains(field)) field_panel_dirty_ << field;
+    });
+    QObject::connect(combo->lineEdit(), &QLineEdit::returnPressed, this, &TagTableEditor::ApplyFieldPanel);
+  }
+  panel_layout->addLayout(form);
+  QPushButton *button_apply = new QPushButton(tr("Apply to selected files"), panel);
+  button_apply->setToolTip(tr("Applies the fields which were changed above to all selected files, press Save to write them."));
+  QObject::connect(button_apply, &QPushButton::clicked, this, &TagTableEditor::ApplyFieldPanel);
+  panel_layout->addWidget(button_apply);
+
+  label_cover_->setFixedSize(kCoverSize, kCoverSize);
+  label_cover_->setAlignment(Qt::AlignCenter);
+  label_cover_->setFrameShape(QFrame::StyledPanel);
+  label_cover_info_->setWordWrap(true);
+  label_cover_info_->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+  panel_layout->addSpacing(8);
+  panel_layout->addWidget(label_cover_, 0, Qt::AlignHCenter);
+  panel_layout->addWidget(label_cover_info_);
+  panel_layout->addStretch();
+
+  QScrollArea *scroll = new QScrollArea(this);
+  scroll->setWidget(panel);
+  scroll->setWidgetResizable(true);
+  scroll->setMinimumWidth(300);
+
   // Table
   proxy_->setSourceModel(model_);
   proxy_->setSortRole(Qt::EditRole);
@@ -137,7 +194,13 @@ TagTableEditor::TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client
   table_->horizontalHeader()->setSectionsMovable(true);
   table_->horizontalHeader()->setStretchLastSection(true);
 
-  layout->addWidget(table_, 1);
+  QSplitter *splitter = new QSplitter(Qt::Horizontal, this);
+  splitter->addWidget(scroll);
+  splitter->addWidget(table_);
+  splitter->setStretchFactor(0, 0);
+  splitter->setStretchFactor(1, 1);
+  splitter->setObjectName(u"splitter"_s);
+  layout->addWidget(splitter, 1);
 
   QHBoxLayout *bottom = new QHBoxLayout;
   bottom->addWidget(label_status_, 1);
@@ -146,9 +209,10 @@ TagTableEditor::TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client
   bottom->addWidget(button_close);
   layout->addLayout(bottom);
 
-  QObject::connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &TagTableEditor::UpdateStatus);
+  QObject::connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &TagTableEditor::SelectionChanged);
   QObject::connect(model_, &TagTableModel::dataChanged, this, &TagTableEditor::UpdateStatus);
   QObject::connect(model_, &TagTableModel::modelReset, this, &TagTableEditor::UpdateStatus);
+  QObject::connect(model_->undo_stack(), &QUndoStack::indexChanged, this, &TagTableEditor::SelectionChanged);
 
   LoadSettings();
   UpdateStatus();
@@ -165,6 +229,9 @@ void TagTableEditor::LoadSettings() {
   s.beginGroup(QLatin1String(kSettingsGroup));
   if (s.contains("geometry")) restoreGeometry(s.value("geometry").toByteArray());
   if (s.contains("table_state")) table_->horizontalHeader()->restoreState(s.value("table_state").toByteArray());
+  if (QSplitter *splitter = findChild<QSplitter*>(u"splitter"_s)) {
+    if (s.contains("splitter_state")) splitter->restoreState(s.value("splitter_state").toByteArray());
+  }
   s.endGroup();
 
 }
@@ -175,6 +242,9 @@ void TagTableEditor::SaveSettings() {
   s.beginGroup(QLatin1String(kSettingsGroup));
   s.setValue("geometry", saveGeometry());
   s.setValue("table_state", table_->horizontalHeader()->saveState());
+  if (QSplitter *splitter = findChild<QSplitter*>(u"splitter"_s)) {
+    s.setValue("splitter_state", splitter->saveState());
+  }
   s.endGroup();
 
 }
@@ -204,6 +274,7 @@ bool TagTableEditor::SetSongs(const SongList &songs) {
     if (table_->columnWidth(column) > 320) table_->setColumnWidth(column, 320);
   }
   if (model_->rowCount() > 0) table_->selectRow(0);
+  SelectionChanged();
   UpdateStatus();
 
   return true;
@@ -229,6 +300,121 @@ Song TagTableEditor::ReloadSong(const Song &song) const {
     copy.set_synced_lyrics_storage_type(song.synced_lyrics_storage_type());
   }
   return copy;
+
+}
+
+QList<int> TagTableEditor::SelectedRows() const {
+
+  QList<int> rows;
+  const QModelIndexList indexes = table_->selectionModel()->selectedRows();
+  for (const QModelIndex &idx : indexes) {
+    rows << proxy_->mapToSource(idx).row();
+  }
+  std::sort(rows.begin(), rows.end());
+  return rows;
+
+}
+
+void TagTableEditor::SelectionChanged() {
+
+  const QList<int> rows = SelectedRows();
+
+  updating_field_panel_ = true;
+  field_panel_dirty_.clear();
+  for (auto it = field_combos_.constBegin(); it != field_combos_.constEnd(); ++it) {
+    const QString &field = it.key();
+    QComboBox *combo = it.value();
+    combo->clear();
+    combo->setEnabled(!rows.isEmpty());
+    if (rows.isEmpty()) continue;
+
+    QStringList values;
+    for (const int row : rows) {
+      const QString value = model_->Value(row, field);
+      if (!values.contains(value)) values << value;
+    }
+    const bool same = values.count() == 1;
+    combo->addItem(KeepText());
+    combo->addItem(BlankText());
+    QStringList sorted_values = values;
+    sorted_values.removeAll(QString());
+    sorted_values.sort(Qt::CaseInsensitive);
+    for (int i = 0; i < sorted_values.count() && i < kMaxComboValues; ++i) {
+      combo->addItem(sorted_values.at(i));
+    }
+    combo->setEditText(same ? values.first() : KeepText());
+    QFont font = combo->font();
+    font.setItalic(!same);
+    combo->lineEdit()->setFont(font);
+  }
+  updating_field_panel_ = false;
+
+  UpdateCoverPreview(rows);
+
+}
+
+void TagTableEditor::ApplyFieldPanel() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty() || field_panel_dirty_.isEmpty()) return;
+
+  QList<TagTableModel::Change> changes;
+  for (const QString &field : std::as_const(field_panel_dirty_)) {
+    QString value = field_combos_.value(field)->currentText();
+    if (value == KeepText()) continue;
+    if (value == BlankText()) value.clear();
+    if (field == "filename"_L1) {
+      if (value.isEmpty()) continue;
+      // The same name for several files in one directory would overwrite them when renaming.
+      if (rows.count() > 1) {
+        QMessageBox::warning(this, tr("Tag table"), tr("The same file name can't be set for several files."));
+        continue;
+      }
+    }
+    for (const int row : rows) {
+      changes << TagTableModel::Change{row, field, value};
+    }
+  }
+  field_panel_dirty_.clear();
+
+  model_->ApplyChanges(changes, tr("Edit %n file(s)", "", static_cast<int>(rows.count())));
+  SelectionChanged();
+
+}
+
+void TagTableEditor::UpdateCoverPreview(const QList<int> &rows) {
+
+  if (rows.isEmpty()) {
+    label_cover_->clear();
+    label_cover_info_->clear();
+    return;
+  }
+
+  int embedded = 0;
+  for (const int row : rows) {
+    if (model_->entry(row).current.art_embedded()) ++embedded;
+  }
+
+  const Song &song = model_->entry(rows.first()).current;
+  QImage image;
+  if (song.art_embedded()) {
+    tagreader_client_->LoadCoverImageBlocking(song.url().toLocalFile(), image);
+  }
+  if (image.isNull()) {
+    label_cover_->setText(tr("No embedded cover"));
+    label_cover_->setPixmap(QPixmap());
+  }
+  else {
+    label_cover_->setPixmap(QPixmap::fromImage(image.scaled(kCoverSize, kCoverSize, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+  }
+
+  QString info;
+  if (!image.isNull()) info = u"%1 x %2"_s.arg(image.width()).arg(image.height());
+  if (rows.count() > 1) {
+    if (!info.isEmpty()) info += u"\n"_s;
+    info += tr("%1 of %2 selected files have an embedded cover").arg(embedded).arg(rows.count());
+  }
+  label_cover_info_->setText(info);
 
 }
 
@@ -270,6 +456,7 @@ void TagTableEditor::ReloadRows(const QList<int> &rows) {
     model_->ResetRow(row, ReloadSong(model_->entry(row).original));
   }
   model_->undo_stack()->clear();
+  SelectionChanged();
   UpdateStatus();
 
 }
@@ -288,6 +475,9 @@ void TagTableEditor::Reload() {
 void TagTableEditor::Save() {
 
   if (save_pending_ > 0) return;
+
+  // Changes typed in the field panel which were not applied yet are applied first.
+  ApplyFieldPanel();
 
   if (!model_->HasChanges()) return;
 
@@ -420,6 +610,7 @@ void TagTableEditor::SaveFinished() {
   saved_songs_.clear();
   saved_collection_songs_.clear();
 
+  SelectionChanged();
   UpdateStatus();
 
 }

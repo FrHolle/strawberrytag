@@ -22,6 +22,7 @@
 
 #include <QDialog>
 #include <QList>
+#include <QMap>
 #include <QUrl>
 #include <QString>
 #include <QStringList>
@@ -31,6 +32,7 @@
 
 class QTableView;
 class QSortFilterProxyModel;
+class QComboBox;
 class QLabel;
 class QToolBar;
 class QAction;
@@ -41,7 +43,7 @@ class CollectionBackend;
 class TagTableModel;
 
 // A Mp3tag-like editor: the songs are shown in a table with one row per file, the tags can be edited in the cells,
-// the changes can be undone and are written to the files when saving.
+// or for all selected files at once in the field panel, where different values are shown as <keep>.
 class TagTableEditor : public QDialog {
   Q_OBJECT
 
@@ -66,17 +68,21 @@ class TagTableEditor : public QDialog {
   void closeEvent(QCloseEvent *e) override;
 
  private Q_SLOTS:
+  void SelectionChanged();
+  void ApplyFieldPanel();
   void Save();
   void Reload();
   void UpdateStatus();
 
  private:
+  QList<int> SelectedRows() const;
   // Asks to save unsaved changes before an action which reads the files again, returns false when cancelled.
   bool MaybeSave(const QString &question);
   // Reads the tags of a song again from its file, keeping the collection data like the ID and the play count.
   Song ReloadSong(const Song &song) const;
   void ReloadRows(const QList<int> &rows);
   void SaveFinished();
+  void UpdateCoverPreview(const QList<int> &rows);
   void LoadSettings();
   void SaveSettings();
 
@@ -90,7 +96,12 @@ class TagTableEditor : public QDialog {
   QAction *action_save_;
   QAction *action_undo_;
   QAction *action_redo_;
+  QMap<QString, QComboBox*> field_combos_;
+  QStringList field_panel_dirty_;
+  QLabel *label_cover_;
+  QLabel *label_cover_info_;
   QLabel *label_status_;
+  bool updating_field_panel_;
 
   // Saving state.
   int save_pending_;

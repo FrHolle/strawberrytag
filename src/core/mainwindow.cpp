@@ -3380,7 +3380,7 @@ TagEditor *MainWindow::CreateTagEditor() {
 
 TagTableEditor *MainWindow::CreateTagTableEditor() {
 
-  TagTableEditor *tag_table_editor = new TagTableEditor(app_->tagreader_client(), app_->collection_backend());
+  TagTableEditor *tag_table_editor = new TagTableEditor(app_->network(), app_->tagreader_client(), app_->collection_backend(), app_->albumcover_loader(), app_->current_albumcover_loader(), app_->cover_providers(), app_->lyrics_providers(), app_->streaming_services());
   QObject::connect(tag_table_editor, &TagTableEditor::Error, this, &MainWindow::ShowErrorDialog);
   QObject::connect(tag_table_editor, &TagTableEditor::SongsSaved, this, &MainWindow::TagTableSongsSaved);
   return tag_table_editor;

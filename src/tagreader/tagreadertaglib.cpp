@@ -2786,6 +2786,97 @@ TagReaderResult TagReaderTagLib::SaveLyricsToFile(const QString &filename, const
 
 }
 
+TagReaderResult TagReaderTagLib::ReadProperties(const QString &filename, QMap<QString, QStringList> *properties) const {
+
+  if (filename.isEmpty()) {
+    return TagReaderResult::ErrorCode::FilenameMissing;
+  }
+
+  if (!QFile::exists(filename)) {
+    return TagReaderResult::ErrorCode::FileDoesNotExist;
+  }
+
+  ScopedPtr<TagLib::IOStream> stream(factory_->GetReadOnlyStream(filename));
+  ScopedPtr<TagLib::FileRef> fileref(factory_->GetFileRef(&*stream));
+  if (!fileref || fileref->isNull() || !fileref->file()) {
+    qLog(Error) << "TagLib could not open file" << filename;
+    return TagReaderResult::ErrorCode::FileOpenError;
+  }
+
+  properties->clear();
+  const TagLib::PropertyMap map = fileref->file()->properties();
+  for (TagLib::PropertyMap::ConstIterator it = map.begin(); it != map.end(); ++it) {
+    QStringList values;
+    for (const TagLib::String &value : it->second) {
+      values << TagLibStringToQString(value);
+    }
+    properties->insert(TagLibStringToQString(it->first).toUpper(), values);
+  }
+
+  return TagReaderResult::ErrorCode::Success;
+
+}
+
+TagReaderResult TagReaderTagLib::WriteProperties(const QString &filename, const QMap<QString, QStringList> &properties, QStringList *unsupported_keys) const {
+
+  if (filename.isEmpty()) {
+    return TagReaderResult::ErrorCode::FilenameMissing;
+  }
+
+  qLog(Debug) << "Writing properties to" << filename;
+
+  if (!QFile::exists(filename)) {
+    return TagReaderResult::ErrorCode::FileDoesNotExist;
+  }
+
+  FileWriteGuard write_guard(filename);
+  if (!write_guard.Init()) {
+    return TagReaderResult::ErrorCode::FileOpenError;
+  }
+
+  ScopedPtr<TagLib::IOStream> stream(factory_->GetReadWriteStream(write_guard.working_filename()));
+  ScopedPtr<TagLib::FileRef> fileref(factory_->GetFileRef(&*stream));
+  if (!fileref || fileref->isNull() || !fileref->file()) {
+    qLog(Error) << "TagLib could not open file" << write_guard.working_filename();
+    return TagReaderResult::ErrorCode::FileOpenError;
+  }
+
+  TagLib::PropertyMap map;
+  for (QMap<QString, QStringList>::const_iterator it = properties.constBegin(); it != properties.constEnd(); ++it) {
+    const QString key = it.key().trimmed().toUpper();
+    if (key.isEmpty()) continue;
+    TagLib::StringList values;
+    for (const QString &value : it.value()) {
+      values.append(QStringToTagLibString(value));
+    }
+    if (values.isEmpty()) continue;
+    map.insert(QStringToTagLibString(key), values);
+  }
+
+  const TagLib::PropertyMap rejected = fileref->file()->setProperties(map);
+  if (unsupported_keys) {
+    unsupported_keys->clear();
+    for (TagLib::PropertyMap::ConstIterator it = rejected.begin(); it != rejected.end(); ++it) {
+      *unsupported_keys << TagLibStringToQString(it->first);
+    }
+  }
+
+  const bool success = SaveFile(&*fileref);
+  if (!success) {
+    qLog(Error) << "TagLib hasn't been able to save file" << write_guard.working_filename();
+  }
+
+  fileref.reset();
+  stream.reset();
+  if (success && !write_guard.Commit()) {
+    qLog(Error) << "Failed to write edited file back to" << filename;
+    return TagReaderResult::ErrorCode::FileSaveError;
+  }
+
+  return success ? TagReaderResult::ErrorCode::Success : TagReaderResult::ErrorCode::FileSaveError;
+
+}
+
 TagLib::String TagReaderTagLib::TagLibStringListToSlashSeparatedString(const TagLib::StringList &taglib_string_list, const uint begin_index) {
 
   TagLib::String result_string;

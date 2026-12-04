@@ -618,6 +618,20 @@ TagReaderReplyPtr TagReaderClient::SaveSongLyricsAsync(const QString &filename, 
 
 }
 
+TagReaderResult TagReaderClient::ReadPropertiesBlocking(const QString &filename, QMap<QString, QStringList> *properties) {
+
+  const TagReaderFileLocks::Locker l(&file_locks_, filename, TagReaderFileLocks::Mode::Read);
+  return tagreader_.ReadProperties(filename, properties);
+
+}
+
+TagReaderResult TagReaderClient::WritePropertiesBlocking(const QString &filename, const QMap<QString, QStringList> &properties, QStringList *unsupported_keys) {
+
+  const TagReaderFileLocks::Locker l(&file_locks_, filename, TagReaderFileLocks::Mode::Write);
+  return tagreader_.WriteProperties(filename, properties, unsupported_keys);
+
+}
+
 TagReaderResult TagReaderClient::SaveSongSyncedLyricsBlocking(const QString &filename, const QString &synced_lyrics) {
 
   const TagReaderFileLocks::Locker l(&file_locks_, filename, TagReaderFileLocks::Mode::Write);

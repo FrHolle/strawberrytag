@@ -57,8 +57,11 @@
 #include "tagreader/tagreaderreply.h"
 #include "tagreader/tagreaderresult.h"
 #include "collection/collectionbackend.h"
+#include "songeditor/tageditor.h"
+#include "songeditor/lyricseditor.h"
 #include "tagtablemodel.h"
 #include "tagconverterdialog.h"
+#include "extendedtagsdialog.h"
 
 using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
@@ -74,10 +77,24 @@ QString BlankText() { return QObject::tr("<blank>"); }
 
 }  // namespace
 
-TagTableEditor::TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client, const SharedPtr<CollectionBackend> collection_backend, QWidget *parent)
+TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
+                               const SharedPtr<TagReaderClient> tagreader_client,
+                               const SharedPtr<CollectionBackend> collection_backend,
+                               const SharedPtr<AlbumCoverLoader> albumcover_loader,
+                               const SharedPtr<CurrentAlbumCoverLoader> current_albumcover_loader,
+                               const SharedPtr<CoverProviders> cover_providers,
+                               const SharedPtr<LyricsProviders> lyrics_providers,
+                               const SharedPtr<StreamingServices> streaming_services,
+                               QWidget *parent)
     : QDialog(parent),
+      network_(network),
       tagreader_client_(tagreader_client),
       collection_backend_(collection_backend),
+      albumcover_loader_(albumcover_loader),
+      current_albumcover_loader_(current_albumcover_loader),
+      cover_providers_(cover_providers),
+      lyrics_providers_(lyrics_providers),
+      streaming_services_(streaming_services),
       model_(new TagTableModel(this)),
       proxy_(new QSortFilterProxyModel(this)),
       table_(new QTableView(this)),
@@ -130,6 +147,10 @@ TagTableEditor::TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client
   button_converters->setMenu(menu_converters);
   toolbar_->addWidget(button_converters);
 
+  QAction *action_extended = toolbar_->addAction(IconLoader::Load(u"document-properties"_s), tr("Extended tags..."), this, &TagTableEditor::ExtendedTags);
+  action_extended->setShortcut(Qt::ALT | Qt::Key_T);
+  toolbar_->addAction(IconLoader::Load(u"view-media-lyrics"_s), tr("Lyrics..."), this, &TagTableEditor::EditLyrics);
+  toolbar_->addAction(IconLoader::Load(u"edit-rename"_s), tr("Cover and details..."), this, &TagTableEditor::EditCoverAndDetails);
   toolbar_->addSeparator();
 
   QToolButton *button_columns = new QToolButton(this);
@@ -494,6 +515,96 @@ bool TagTableEditor::MaybeSave(const QString &question) {
   Save();
   // Saving the tags is asynchronous, the action continues when it's finished, the user can start it again.
   return false;
+
+}
+
+void TagTableEditor::ExtendedTags() {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty()) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before editing the extended tags. Save them now?"))) return;
+
+  QStringList filenames;
+  for (const int row : rows) {
+    filenames << model_->entry(row).current.url().toLocalFile();
+  }
+
+  ExtendedTagsDialog dialog(tagreader_client_, filenames, this);
+  if (dialog.exec() != QDialog::Accepted || dialog.written_files().isEmpty()) return;
+
+  ReloadRows(rows);
+
+  // The extended tags can include fields of the collection, like the title, so the collection is updated.
+  SongList collection_songs;
+  QList<QUrl> urls;
+  SongList songs;
+  for (const int row : rows) {
+    const Song &song = model_->entry(row).current;
+    urls << song.url();
+    songs << song;
+    if (song.is_local_collection_song()) collection_songs << song;
+  }
+  if (!collection_songs.isEmpty()) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
+  Q_EMIT SongsSaved(urls, songs);
+
+}
+
+void TagTableEditor::EditLyrics() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before editing the lyrics. Save them now?"))) return;
+
+  if (!lyrics_editor_) {
+    lyrics_editor_.reset(new LyricsEditor(tagreader_client_, collection_backend_, lyrics_providers_, this));
+    QObject::connect(&*lyrics_editor_, &LyricsEditor::Error, this, &TagTableEditor::Error);
+    QObject::connect(&*lyrics_editor_, &LyricsEditor::accepted, this, &TagTableEditor::SubEditorAccepted);
+  }
+
+  SongList songs;
+  for (const int row : rows) songs << model_->entry(row).current;
+  if (lyrics_editor_->SetSongs(songs)) {
+    sub_editor_rows_ = rows;
+  }
+  lyrics_editor_->show();
+  lyrics_editor_->raise();
+
+}
+
+void TagTableEditor::EditCoverAndDetails() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before editing the cover. Save them now?"))) return;
+
+  if (!tag_editor_) {
+    tag_editor_.reset(new TagEditor(network_, tagreader_client_, collection_backend_, albumcover_loader_, current_albumcover_loader_, cover_providers_, lyrics_providers_, streaming_services_, this));
+    QObject::connect(&*tag_editor_, &TagEditor::Error, this, &TagTableEditor::Error);
+    QObject::connect(&*tag_editor_, &TagEditor::accepted, this, &TagTableEditor::SubEditorAccepted);
+  }
+
+  SongList songs;
+  for (const int row : rows) songs << model_->entry(row).current;
+  if (tag_editor_->SetSongs(songs)) {
+    sub_editor_rows_ = rows;
+  }
+  tag_editor_->show();
+  tag_editor_->raise();
+
+}
+
+void TagTableEditor::SubEditorAccepted() {
+
+  // The lyrics editor and the tag editor update the collection themselves, the rows are read again to show the changes.
+  QList<int> rows;
+  for (const int row : std::as_const(sub_editor_rows_)) {
+    if (row < model_->rowCount()) rows << row;
+  }
+  sub_editor_rows_.clear();
+  if (rows.isEmpty()) return;
+
+  // The editors save asynchronously, so the songs from the collection are not updated yet, the files are read again.
+  ReloadRows(rows);
 
 }
 

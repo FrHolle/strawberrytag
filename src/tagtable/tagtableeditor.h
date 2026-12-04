@@ -28,6 +28,7 @@
 #include <QStringList>
 
 #include "includes/shared_ptr.h"
+#include "includes/scoped_ptr.h"
 #include "core/song.h"
 #include "tagconverterdialog.h"
 
@@ -39,18 +40,34 @@ class QToolBar;
 class QAction;
 class QCloseEvent;
 
+class NetworkAccessManager;
 class TagReaderClient;
 class CollectionBackend;
+class AlbumCoverLoader;
+class CurrentAlbumCoverLoader;
+class CoverProviders;
+class LyricsProviders;
+class StreamingServices;
+class TagEditor;
+class LyricsEditor;
 class TagTableModel;
 
 // A Mp3tag-like editor: the songs are shown in a table with one row per file, the tags can be edited in the cells,
 // or for all selected files at once in the field panel, where different values are shown as <keep>.
-// It has the converters filename - tag, tag - filename and tag - tag.
+// It has the converters filename - tag, tag - filename and tag - tag, the extended tags, and opens the lyrics editor and the tag editor for the cover.
 class TagTableEditor : public QDialog {
   Q_OBJECT
 
  public:
-  explicit TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client, const SharedPtr<CollectionBackend> collection_backend, QWidget *parent = nullptr);
+  explicit TagTableEditor(const SharedPtr<NetworkAccessManager> network,
+                          const SharedPtr<TagReaderClient> tagreader_client,
+                          const SharedPtr<CollectionBackend> collection_backend,
+                          const SharedPtr<AlbumCoverLoader> albumcover_loader,
+                          const SharedPtr<CurrentAlbumCoverLoader> current_albumcover_loader,
+                          const SharedPtr<CoverProviders> cover_providers,
+                          const SharedPtr<LyricsProviders> lyrics_providers,
+                          const SharedPtr<StreamingServices> streaming_services,
+                          QWidget *parent = nullptr);
   ~TagTableEditor() override;
 
   // Returns whether a song can be edited in the tag table: a local file which is not part of a cue sheet.
@@ -77,7 +94,11 @@ class TagTableEditor : public QDialog {
   void FilenameToTag();
   void TagToFilename();
   void TagToTag();
+  void ExtendedTags();
+  void EditLyrics();
+  void EditCoverAndDetails();
   void UpdateStatus();
+  void SubEditorAccepted();
 
  private:
   QList<int> SelectedRows() const;
@@ -93,8 +114,14 @@ class TagTableEditor : public QDialog {
   void LoadSettings();
   void SaveSettings();
 
+  const SharedPtr<NetworkAccessManager> network_;
   const SharedPtr<TagReaderClient> tagreader_client_;
   const SharedPtr<CollectionBackend> collection_backend_;
+  const SharedPtr<AlbumCoverLoader> albumcover_loader_;
+  const SharedPtr<CurrentAlbumCoverLoader> current_albumcover_loader_;
+  const SharedPtr<CoverProviders> cover_providers_;
+  const SharedPtr<LyricsProviders> lyrics_providers_;
+  const SharedPtr<StreamingServices> streaming_services_;
 
   TagTableModel *model_;
   QSortFilterProxyModel *proxy_;
@@ -109,6 +136,10 @@ class TagTableEditor : public QDialog {
   QLabel *label_cover_info_;
   QLabel *label_status_;
   bool updating_field_panel_;
+
+  ScopedPtr<TagEditor> tag_editor_;
+  ScopedPtr<LyricsEditor> lyrics_editor_;
+  QList<int> sub_editor_rows_;
 
   // Saving state.
   int save_pending_;

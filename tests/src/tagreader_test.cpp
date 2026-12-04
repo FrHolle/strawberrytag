@@ -4402,6 +4402,45 @@ TEST_F(TagReaderTest, TestDSDIFFKeepsID3v2VersionWhenSaving) {
 
 }
 
+
 #endif
+
+// The extended tags of the tag table: all text fields as a property map, a custom field is added, kept and removed, the standard fields stay readable.
+TEST_F(TagReaderTest, TestReadWriteProperties) {
+
+  for (const QString &resource : {u":/audio/strawberry.mp3"_s, u":/audio/strawberry.flac"_s, u":/audio/strawberry.ogg"_s, u":/audio/strawberry.m4a"_s}) {
+    SCOPED_TRACE(resource.toStdString());
+    TemporaryResource r(resource);
+
+    QMap<QString, QStringList> properties;
+    ASSERT_TRUE(tagreader_client_->ReadPropertiesBlocking(r.fileName(), &properties).success());
+
+    properties.insert(u"TITLE"_s, QStringList() << u"Extended title"_s);
+    properties.insert(u"ARTIST"_s, QStringList() << u"Artist A"_s << u"Artist B"_s);
+    properties.insert(u"ISRC"_s, QStringList() << u"DEA620900001"_s);
+    properties.insert(u"MUSICBRAINZ_ALBUMID"_s, QStringList() << u"1c5f4b3a-0000-4000-8000-000000000000"_s);
+    QStringList unsupported;
+    ASSERT_TRUE(tagreader_client_->WritePropertiesBlocking(r.fileName(), properties, &unsupported).success());
+    EXPECT_TRUE(unsupported.isEmpty()) << unsupported.join(u", "_s).toStdString();
+
+    QMap<QString, QStringList> read_properties;
+    ASSERT_TRUE(tagreader_client_->ReadPropertiesBlocking(r.fileName(), &read_properties).success());
+    EXPECT_EQ(read_properties.value(u"TITLE"_s), QStringList() << u"Extended title"_s);
+    EXPECT_EQ(read_properties.value(u"ARTIST"_s), QStringList() << u"Artist A"_s << u"Artist B"_s);
+    EXPECT_EQ(read_properties.value(u"ISRC"_s), QStringList() << u"DEA620900001"_s);
+    EXPECT_EQ(read_properties.value(u"MUSICBRAINZ_ALBUMID"_s), QStringList() << u"1c5f4b3a-0000-4000-8000-000000000000"_s);
+
+    const Song song = ReadSongFromFile(r.fileName());
+    EXPECT_EQ(song.title(), u"Extended title"_s);
+
+    read_properties.remove(u"ISRC"_s);
+    ASSERT_TRUE(tagreader_client_->WritePropertiesBlocking(r.fileName(), read_properties).success());
+    QMap<QString, QStringList> removed_properties;
+    ASSERT_TRUE(tagreader_client_->ReadPropertiesBlocking(r.fileName(), &removed_properties).success());
+    EXPECT_FALSE(removed_properties.contains(u"ISRC"_s));
+    EXPECT_EQ(removed_properties.value(u"TITLE"_s), QStringList() << u"Extended title"_s);
+  }
+
+}
 
 }  // namespace

@@ -33,6 +33,8 @@
 #cmakedefine HAVE_GSTFASTSPECTRUM
 #cmakedefine HAVE_WAVEFORM
 #cmakedefine HAVE_EBUR128
+#cmakedefine HAVE_AVIF
+#cmakedefine HAVE_JXL
 #cmakedefine HAVE_GLOBALSHORTCUTS
 #cmakedefine HAVE_X11_GLOBALSHORTCUTS
 #cmakedefine HAVE_KGLOBALACCEL_GLOBALSHORTCUTS

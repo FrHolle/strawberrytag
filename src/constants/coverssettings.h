@@ -31,11 +31,15 @@ constexpr char kSavePattern[] = "save_pattern";
 constexpr char kSaveOverwrite[] = "save_overwrite";
 constexpr char kSaveLowercase[] = "save_lowercase";
 constexpr char kSaveReplaceSpaces[] = "save_replace_spaces";
+constexpr char kSaveFormat[] = "save_format";
+constexpr char kSaveQuality[] = "save_quality";
 
 constexpr char kDefaultSavePattern[] = "%albumartist-%album";
 constexpr bool kDefaultSaveOverwrite = false;
 constexpr bool kDefaultSaveLowercase = false;
 constexpr bool kDefaultSaveReplaceSpaces = false;
+constexpr char kDefaultSaveFormat[] = "jpg";
+constexpr int kDefaultSaveQuality = 90;
 
 }  // namespace CoversSettings
 

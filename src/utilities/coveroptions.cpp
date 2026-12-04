@@ -19,4 +19,4 @@
 
 #include "coveroptions.h"
 
-CoverOptions::CoverOptions() : cover_type(CoverType::Cache), cover_filename(CoverFilename::Hash), cover_overwrite(false), cover_lowercase(true), cover_replace_spaces(true) {}
+CoverOptions::CoverOptions() : cover_type(CoverType::Cache), cover_filename(CoverFilename::Hash), cover_overwrite(false), cover_lowercase(true), cover_replace_spaces(true), cover_format(QStringLiteral("jpg")), cover_quality(90) {}

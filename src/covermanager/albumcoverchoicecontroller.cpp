@@ -166,6 +166,7 @@ void AlbumCoverChoiceController::ReloadSettings() {
   cover_options_.cover_lowercase = s.value(CoversSettings::kSaveLowercase, CoversSettings::kDefaultSaveLowercase).toBool();
   cover_options_.cover_replace_spaces = s.value(CoversSettings::kSaveReplaceSpaces, CoversSettings::kDefaultSaveReplaceSpaces).toBool();
   s.endGroup();
+  CoverUtils::LoadSaveFormat(&cover_options_.cover_format, &cover_options_.cover_quality);
 
   cover_types_ = AlbumCoverLoaderOptions::LoadTypes();
 
@@ -252,7 +253,7 @@ void AlbumCoverChoiceController::SaveCoverToFileManual(const Song &song, const A
   if (!song.effective_albumartist().isEmpty()) {
     initial_file_name = initial_file_name + song.effective_albumartist();
   }
-  initial_file_name = initial_file_name + QLatin1Char('-') + (song.effective_album().isEmpty() ? tr("unknown") : song.effective_album()) + ".jpg"_L1;
+  initial_file_name = initial_file_name + QLatin1Char('-') + (song.effective_album().isEmpty() ? tr("unknown") : song.effective_album()) + QLatin1Char('.') + cover_options_.cover_format;
   initial_file_name = initial_file_name.toLower();
   static const QRegularExpression regex_whitespaces(u"\\s"_s);
   initial_file_name.replace(regex_whitespaces, u"-"_s);
@@ -272,7 +273,7 @@ bool AlbumCoverChoiceController::SaveCoverToChosenFile(const QString &filename, 
   QString save_filename = filename;
   QFileInfo fileinfo(save_filename);
   if (fileinfo.suffix().isEmpty()) {
-    save_filename.append(".jpg"_L1);
+    save_filename.append(QLatin1Char('.') + cover_options_.cover_format);
     fileinfo.setFile(save_filename);
     // The file dialog only asked about overwriting the file without the extension.
     if (fileinfo.exists()) {
@@ -285,7 +286,9 @@ bool AlbumCoverChoiceController::SaveCoverToChosenFile(const QString &filename, 
   const QByteArray suffix = fileinfo.suffix().toUtf8().toLower();
   const QByteArray format = QImageWriter::supportedImageFormats().contains(suffix) ? suffix : QByteArray("jpg");
 
-  if (result.is_jpeg() && (format == "jpg" || format == "jpeg")) {
+  // Data already in the format of the file is written as it is.
+  const QString data_format = ImageUtils::CoverImageFormatFromMimeType(result.mime_type);
+  if (!result.image_data.isEmpty() && !data_format.isEmpty() && data_format == ImageUtils::CoverImageFormatFromMimeType(ImageUtils::CoverImageFormatMimeType(QString::fromLatin1(format)))) {
     QSaveFile file(save_filename);
     if (!file.open(QIODevice::WriteOnly)) {
       qLog(Error) << "Failed to open cover file" << save_filename << "for writing:" << file.errorString();
@@ -305,7 +308,7 @@ bool AlbumCoverChoiceController::SaveCoverToChosenFile(const QString &filename, 
   if (image.isNull() && !result.image_data.isEmpty()) {
     image.loadFromData(result.image_data);
   }
-  if (!image.save(save_filename, format.constData())) {
+  if (!image.save(save_filename, format.constData(), cover_options_.cover_quality)) {
     qLog(Error) << "Failed writing cover to file" << save_filename;
     Q_EMIT Error(tr("Failed writing cover to file %1.").arg(save_filename));
     return false;
@@ -687,7 +690,7 @@ void AlbumCoverChoiceController::AlbumCoverFetched(const quint64 id, const Album
         SaveCoverEmbeddedToCollectionSongs(song, result);
         continue;
       }
-      const QString cover_filepath = CoverUtils::CoverFilePath(cover_options_, song.source(), song.effective_albumartist(), song.effective_album(), song.album_id(), QFileInfo(song.url().toLocalFile()).path(), result.cover_url, u"jpg"_s);
+      const QString cover_filepath = CoverUtils::CoverFilePath(cover_options_, song.source(), song.effective_albumartist(), song.effective_album(), song.album_id(), QFileInfo(song.url().toLocalFile()).path(), result.cover_url, cover_options_.cover_format);
       if (!cover_urls.contains(cover_filepath)) {
         cover_urls.insert(cover_filepath, SaveCoverToFileAutomatic(&song, result));
       }
@@ -850,7 +853,7 @@ QUrl AlbumCoverChoiceController::SaveCoverToFileAutomatic(const Song::Source sou
                                                           const AlbumCoverImageResult &result,
                                                           const bool force_overwrite) {
 
-  QString filepath = CoverUtils::CoverFilePath(cover_options_, source, artist, album, album_id, album_dir, result.cover_url, u"jpg"_s);
+  QString filepath = CoverUtils::CoverFilePath(cover_options_, source, artist, album, album_id, album_dir, result.cover_url, cover_options_.cover_format);
   if (filepath.isEmpty()) return QUrl();
 
   QFile file(filepath);
@@ -863,11 +866,13 @@ QUrl AlbumCoverChoiceController::SaveCoverToFileAutomatic(const Song::Source sou
     filepath = file.fileName();
   }
 
-  if (!result.image_data.isEmpty() && result.is_jpeg()) {
+  // The cover is saved in the format from the settings, data in another format is converted.
+  const QByteArray image_data = CoverDataInSaveFormat(result);
+  if (!image_data.isEmpty()) {
     QSaveFile save_file(filepath);
     if (save_file.open(QIODevice::WriteOnly)) {
       // A short write is a failure too, QSaveFile discards the file if it is not committed, so an existing cover is not left truncated.
-      if (save_file.write(result.image_data) == result.image_data.size() && save_file.commit()) {
+      if (save_file.write(image_data) == image_data.size() && save_file.commit()) {
         return QUrl::fromLocalFile(filepath);
       }
       qLog(Error) << "Failed to write cover to file" << filepath << save_file.errorString();
@@ -879,9 +884,8 @@ QUrl AlbumCoverChoiceController::SaveCoverToFileAutomatic(const Song::Source sou
     }
   }
   else {
-    if (result.image.save(filepath, "JPG")) {
-      return QUrl::fromLocalFile(filepath);
-    }
+    qLog(Error) << "Could not encode the cover as" << ImageUtils::CoverImageFormatName(cover_options_.cover_format) << "for" << filepath;
+    Q_EMIT Error(tr("Could not save the cover as %1 to file %2.").arg(ImageUtils::CoverImageFormatName(cover_options_.cover_format), filepath));
   }
 
   return QUrl();
@@ -891,13 +895,14 @@ QUrl AlbumCoverChoiceController::SaveCoverToFileAutomatic(const Song::Source sou
 void AlbumCoverChoiceController::SaveCoverEmbeddedToCollectionSongs(const Song &song, const AlbumCoverImageResult &result) {
 
   // Empty cover data removes the embedded cover, so a result with only an image, like an image dropped on the cover, is encoded first, otherwise the existing embedded covers would be removed instead.
+  // Image data in another format is converted to the format from the settings by the tagreader, outside the main thread.
   if (result.image_data.isEmpty() && !result.image.isNull()) {
-    const QByteArray image_data = ImageUtils::SaveImageToJpegData(result.image);
+    const QByteArray image_data = CoverDataInSaveFormat(result);
     if (image_data.isEmpty()) {
       qLog(Error) << "Could not encode the cover image for" << song.url();
       return;
     }
-    SaveCoverEmbeddedToCollectionSongs(song, QString(), image_data, u"image/jpeg"_s);
+    SaveCoverEmbeddedToCollectionSongs(song, QString(), image_data, ImageUtils::CoverImageFormatMimeType(cover_options_.cover_format));
     return;
   }
 
@@ -941,7 +946,10 @@ void AlbumCoverChoiceController::SaveCoverEmbeddedToSong(const Song &song, const
   QMutexLocker l(&mutex_cover_save_tasks_);
   cover_save_tasks_.append(song);
   const bool art_embedded = !cover_filename.isEmpty() || !image_data.isEmpty();
-  TagReaderReplyPtr reply = tagreader_client_->SaveCoverAsync(song.url().toLocalFile(), SaveTagCoverData(cover_filename, image_data, mime_type));
+  SaveTagCoverData save_tag_cover_data(cover_filename, image_data, mime_type);
+  save_tag_cover_data.cover_format = cover_options_.cover_format;
+  save_tag_cover_data.cover_quality = cover_options_.cover_quality;
+  TagReaderReplyPtr reply = tagreader_client_->SaveCoverAsync(song.url().toLocalFile(), save_tag_cover_data);
   SharedPtr<QMetaObject::Connection> connection = make_shared<QMetaObject::Connection>();
   *connection = QObject::connect(&*reply, &TagReaderReply::Finished, this, [this, reply, song, art_embedded, connection]() {
     SaveEmbeddedCoverFinished(reply, song, art_embedded);
@@ -952,7 +960,7 @@ void AlbumCoverChoiceController::SaveCoverEmbeddedToSong(const Song &song, const
 
 bool AlbumCoverChoiceController::IsKnownImageExtension(const QString &suffix) {
 
-  static const QSet<QString> extensions = {u"png"_s, u"jpg"_s, u"jpeg"_s, u"bmp"_s, u"gif"_s, u"xpm"_s, u"pbm"_s, u"pgm"_s, u"ppm"_s, u"xbm"_s};
+  static const QSet<QString> extensions = {u"png"_s, u"jpg"_s, u"jpeg"_s, u"bmp"_s, u"gif"_s, u"xpm"_s, u"pbm"_s, u"pgm"_s, u"ppm"_s, u"xbm"_s, u"webp"_s, u"avif"_s, u"jxl"_s};
 
   return extensions.contains(suffix);
 
@@ -1046,5 +1054,22 @@ void AlbumCoverChoiceController::SaveEmbeddedCoverFinished(TagReaderReplyPtr rep
   }
 
   Q_EMIT EmbeddedCoverSaved(song, reply->success());
+
+}
+
+QByteArray AlbumCoverChoiceController::CoverDataInSaveFormat(const AlbumCoverImageResult &result) const {
+
+  // Data in the format from the settings is used as it is, when it can be decoded, since the mimetype can be wrong and the data can be corrupt.
+  const QString &cover_format = cover_options_.cover_format;
+  QImage image = result.image;
+  if (!result.image_data.isEmpty()) {
+    if (ImageUtils::CoverImageFormatFromMimeType(result.mime_type) == cover_format) {
+      QImage data_image;
+      if (data_image.loadFromData(result.image_data, cover_format.toLatin1().constData())) return result.image_data;
+    }
+    if (image.isNull()) image.loadFromData(result.image_data);
+  }
+
+  return ImageUtils::SaveImageToData(image, cover_format, cover_options_.cover_quality);
 
 }

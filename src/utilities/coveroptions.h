@@ -43,6 +43,9 @@ class CoverOptions {
   bool cover_overwrite;
   bool cover_lowercase;
   bool cover_replace_spaces;
+  // File extension of the image format covers are saved in, and the quality from 1 to 100 for that format.
+  QString cover_format;
+  int cover_quality;
 };
 
 #endif  // COVEROPTIONS_H

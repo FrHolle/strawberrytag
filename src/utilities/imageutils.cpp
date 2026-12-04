@@ -25,6 +25,7 @@
 #include <QBuffer>
 #include <QImage>
 #include <QImageReader>
+#include <QImageWriter>
 #include <QPainter>
 #include <QSize>
 
@@ -96,6 +97,108 @@ QByteArray ImageUtils::FileToJpegData(const QString &filename) {
       image_data = SaveImageToJpegData(image);
     }
   }
+
+  return image_data;
+
+}
+
+namespace {
+
+struct CoverImageFormat {
+  const char *extension;
+  const char *name;
+  const char *mimetype;
+  const char *qt_format;
+};
+
+constexpr CoverImageFormat kCoverImageFormats[] = {
+  { "jpg", "JPEG", "image/jpeg", "jpeg" },
+  { "png", "PNG", "image/png", "png" },
+  { "webp", "WebP", "image/webp", "webp" },
+  { "avif", "AVIF", "image/avif", "avif" },
+  { "jxl", "JPEG XL", "image/jxl", "jxl" },
+};
+
+const CoverImageFormat *FindCoverImageFormat(const QString &extension) {
+
+  const QString lower_extension = extension.toLower();
+  if (lower_extension == "jpeg"_L1) return &kCoverImageFormats[0];
+  for (const CoverImageFormat &format : kCoverImageFormats) {
+    if (lower_extension == QLatin1String(format.extension)) return &format;
+  }
+
+  return nullptr;
+
+}
+
+}  // namespace
+
+QStringList ImageUtils::CoverImageFormats() {
+
+  QStringList formats;
+  for (const CoverImageFormat &format : kCoverImageFormats) {
+    if (CoverImageFormatSupported(QLatin1String(format.extension))) {
+      formats << QLatin1String(format.extension);
+    }
+  }
+
+  return formats;
+
+}
+
+bool ImageUtils::CoverImageFormatSupported(const QString &extension) {
+
+  const CoverImageFormat *format = FindCoverImageFormat(extension);
+  if (!format) return false;
+
+  // Covers are both read and written, a format is only offered when Qt can do both.
+  static const QList<QByteArray> writer_formats = QImageWriter::supportedImageFormats();
+  static const QList<QByteArray> reader_formats = QImageReader::supportedImageFormats();
+
+  return writer_formats.contains(format->qt_format) && reader_formats.contains(format->qt_format);
+
+}
+
+QString ImageUtils::CoverImageFormatName(const QString &extension) {
+
+  const CoverImageFormat *format = FindCoverImageFormat(extension);
+  return format ? QLatin1String(format->name) : extension.toUpper();
+
+}
+
+QString ImageUtils::CoverImageFormatMimeType(const QString &extension) {
+
+  const CoverImageFormat *format = FindCoverImageFormat(extension);
+  return format ? QLatin1String(format->mimetype) : QString();
+
+}
+
+QString ImageUtils::CoverImageFormatFromMimeType(const QString &mimetype) {
+
+  for (const CoverImageFormat &format : kCoverImageFormats) {
+    if (mimetype.compare(QLatin1String(format.mimetype), Qt::CaseInsensitive) == 0) {
+      return QLatin1String(format.extension);
+    }
+  }
+
+  return QString();
+
+}
+
+QByteArray ImageUtils::SaveImageToData(const QImage &image, const QString &extension, const int quality) {
+
+  if (image.isNull()) return QByteArray();
+
+  const CoverImageFormat *format = FindCoverImageFormat(extension);
+  if (!format || !CoverImageFormatSupported(extension)) return QByteArray();
+
+  QByteArray image_data;
+  QBuffer buffer(&image_data);
+  if (!buffer.open(QIODevice::WriteOnly)) return QByteArray();
+  // Formats without transparency would get a black background.
+  const QImage save_image = (qstrcmp(format->qt_format, "jpeg") == 0 && image.hasAlphaChannel()) ? image.convertToFormat(QImage::Format_RGB32) : image;
+  if (!save_image.save(&buffer, format->qt_format, quality)) return QByteArray();
+  buffer.close();
 
   return image_data;
 

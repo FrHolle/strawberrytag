@@ -212,6 +212,7 @@ class AlbumCoverChoiceController : public QWidget {
   void LoadCurrentAlbumCover(const Song &song);
 
   static bool IsKnownImageExtension(const QString &suffix);
+  QByteArray CoverDataInSaveFormat(const AlbumCoverImageResult &result) const;
   static bool IsInCoverCache(const Song::Source source, const QString &filename);
   bool DeleteCoverFile(const Song::Source source, const QUrl &url, const ConfirmedCoverFiles &confirmed_files);
 

@@ -195,6 +195,8 @@ endif()
 pkg_check_modules(CHROMAPRINT IMPORTED_TARGET libchromaprint>=1.4)
 pkg_check_modules(FFTW3 IMPORTED_TARGET fftw3)
 pkg_check_modules(LIBEBUR128 IMPORTED_TARGET libebur128)
+pkg_check_modules(LIBAVIF IMPORTED_TARGET libavif>=1.0)
+pkg_check_modules(LIBJXL IMPORTED_TARGET libjxl>=0.7 libjxl_threads>=0.7)
 pkg_check_modules(LIBGPOD IMPORTED_TARGET libgpod-1.0>=0.7.92)
 pkg_check_modules(LIBMTP IMPORTED_TARGET libmtp>=1.0)
 pkg_check_modules(GDK_PIXBUF IMPORTED_TARGET gdk-pixbuf-2.0)
@@ -408,6 +410,15 @@ optional_component(WAVEFORM ON "Waveform")
 
 optional_component(EBUR128 ON "EBU R 128 loudness normalization"
   DEPENDS "libebur128" LIBEBUR128_FOUND
+)
+
+# AVIF and JPEG XL are only enabled by default when the libraries are found, since they are not available everywhere.
+optional_component(AVIF ${LIBAVIF_FOUND} "AVIF cover images"
+  DEPENDS "libavif" LIBAVIF_FOUND
+)
+
+optional_component(JXL ${LIBJXL_FOUND} "JPEG XL cover images"
+  DEPENDS "libjxl" LIBJXL_FOUND
 )
 
 if(APPLE)
@@ -1528,6 +1539,28 @@ if(HAVE_EBUR128)
   list(APPEND SOURCES src/engine/ebur128analysis.cpp)
 endif()
 
+# The image format plugins are built into Strawberry as static Qt plugins, since Qt has no AVIF and JPEG XL support of its own.
+if(HAVE_AVIF)
+  list(APPEND SOURCES src/imageformats/avifimagehandler.cpp src/imageformats/avifimageplugin.cpp)
+endif()
+
+if(HAVE_JXL)
+  list(APPEND SOURCES src/imageformats/jxlimagehandler.cpp src/imageformats/jxlimageplugin.cpp)
+endif()
+
+set(IMAGEFORMAT_PLUGIN_HEADERS)
+if(HAVE_AVIF)
+  list(APPEND IMAGEFORMAT_PLUGIN_HEADERS src/imageformats/avifimageplugin.h)
+endif()
+if(HAVE_JXL)
+  list(APPEND IMAGEFORMAT_PLUGIN_HEADERS src/imageformats/jxlimageplugin.h)
+endif()
+if(IMAGEFORMAT_PLUGIN_HEADERS)
+  qt_wrap_cpp(IMAGEFORMAT_PLUGIN_MOC ${IMAGEFORMAT_PLUGIN_HEADERS})
+  set_source_files_properties(${IMAGEFORMAT_PLUGIN_MOC} PROPERTIES COMPILE_DEFINITIONS QT_STATICPLUGIN)
+  list(APPEND SOURCES ${IMAGEFORMAT_PLUGIN_MOC})
+endif()
+
 if(HAVE_DBUS)
   list(APPEND SOURCES src/core/sleepinhibitor.cpp src/osd/osddbus.cpp)
   list(APPEND HEADERS src/core/sleepinhibitor.h src/osd/osddbus.h)
@@ -1879,6 +1912,8 @@ target_link_libraries(strawberry_lib PUBLIC
   $<$<BOOL:${HAVE_CHROMAPRINT}>:PkgConfig::CHROMAPRINT>
   $<$<BOOL:${HAVE_GSTFASTSPECTRUM}>:PkgConfig::FFTW3>
   $<$<BOOL:${HAVE_EBUR128}>:PkgConfig::LIBEBUR128>
+  $<$<BOOL:${HAVE_AVIF}>:PkgConfig::LIBAVIF>
+  $<$<BOOL:${HAVE_JXL}>:PkgConfig::LIBJXL>
   $<$<BOOL:${HAVE_X11_GLOBALSHORTCUTS}>:X11::X11_xcb>
   $<$<BOOL:${HAVE_LAYERSHELLQT}>:LayerShellQt::Interface PkgConfig::WAYLAND_CLIENT>
   $<$<BOOL:${HAVE_GIO}>:PkgConfig::GIO>

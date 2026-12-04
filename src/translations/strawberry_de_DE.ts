@@ -8561,6 +8561,34 @@ Möchten Sie wirklich fortfahren?</translation>
       <source>The tag table has unsaved changes. Discard them?</source>
       <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Verwerfen?</translation>
     </message>
+    <message>
+      <source>Online tag sources...</source>
+      <translation>Online-Tag-Quellen...</translation>
+    </message>
+    <message>
+      <source>The tag table has unsaved changes. They need to be saved before searching online. Save them now?</source>
+      <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Sie müssen vor der Online-Suche gespeichert werden. Jetzt speichern?</translation>
+    </message>
+    <message>
+      <source>Writing tags...</source>
+      <translation>Tags werden geschrieben...</translation>
+    </message>
+    <message>
+      <source>Could not embed the cover in %1: %2</source>
+      <translation>Cover konnte nicht in %1 eingebettet werden: %2</translation>
+    </message>
+    <message>
+      <source>Could not save the cover to %1</source>
+      <translation>Cover konnte nicht nach %1 gespeichert werden</translation>
+    </message>
+    <message>
+      <source>Tag sources</source>
+      <translation>Tag-Quellen</translation>
+    </message>
+    <message>
+      <source>The tags were applied to the tag table, press Save to write them to the files.</source>
+      <translation>Die Tags wurden in die Tag-Tabelle übernommen, mit Speichern werden sie in die Dateien geschrieben.</translation>
+    </message>
   </context>
   <context>
     <name>TagTableModel</name>
@@ -8663,6 +8691,169 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>Edit %1</source>
       <translation>%1 bearbeiten</translation>
+    </message>
+  </context>
+  <context>
+    <name>TagSourceDialog</name>
+    <message>
+      <source>Search</source>
+      <translation>Suchen</translation>
+    </message>
+    <message>
+      <source>Discogs token:</source>
+      <translation>Discogs-Token:</translation>
+    </message>
+    <message>
+      <source>A Discogs personal access token is needed, it can be created on discogs.com under Settings - Developers.</source>
+      <translation>Ein persönlicher Discogs-Zugangstoken wird benötigt, er kann auf discogs.com unter Settings - Developers erstellt werden.</translation>
+    </message>
+    <message>
+      <source>Apply the cover</source>
+      <translation>Cover übernehmen</translation>
+    </message>
+    <message>
+      <source>Embed the cover in the files</source>
+      <translation>Cover in die Dateien einbetten</translation>
+    </message>
+    <message>
+      <source>Save the cover as cover.jpg in the album directory</source>
+      <translation>Cover als cover.jpg im Albumordner speichern</translation>
+    </message>
+    <message>
+      <source>Tag sources</source>
+      <translation>Tag-Quellen</translation>
+    </message>
+    <message>
+      <source>Source:</source>
+      <translation>Quelle:</translation>
+    </message>
+    <message>
+      <source>Artist:</source>
+      <translation>Interpret:</translation>
+    </message>
+    <message>
+      <source>Album:</source>
+      <translation>Album:</translation>
+    </message>
+    <message>
+      <source>Release</source>
+      <translation>Veröffentlichung</translation>
+    </message>
+    <message>
+      <source>Artist</source>
+      <translation>Interpret</translation>
+    </message>
+    <message>
+      <source>Year</source>
+      <translation>Jahr</translation>
+    </message>
+    <message>
+      <source>Country</source>
+      <translation>Land</translation>
+    </message>
+    <message>
+      <source>Format</source>
+      <translation>Format</translation>
+    </message>
+    <message>
+      <source>Tracks</source>
+      <translation>Titel</translation>
+    </message>
+    <message>
+      <source>Label</source>
+      <translation>Label</translation>
+    </message>
+    <message>
+      <source>File</source>
+      <translation>Datei</translation>
+    </message>
+    <message>
+      <source>Track</source>
+      <translation>Titel-Nr.</translation>
+    </message>
+    <message>
+      <source>Title</source>
+      <translation>Titel</translation>
+    </message>
+    <message>
+      <source>Length</source>
+      <translation>Länge</translation>
+    </message>
+    <message>
+      <source>Move up</source>
+      <translation>Nach oben</translation>
+    </message>
+    <message>
+      <source>Move down</source>
+      <translation>Nach unten</translation>
+    </message>
+    <message>
+      <source>Match by track number</source>
+      <translation>Nach Titelnummer zuordnen</translation>
+    </message>
+    <message>
+      <source>Match in order</source>
+      <translation>Der Reihe nach zuordnen</translation>
+    </message>
+    <message>
+      <source>Fields to apply:</source>
+      <translation>Zu übernehmende Felder:</translation>
+    </message>
+    <message>
+      <source>Cover</source>
+      <translation>Cover</translation>
+    </message>
+    <message>
+      <source>Apply</source>
+      <translation>Übernehmen</translation>
+    </message>
+    <message>
+      <source>Enter an artist or an album.</source>
+      <translation>Bitte einen Interpreten oder ein Album eingeben.</translation>
+    </message>
+    <message>
+      <source>Searching...</source>
+      <translation>Suche läuft...</translation>
+    </message>
+    <message>
+      <source>Search failed: %1</source>
+      <translation>Suche fehlgeschlagen: %1</translation>
+    </message>
+    <message>
+      <source>No releases found.</source>
+      <translation>Keine Veröffentlichungen gefunden.</translation>
+    </message>
+    <message>
+      <source>%1 releases found.</source>
+      <translation>%1 Veröffentlichungen gefunden.</translation>
+    </message>
+    <message>
+      <source>Loading the tracks...</source>
+      <translation>Titel werden geladen...</translation>
+    </message>
+    <message>
+      <source>Loading the cover...</source>
+      <translation>Cover wird geladen...</translation>
+    </message>
+    <message>
+      <source>No cover</source>
+      <translation>Kein Cover</translation>
+    </message>
+    <message>
+      <source>%1 files, %2 tracks.</source>
+      <translation>%1 Dateien, %2 Titel.</translation>
+    </message>
+    <message>
+      <source>The release has fewer tracks than files are selected, the files without a track are not changed.</source>
+      <translation>Die Veröffentlichung hat weniger Titel als Dateien ausgewählt sind, Dateien ohne Titel werden nicht geändert.</translation>
+    </message>
+    <message>
+      <source>Match by length</source>
+      <translation>Nach Länge zuordnen</translation>
+    </message>
+    <message>
+      <source>Drag the files to change which track they get.</source>
+      <translation>Dateien ziehen, um zu ändern, welchen Titel sie bekommen.</translation>
     </message>
   </context>
 </TS>

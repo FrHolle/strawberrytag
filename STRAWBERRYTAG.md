@@ -37,6 +37,21 @@ löschen – auch für mehrere Dateien gleichzeitig (`<keep>`). Mehrere Werte
 werden mit `\\` getrennt. Eingebettete Cover und synchronisierte Lyrics
 bleiben erhalten.
 
+## Online-Tag-Quellen (Alt+S)
+
+Textsuche nach Interpret + Album bei **MusicBrainz** (ohne Anmeldung) oder
+**Discogs** (persönlicher Token von discogs.com → Settings → Developers).
+
+- Release-Liste mit Jahr, Land, Format, Titelanzahl und Label.
+- Zuordnung der markierten Dateien zu den Titeln: nach Titelnummer, nach
+  Dateiname, nach Länge, mit Nach oben/unten oder per Drag & Drop.
+- Auswahl der zu übernehmenden Felder (Titel, Interpret, Album,
+  Album-Interpret, Titel-Nr., CD-Nr. bei mehreren CDs, Jahr, Genre).
+- Cover der Release: in alle Dateien einbetten und/oder als `cover.jpg` im
+  Albumordner speichern. Das Cover wird sofort geschrieben, die Tags landen
+  in der Tabelle und werden mit **Speichern** geschrieben.
+- MusicBrainz wird auf eine Anfrage pro Sekunde gedrosselt.
+
 ## Lyrics und Cover
 
 - **Lyrics...** öffnet den Lyrics-Editor für die markierten Dateien:
@@ -56,4 +71,4 @@ cmake --build build -j$(nproc)
 Unter Linux Mint 22 wird KDSingleApplication ≥ 1.1.0 benötigt
 (`-DCMAKE_PREFIX_PATH=$HOME/.local` nach eigenem Build).
 
-Tests: `cmake --build build --target tagformatparser_test tagtableeditor_test tagreader_test`
+Tests: `cmake --build build --target tagformatparser_test tagtableeditor_test tagsourcesearch_test tagreader_test`

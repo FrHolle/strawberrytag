@@ -146,6 +146,8 @@ DE = {
   'Move down': 'Nach unten',
   'Match by track number': 'Nach Titelnummer zuordnen',
   'Match in order': 'Der Reihe nach zuordnen',
+  'Match by length': 'Nach Länge zuordnen',
+  'Drag the files to change which track they get.': 'Dateien ziehen, um zu ändern, welchen Titel sie bekommen.',
   'Enter an artist or an album.': 'Bitte einen Interpreten oder ein Album eingeben.',
   'No releases found.': 'Keine Veröffentlichungen gefunden.',
   '%1 releases found.': '%1 Veröffentlichungen gefunden.',

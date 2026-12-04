@@ -29,7 +29,7 @@
 #include <QHeaderView>
 #include <QDialogButtonBox>
 #include <QPushButton>
-#include <QSettings>
+#include "core/settings.h"
 
 #include "tagformatparser.h"
 
@@ -81,7 +81,7 @@ TagConverterDialog::TagConverterDialog(const Mode mode, TagTableModel *model, co
   combobox_pattern_->setInsertPolicy(QComboBox::NoInsert);
   combobox_pattern_->setMinimumWidth(420);
 
-  QSettings s;
+  Settings s;
   s.beginGroup(QLatin1String(kSettingsGroup));
   QStringList history = s.value(SettingsKey()).toStringList();
   if (combobox_target_) {
@@ -249,7 +249,7 @@ void TagConverterDialog::UpdatePreview() {
 void TagConverterDialog::accept() {
 
   // Remember the pattern at the top of the history.
-  QSettings s;
+  Settings s;
   s.beginGroup(QLatin1String(kSettingsGroup));
   QStringList history = s.value(SettingsKey()).toStringList();
   history.removeAll(Pattern());

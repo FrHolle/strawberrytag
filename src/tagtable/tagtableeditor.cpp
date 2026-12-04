@@ -41,7 +41,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QUndoStack>
-#include <QSettings>
+#include "core/settings.h"
 #include <QCloseEvent>
 #include <QFile>
 #include <QFileInfo>
@@ -62,6 +62,11 @@
 #include "tagtablemodel.h"
 #include "tagconverterdialog.h"
 #include "extendedtagsdialog.h"
+#include "tagsourcedialog.h"
+#include "core/networkaccessmanager.h"
+#include "tagreader/savetagcoverdata.h"
+#include <QProgressDialog>
+#include <QBuffer>
 
 using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
@@ -149,6 +154,8 @@ TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
 
   QAction *action_extended = toolbar_->addAction(IconLoader::Load(u"document-properties"_s), tr("Extended tags..."), this, &TagTableEditor::ExtendedTags);
   action_extended->setShortcut(Qt::ALT | Qt::Key_T);
+  QAction *action_sources = toolbar_->addAction(IconLoader::Load(u"search"_s), tr("Online tag sources..."), this, &TagTableEditor::TagSources);
+  action_sources->setShortcut(Qt::ALT | Qt::Key_S);
   toolbar_->addAction(IconLoader::Load(u"view-media-lyrics"_s), tr("Lyrics..."), this, &TagTableEditor::EditLyrics);
   toolbar_->addAction(IconLoader::Load(u"edit-rename"_s), tr("Cover and details..."), this, &TagTableEditor::EditCoverAndDetails);
   toolbar_->addSeparator();
@@ -263,7 +270,7 @@ TagTableEditor::~TagTableEditor() {
 
 void TagTableEditor::LoadSettings() {
 
-  QSettings s;
+  Settings s;
   s.beginGroup(QLatin1String(kSettingsGroup));
   if (s.contains("geometry")) restoreGeometry(s.value("geometry").toByteArray());
   if (s.contains("table_state")) table_->horizontalHeader()->restoreState(s.value("table_state").toByteArray());
@@ -276,7 +283,7 @@ void TagTableEditor::LoadSettings() {
 
 void TagTableEditor::SaveSettings() {
 
-  QSettings s;
+  Settings s;
   s.beginGroup(QLatin1String(kSettingsGroup));
   s.setValue("geometry", saveGeometry());
   s.setValue("table_state", table_->horizontalHeader()->saveState());
@@ -546,6 +553,72 @@ void TagTableEditor::ExtendedTags() {
   }
   if (!collection_songs.isEmpty()) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
   Q_EMIT SongsSaved(urls, songs);
+
+}
+
+void TagTableEditor::TagSources() {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty() || !network_) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before searching online. Save them now?"))) return;
+
+  TagSourceDialog dialog(&*network_, model_, rows, this);
+  if (dialog.exec() != QDialog::Accepted) return;
+
+  const QList<TagTableModel::Change> changes = dialog.Changes();
+
+  // The cover is written to the files right away, the tags go to the table and are written when saving.
+  if (dialog.apply_cover()) {
+    QStringList errors;
+    if (dialog.embed_cover()) {
+      QProgressDialog progress(tr("Writing tags..."), QString(), 0, static_cast<int>(rows.count()), this);
+      progress.setWindowModality(Qt::WindowModal);
+      progress.setMinimumDuration(500);
+      for (int i = 0; i < rows.count(); ++i) {
+        progress.setValue(i);
+        const QString filename = model_->entry(rows.at(i)).current.url().toLocalFile();
+        const TagReaderResult result = tagreader_client_->SaveCoverBlocking(filename, SaveTagCoverData(dialog.cover_data(), dialog.cover_mimetype()));
+        if (!result.success()) errors << tr("Could not embed the cover in %1: %2").arg(filename, result.error_string());
+      }
+      progress.setValue(static_cast<int>(rows.count()));
+    }
+    if (dialog.save_cover_file()) {
+      QSet<QString> directories;
+      for (const int row : rows) {
+        directories << QFileInfo(model_->entry(row).current.url().toLocalFile()).path();
+      }
+      // The cover is saved as JPEG, an image in another format is converted.
+      QByteArray jpeg_data = dialog.cover_data();
+      if (dialog.cover_mimetype() != "image/jpeg"_L1) {
+        QImage image;
+        image.loadFromData(dialog.cover_data());
+        jpeg_data.clear();
+        QBuffer buffer(&jpeg_data);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "JPG", 95);
+      }
+      for (const QString &directory : std::as_const(directories)) {
+        const QString filename = QDir(directory).filePath(u"cover.jpg"_s);
+        QFile file(filename);
+        if (jpeg_data.isEmpty() || !file.open(QIODevice::WriteOnly) || file.write(jpeg_data) != jpeg_data.size()) {
+          errors << tr("Could not save the cover to %1").arg(filename);
+        }
+      }
+    }
+    ReloadRows(rows);
+    SongList collection_songs;
+    for (const int row : rows) {
+      if (model_->entry(row).current.is_local_collection_song()) collection_songs << model_->entry(row).current;
+    }
+    if (!collection_songs.isEmpty()) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
+    if (!errors.isEmpty()) QMessageBox::warning(this, tr("Tag sources"), errors.join(u"\n"_s));
+  }
+
+  model_->ApplyChanges(changes, tr("Tag sources"));
+  SelectionChanged();
+  if (!changes.isEmpty()) {
+    label_status_->setText(tr("The tags were applied to the tag table, press Save to write them to the files."));
+  }
 
 }
 

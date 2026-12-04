@@ -53,6 +53,23 @@ const QByteArray kMusicBrainzRelease = R"json({"id":"c6102664-c9e6-438e-aff7-936
     {"position":2,"number":"2","title":"Sexy Boy","length":298000,"artist-credit":[{"name":"Air"}]}
   ]}]})json";
 
+const QByteArray kDiscogsSearch = R"json({"pagination":{"page":1,"pages":1,"per_page":25,"items":1},"results":[
+  {"id":2004,"type":"release","title":"Air (2) - Moon Safari","year":"1998","country":"France",
+   "format":["CD","Album"],"label":["Source","Virgin"],"genre":["Electronic"],"style":["Downtempo"],
+   "cover_image":"https://i.discogs.com/cover.jpg"}
+]})json";
+
+const QByteArray kDiscogsRelease = R"json({"id":2004,"title":"Moon Safari","year":1998,
+  "artists":[{"name":"Air (2)","anv":"","join":""}],
+  "genres":["Electronic"],"labels":[{"name":"Source","catno":"7243 8 44978 2 0"}],
+  "images":[{"type":"secondary","uri":"https://i.discogs.com/back.jpg"},{"type":"primary","uri":"https://i.discogs.com/front.jpg"}],
+  "tracklist":[
+    {"position":"","type_":"heading","title":"CD 1","duration":""},
+    {"position":"1-1","type_":"track","title":"La Femme D'Argent","duration":"7:11"},
+    {"position":"1-2","type_":"track","title":"Sexy Boy","duration":"4:58","artists":[{"name":"Air (2)","anv":"","join":"Feat."},{"name":"Guest","anv":"","join":""}]},
+    {"position":"2-1","type_":"track","title":"Bonus","duration":"1:02:03"}
+  ]})json";
+
 }  // namespace
 
 TEST(TagSourceSearchTest, ParseMusicBrainzSearch) {
@@ -69,6 +86,7 @@ TEST(TagSourceSearchTest, ParseMusicBrainzSearch) {
   EXPECT_EQ(release.format, u"CD"_s);
   EXPECT_EQ(release.label, u"Source"_s);
   EXPECT_EQ(release.track_count, 10);
+  EXPECT_EQ(release.cover_url.toString(), u"https://coverartarchive.org/release/c6102664-c9e6-438e-aff7-936a1f82d16e/front-500"_s);
   EXPECT_EQ(releases.at(1).artist, u"Air & Guest"_s);
   EXPECT_EQ(releases.at(1).year, -1);
   EXPECT_EQ(releases.at(1).disc_count, 2);
@@ -79,6 +97,7 @@ TEST(TagSourceSearchTest, ParseMusicBrainzRelease) {
 
   TagSourceSearch::Release release;
   release.source = TagSourceSearch::Source::MusicBrainz;
+  release.cover_url = QUrl(u"https://coverartarchive.org/release/x/front-500"_s);
   QString error;
   ASSERT_TRUE(TagSourceSearch::ParseMusicBrainzRelease(kMusicBrainzRelease, &release, &error));
   EXPECT_EQ(release.title, u"Moon Safari"_s);
@@ -91,6 +110,7 @@ TEST(TagSourceSearchTest, ParseMusicBrainzRelease) {
   EXPECT_EQ(release.tracks.at(0).disc, 1);
   EXPECT_EQ(release.tracks.at(0).length_msec, 431293);
   EXPECT_EQ(release.tracks.at(1).artist, u"Air"_s);
+  EXPECT_TRUE(release.cover_url.isValid());
 
 }
 
@@ -100,7 +120,52 @@ TEST(TagSourceSearchTest, ParseInvalidJson) {
   EXPECT_TRUE(TagSourceSearch::ParseMusicBrainzSearch("not json", &error).isEmpty());
   EXPECT_FALSE(error.isEmpty());
   TagSourceSearch::Release release;
-  EXPECT_FALSE(TagSourceSearch::ParseMusicBrainzRelease("{}", &release, &error));
+  EXPECT_FALSE(TagSourceSearch::ParseDiscogsRelease("{}", &release, &error));
+
+}
+
+TEST(TagSourceSearchTest, ParseDiscogsSearch) {
+
+  const TagSourceSearch::ReleaseList releases = TagSourceSearch::ParseDiscogsSearch(kDiscogsSearch);
+  ASSERT_EQ(releases.count(), 1);
+  const TagSourceSearch::Release &release = releases.first();
+  EXPECT_EQ(release.source, TagSourceSearch::Source::Discogs);
+  EXPECT_EQ(release.id, u"2004"_s);
+  EXPECT_EQ(release.artist, u"Air"_s);
+  EXPECT_EQ(release.title, u"Moon Safari"_s);
+  EXPECT_EQ(release.year, 1998);
+  EXPECT_EQ(release.format, u"CD, Album"_s);
+  EXPECT_EQ(release.label, u"Source"_s);
+  EXPECT_EQ(release.genre, u"Electronic"_s);
+
+}
+
+TEST(TagSourceSearchTest, ParseDiscogsRelease) {
+
+  TagSourceSearch::Release release;
+  release.source = TagSourceSearch::Source::Discogs;
+  ASSERT_TRUE(TagSourceSearch::ParseDiscogsRelease(kDiscogsRelease, &release));
+  EXPECT_EQ(release.artist, u"Air"_s);
+  EXPECT_EQ(release.cover_url.toString(), u"https://i.discogs.com/front.jpg"_s);
+  EXPECT_EQ(release.disc_count, 2);
+  ASSERT_EQ(release.tracks.count(), 3);
+  EXPECT_EQ(release.tracks.at(0).disc, 1);
+  EXPECT_EQ(release.tracks.at(0).track, 1);
+  EXPECT_EQ(release.tracks.at(0).length_msec, 431000);
+  EXPECT_EQ(release.tracks.at(1).artist, u"Air Feat. Guest"_s);
+  EXPECT_EQ(release.tracks.at(2).disc, 2);
+  EXPECT_EQ(release.tracks.at(2).track, 1);
+  EXPECT_EQ(release.tracks.at(2).length_msec, 3723000);
+
+}
+
+TEST(TagSourceSearchTest, CleanDiscogsArtistAndDuration) {
+
+  EXPECT_EQ(TagSourceSearch::CleanDiscogsArtist(u"Air (2)"_s), u"Air"_s);
+  EXPECT_EQ(TagSourceSearch::CleanDiscogsArtist(u"Mike + The Mechanics"_s), u"Mike + The Mechanics"_s);
+  EXPECT_EQ(TagSourceSearch::ParseDuration(u"3:45"_s), 225000);
+  EXPECT_EQ(TagSourceSearch::ParseDuration(u""_s), 0);
+  EXPECT_EQ(TagSourceSearch::ParseDuration(u"x:10"_s), 0);
 
 }
 

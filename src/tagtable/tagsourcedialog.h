@@ -24,6 +24,7 @@
 #include <QList>
 #include <QMap>
 #include <QString>
+#include <QByteArray>
 
 #include "tagtablemodel.h"
 #include "tagsourcesearch.h"
@@ -37,8 +38,8 @@ class QTreeWidget;
 class QCheckBox;
 class QDialogButtonBox;
 
-// Searches a release at MusicBrainz for the selected files of the tag table, assigns the tracks of the release to the files,
-// and returns the tags to apply.
+// Searches a release at MusicBrainz or Discogs for the selected files of the tag table, assigns the tracks of the release to the files,
+// and returns the tags to apply, and the cover.
 class TagSourceDialog : public QDialog {
   Q_OBJECT
 
@@ -48,6 +49,12 @@ class TagSourceDialog : public QDialog {
 
   // The tags of the assigned tracks for the selected fields.
   QList<TagTableModel::Change> Changes() const;
+
+  bool apply_cover() const;
+  bool embed_cover() const;
+  bool save_cover_file() const;
+  QByteArray cover_data() const { return cover_data_; }
+  QString cover_mimetype() const { return cover_mimetype_; }
 
   // Sorts the rows by disc and track number of the files, or by file name when they have no unique track numbers.
   static QList<int> DefaultOrder(const TagTableModel *model, const QList<int> &rows);
@@ -60,9 +67,11 @@ class TagSourceDialog : public QDialog {
 
  private Q_SLOTS:
   void Search();
+  void SourceChanged();
   void ReleasesFound(const TagSourceSearch::ReleaseList &releases, const QString &error);
   void ReleaseSelected();
   void ReleaseLoaded(const TagSourceSearch::Release &release, const QString &error);
+  void CoverLoaded(const QUrl &url, const QByteArray &image_data, const QString &mimetype, const QString &error);
   void MoveUp();
   void MoveDown();
   void MatchByTrackNumber();
@@ -84,14 +93,23 @@ class TagSourceDialog : public QDialog {
   TagSourceSearch::ReleaseList releases_;
   TagSourceSearch::Release release_;
   bool release_loaded_;
+  QByteArray cover_data_;
+  QString cover_mimetype_;
 
   QComboBox *combobox_source_;
   QLineEdit *lineedit_artist_;
   QLineEdit *lineedit_album_;
   QPushButton *button_search_;
+  QLabel *label_discogs_token_;
+  QLineEdit *lineedit_discogs_token_;
+  QLabel *label_discogs_hint_;
   QTreeWidget *tree_releases_;
   QTreeWidget *tree_assignment_;
   QMap<QString, QCheckBox*> field_checkboxes_;
+  QCheckBox *checkbox_cover_;
+  QCheckBox *checkbox_embed_cover_;
+  QCheckBox *checkbox_cover_file_;
+  QLabel *label_cover_;
   QLabel *label_status_;
   QDialogButtonBox *button_box_;
 };

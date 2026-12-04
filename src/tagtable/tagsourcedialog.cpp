@@ -35,6 +35,8 @@
 #include <QCheckBox>
 #include <QGroupBox>
 #include <QDialogButtonBox>
+#include <QImage>
+#include <QPixmap>
 #include <QSet>
 #include <QTime>
 #include <QDropEvent>
@@ -48,6 +50,7 @@ using namespace Qt::Literals::StringLiterals;
 namespace {
 
 constexpr char kSettingsGroup[] = "TagTableSources";
+constexpr int kCoverSize = 140;
 
 QString PrettyLength(const qint64 msec) {
   if (msec <= 0) return QString();
@@ -92,8 +95,15 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
       lineedit_artist_(new QLineEdit(this)),
       lineedit_album_(new QLineEdit(this)),
       button_search_(new QPushButton(tr("Search"), this)),
+      label_discogs_token_(new QLabel(tr("Discogs token:"), this)),
+      lineedit_discogs_token_(new QLineEdit(this)),
+      label_discogs_hint_(new QLabel(tr("A Discogs personal access token is needed, it can be created on discogs.com under Settings - Developers."), this)),
       tree_releases_(new QTreeWidget(this)),
       tree_assignment_(new AssignmentTree(this)),
+      checkbox_cover_(new QCheckBox(tr("Apply the cover"), this)),
+      checkbox_embed_cover_(new QCheckBox(tr("Embed the cover in the files"), this)),
+      checkbox_cover_file_(new QCheckBox(tr("Save the cover as cover.jpg in the album directory"), this)),
+      label_cover_(new QLabel(this)),
       label_status_(new QLabel(this)),
       button_box_(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this)) {
 
@@ -106,6 +116,7 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   // Search
   QGridLayout *search_layout = new QGridLayout;
   combobox_source_->addItem(TagSourceSearch::SourceName(TagSourceSearch::Source::MusicBrainz), static_cast<int>(TagSourceSearch::Source::MusicBrainz));
+  combobox_source_->addItem(TagSourceSearch::SourceName(TagSourceSearch::Source::Discogs), static_cast<int>(TagSourceSearch::Source::Discogs));
   search_layout->addWidget(new QLabel(tr("Source:"), this), 0, 0);
   search_layout->addWidget(combobox_source_, 0, 1);
   search_layout->addWidget(new QLabel(tr("Artist:"), this), 0, 2);
@@ -113,6 +124,11 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   search_layout->addWidget(new QLabel(tr("Album:"), this), 0, 4);
   search_layout->addWidget(lineedit_album_, 0, 5);
   search_layout->addWidget(button_search_, 0, 6);
+  search_layout->addWidget(label_discogs_token_, 1, 0);
+  lineedit_discogs_token_->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+  search_layout->addWidget(lineedit_discogs_token_, 1, 1, 1, 3);
+  label_discogs_hint_->setWordWrap(true);
+  search_layout->addWidget(label_discogs_hint_, 1, 4, 1, 3);
   search_layout->setColumnStretch(3, 1);
   search_layout->setColumnStretch(5, 1);
   layout->addLayout(search_layout);
@@ -157,7 +173,7 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   splitter->setStretchFactor(1, 2);
   layout->addWidget(splitter, 1);
 
-  // Fields
+  // Fields and cover
   QHBoxLayout *options_layout = new QHBoxLayout;
   QGroupBox *group_fields = new QGroupBox(tr("Fields to apply:"), this);
   QGridLayout *fields_layout = new QGridLayout(group_fields);
@@ -170,6 +186,19 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   }
   options_layout->addWidget(group_fields, 1);
 
+  QGroupBox *group_cover = new QGroupBox(tr("Cover"), this);
+  QHBoxLayout *cover_layout = new QHBoxLayout(group_cover);
+  label_cover_->setFixedSize(kCoverSize, kCoverSize);
+  label_cover_->setAlignment(Qt::AlignCenter);
+  label_cover_->setFrameShape(QFrame::StyledPanel);
+  cover_layout->addWidget(label_cover_);
+  QVBoxLayout *cover_options_layout = new QVBoxLayout;
+  cover_options_layout->addWidget(checkbox_cover_);
+  cover_options_layout->addWidget(checkbox_embed_cover_);
+  cover_options_layout->addWidget(checkbox_cover_file_);
+  cover_options_layout->addStretch();
+  cover_layout->addLayout(cover_options_layout);
+  options_layout->addWidget(group_cover, 1);
   layout->addLayout(options_layout);
 
   label_status_->setWordWrap(true);
@@ -188,9 +217,11 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   QObject::connect(button_search_, &QPushButton::clicked, this, &TagSourceDialog::Search);
   QObject::connect(lineedit_artist_, &QLineEdit::returnPressed, this, &TagSourceDialog::Search);
   QObject::connect(lineedit_album_, &QLineEdit::returnPressed, this, &TagSourceDialog::Search);
+  QObject::connect(combobox_source_, &QComboBox::currentIndexChanged, this, &TagSourceDialog::SourceChanged);
   QObject::connect(tree_releases_, &QTreeWidget::itemSelectionChanged, this, &TagSourceDialog::ReleaseSelected);
   QObject::connect(search_, &TagSourceSearch::ReleasesFound, this, &TagSourceDialog::ReleasesFound);
   QObject::connect(search_, &TagSourceSearch::ReleaseLoaded, this, &TagSourceDialog::ReleaseLoaded);
+  QObject::connect(search_, &TagSourceSearch::CoverLoaded, this, &TagSourceDialog::CoverLoaded);
   QObject::connect(button_up, &QPushButton::clicked, this, &TagSourceDialog::MoveUp);
   QObject::connect(button_down, &QPushButton::clicked, this, &TagSourceDialog::MoveDown);
   QObject::connect(button_match_track, &QPushButton::clicked, this, &TagSourceDialog::MatchByTrackNumber);
@@ -198,10 +229,13 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   QObject::connect(button_match_duration, &QPushButton::clicked, this, &TagSourceDialog::MatchByDuration);
   static_cast<AssignmentTree*>(tree_assignment_)->dropped = [this]() { AssignmentDropped(); };
   tree_assignment_->setToolTip(tr("Drag the files to change which track they get."));
+  QObject::connect(checkbox_cover_, &QCheckBox::toggled, checkbox_embed_cover_, &QCheckBox::setEnabled);
+  QObject::connect(checkbox_cover_, &QCheckBox::toggled, checkbox_cover_file_, &QCheckBox::setEnabled);
   QObject::connect(button_box_, &QDialogButtonBox::accepted, this, &TagSourceDialog::accept);
   QObject::connect(button_box_, &QDialogButtonBox::rejected, this, &TagSourceDialog::reject);
 
   LoadSettings();
+  SourceChanged();
   UpdateAssignment();
 
 }
@@ -216,14 +250,21 @@ void TagSourceDialog::LoadSettings() {
   s.beginGroup(QLatin1String(kSettingsGroup));
   const int source_index = combobox_source_->findData(s.value("source", static_cast<int>(TagSourceSearch::Source::MusicBrainz)).toInt());
   if (source_index >= 0) combobox_source_->setCurrentIndex(source_index);
+  lineedit_discogs_token_->setText(s.value("discogs_token").toString());
   if (s.contains("fields")) {
     const QStringList fields = s.value("fields").toStringList();
     for (auto it = field_checkboxes_.constBegin(); it != field_checkboxes_.constEnd(); ++it) {
       it.value()->setChecked(fields.contains(it.key()));
     }
   }
+  checkbox_cover_->setChecked(s.value("cover", true).toBool());
+  checkbox_embed_cover_->setChecked(s.value("embed_cover", true).toBool());
+  checkbox_cover_file_->setChecked(s.value("cover_file", false).toBool());
   if (s.contains("geometry")) restoreGeometry(s.value("geometry").toByteArray());
   s.endGroup();
+
+  checkbox_embed_cover_->setEnabled(checkbox_cover_->isChecked());
+  checkbox_cover_file_->setEnabled(checkbox_cover_->isChecked());
 
 }
 
@@ -232,7 +273,11 @@ void TagSourceDialog::SaveSettings() {
   Settings s;
   s.beginGroup(QLatin1String(kSettingsGroup));
   s.setValue("source", combobox_source_->currentData().toInt());
+  s.setValue("discogs_token", lineedit_discogs_token_->text().trimmed());
   s.setValue("fields", SelectedFields());
+  s.setValue("cover", checkbox_cover_->isChecked());
+  s.setValue("embed_cover", checkbox_embed_cover_->isChecked());
+  s.setValue("cover_file", checkbox_cover_file_->isChecked());
   s.setValue("geometry", saveGeometry());
   s.endGroup();
 
@@ -252,6 +297,15 @@ QStringList TagSourceDialog::SelectedFields() const {
 
 }
 
+void TagSourceDialog::SourceChanged() {
+
+  const bool discogs = CurrentSource() == TagSourceSearch::Source::Discogs;
+  label_discogs_token_->setVisible(discogs);
+  lineedit_discogs_token_->setVisible(discogs);
+  label_discogs_hint_->setVisible(discogs);
+
+}
+
 void TagSourceDialog::Search() {
 
   const QString artist = lineedit_artist_->text().trimmed();
@@ -261,10 +315,19 @@ void TagSourceDialog::Search() {
     return;
   }
 
+  if (CurrentSource() == TagSourceSearch::Source::Discogs && lineedit_discogs_token_->text().trimmed().isEmpty()) {
+    label_status_->setText(tr("A Discogs personal access token is needed, it can be created on discogs.com under Settings - Developers."));
+    lineedit_discogs_token_->setFocus();
+    return;
+  }
+
+  search_->set_discogs_token(lineedit_discogs_token_->text().trimmed());
   tree_releases_->clear();
   releases_.clear();
   release_ = TagSourceSearch::Release();
   release_loaded_ = false;
+  cover_data_.clear();
+  label_cover_->clear();
   UpdateAssignment();
   button_search_->setEnabled(false);
   label_status_->setText(tr("Searching..."));
@@ -313,6 +376,9 @@ void TagSourceDialog::ReleaseSelected() {
 
   release_ = releases_.at(i);
   release_loaded_ = false;
+  cover_data_.clear();
+  cover_mimetype_.clear();
+  label_cover_->clear();
   UpdateAssignment();
   label_status_->setText(tr("Loading the tracks..."));
   search_->LoadRelease(release_);
@@ -329,6 +395,32 @@ void TagSourceDialog::ReleaseLoaded(const TagSourceSearch::Release &release, con
   release_ = release;
   release_loaded_ = true;
   UpdateAssignment();
+
+  if (release.cover_url.isValid() && !release.cover_url.isEmpty()) {
+    label_cover_->setText(tr("Loading the cover..."));
+    search_->LoadCover(release.cover_url);
+  }
+  else {
+    label_cover_->setText(tr("No cover"));
+  }
+
+}
+
+void TagSourceDialog::CoverLoaded(const QUrl &url, const QByteArray &image_data, const QString &mimetype, const QString &error) {
+
+  if (url != release_.cover_url) return;
+
+  QImage image;
+  if (error.isEmpty()) image.loadFromData(image_data);
+  if (image.isNull()) {
+    cover_data_.clear();
+    label_cover_->setText(tr("No cover"));
+    return;
+  }
+  cover_data_ = image_data;
+  cover_mimetype_ = mimetype;
+  label_cover_->setPixmap(QPixmap::fromImage(image.scaled(kCoverSize, kCoverSize, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+  label_cover_->setToolTip(u"%1 x %2"_s.arg(image.width()).arg(image.height()));
 
 }
 
@@ -529,6 +621,18 @@ void TagSourceDialog::MatchByDuration() {
   ordered_rows_ = OrderByDuration(model_, rows_, release_);
   UpdateAssignment();
 
+}
+
+bool TagSourceDialog::apply_cover() const {
+  return checkbox_cover_->isChecked() && !cover_data_.isEmpty() && (checkbox_embed_cover_->isChecked() || checkbox_cover_file_->isChecked());
+}
+
+bool TagSourceDialog::embed_cover() const {
+  return apply_cover() && checkbox_embed_cover_->isChecked();
+}
+
+bool TagSourceDialog::save_cover_file() const {
+  return apply_cover() && checkbox_cover_file_->isChecked();
 }
 
 void TagSourceDialog::accept() {

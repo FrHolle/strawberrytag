@@ -25,6 +25,7 @@
 #include <QString>
 #include <QStringList>
 #include <QByteArray>
+#include <QUrl>
 #include <QPointer>
 #include <QElapsedTimer>
 #include <functional>
@@ -32,13 +33,14 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
-// Searches releases (albums) by artist and album at MusicBrainz, and loads their track lists, like the tag sources of Mp3tag.
+// Searches releases (albums) by artist and album at MusicBrainz or Discogs, and loads their track lists, like the tag sources of Mp3tag.
 class TagSourceSearch : public QObject {
   Q_OBJECT
 
  public:
   enum class Source {
-    MusicBrainz
+    MusicBrainz,
+    Discogs
   };
 
   struct Track {
@@ -62,6 +64,7 @@ class TagSourceSearch : public QObject {
     int track_count = 0;
     // The number of discs, the disc number is only set in the tags for releases with more than one disc.
     int disc_count = 1;
+    QUrl cover_url;
     QList<Track> tracks;
   };
   using ReleaseList = QList<Release>;
@@ -71,26 +74,38 @@ class TagSourceSearch : public QObject {
 
   static QString SourceName(const Source source);
 
+  // The personal access token for Discogs, which needs authentication for searching.
+  void set_discogs_token(const QString &token) { discogs_token_ = token; }
+
   void SearchReleases(const Source source, const QString &artist, const QString &album);
   void LoadRelease(const Release &release);
+  void LoadCover(const QUrl &url);
   void CancelAll();
 
   // The parsers of the replies, public for the tests.
   static ReleaseList ParseMusicBrainzSearch(const QByteArray &data, QString *error = nullptr);
   static bool ParseMusicBrainzRelease(const QByteArray &data, Release *release, QString *error = nullptr);
+  static ReleaseList ParseDiscogsSearch(const QByteArray &data, QString *error = nullptr);
+  static bool ParseDiscogsRelease(const QByteArray &data, Release *release, QString *error = nullptr);
+  // Discogs adds a number in brackets to artists with the same name, like "Air (2)".
+  static QString CleanDiscogsArtist(const QString &artist);
+  // Parses a duration like "3:45" or "1:02:03".
+  static qint64 ParseDuration(const QString &duration);
 
  Q_SIGNALS:
   void ReleasesFound(const TagSourceSearch::ReleaseList &releases, const QString &error);
   void ReleaseLoaded(const TagSourceSearch::Release &release, const QString &error);
+  void CoverLoaded(const QUrl &url, const QByteArray &data, const QString &mimetype, const QString &error);
 
  private:
-  QNetworkReply *Get(const QUrl &url);
+  QNetworkReply *Get(const QUrl &url, const Source source);
   // Sends the request, MusicBrainz requests are delayed to send at most one per second, as MusicBrainz requires.
   // The handler is not called when the requests are cancelled before the reply.
-  void Request(const QUrl &url, const bool throttle, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler);
+  void Request(const QUrl &url, const Source source, const bool throttle, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler);
   static QString ReplyError(QNetworkReply *reply, const QByteArray &data);
 
   QNetworkAccessManager *network_;
+  QString discogs_token_;
   QList<QPointer<QNetworkReply>> replies_;
   QElapsedTimer musicbrainz_timer_;
   // Incremented when the requests are cancelled, so delayed requests are not sent.

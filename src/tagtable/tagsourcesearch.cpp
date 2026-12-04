@@ -28,6 +28,8 @@
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QJsonParseError>
+#include <QRegularExpression>
+#include <QMap>
 #include <QTimer>
 
 #include "core/logging.h"
@@ -37,6 +39,8 @@ using namespace Qt::Literals::StringLiterals;
 namespace {
 
 constexpr char kMusicBrainzUrl[] = "https://musicbrainz.org/ws/2";
+constexpr char kCoverArtArchiveUrl[] = "https://coverartarchive.org/release";
+constexpr char kDiscogsUrl[] = "https://api.discogs.com";
 constexpr int kSearchLimit = 25;
 constexpr qint64 kMusicBrainzIntervalMsec = 1100;
 
@@ -72,6 +76,23 @@ int YearFromDate(const QString &date) {
 
 }
 
+QString DiscogsArtists(const QJsonArray &artists) {
+
+  QString result;
+  for (const QJsonValue &value : artists) {
+    const QJsonObject artist = value.toObject();
+    QString name = artist.value("anv"_L1).toString();
+    if (name.isEmpty()) name = artist.value("name"_L1).toString();
+    result += TagSourceSearch::CleanDiscogsArtist(name);
+    const QString join = artist.value("join"_L1).toString();
+    if (!join.isEmpty()) {
+      result += join == ","_L1 ? u", "_s : u' ' + join + u' ';
+    }
+  }
+  return result.trimmed();
+
+}
+
 }  // namespace
 
 TagSourceSearch::TagSourceSearch(QNetworkAccessManager *network, QObject *parent) : QObject(parent), network_(network), generation_(0) {}
@@ -84,29 +105,33 @@ QString TagSourceSearch::SourceName(const Source source) {
 
   switch (source) {
     case Source::MusicBrainz: return u"MusicBrainz"_s;
+    case Source::Discogs: return u"Discogs"_s;
   }
   return QString();
 
 }
 
-QNetworkReply *TagSourceSearch::Get(const QUrl &url) {
+QNetworkReply *TagSourceSearch::Get(const QUrl &url, const Source source) {
 
   QNetworkRequest request(url);
   request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
   request.setRawHeader("Accept", "application/json");
+  if (source == Source::Discogs && !discogs_token_.isEmpty() && url.host() == "api.discogs.com"_L1) {
+    request.setRawHeader("Authorization", "Discogs token=" + discogs_token_.trimmed().toUtf8());
+  }
   QNetworkReply *reply = network_->get(request);
   replies_ << reply;
   return reply;
 
 }
 
-void TagSourceSearch::Request(const QUrl &url, const bool throttle, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler) {
+void TagSourceSearch::Request(const QUrl &url, const Source source, const bool throttle, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler) {
 
   const int generation = generation_;
-  const auto send = [this, url, throttle, handler, generation]() {
+  const auto send = [this, url, source, throttle, handler, generation]() {
     if (generation != generation_) return;
     if (throttle) musicbrainz_timer_.restart();
-    QNetworkReply *reply = Get(url);
+    QNetworkReply *reply = Get(url, source);
     QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, handler]() {
       replies_.removeAll(reply);
       reply->deleteLater();
@@ -177,16 +202,24 @@ void TagSourceSearch::SearchReleases(const Source source, const QString &artist,
       query.addQueryItem(u"limit"_s, QString::number(kSearchLimit));
       break;
     }
+    case Source::Discogs:{
+      url = QUrl(QLatin1String(kDiscogsUrl) + u"/database/search"_s);
+      query.addQueryItem(u"type"_s, u"release"_s);
+      if (!artist.isEmpty()) query.addQueryItem(u"artist"_s, artist);
+      if (!album.isEmpty()) query.addQueryItem(u"release_title"_s, album);
+      query.addQueryItem(u"per_page"_s, QString::number(kSearchLimit));
+      break;
+    }
   }
   url.setQuery(query);
 
   qLog(Debug) << "Tag source search" << url;
 
-  Request(url, source == Source::MusicBrainz, [this, source](QNetworkReply *reply, const QByteArray &data) {
+  Request(url, source, source == Source::MusicBrainz, [this, source](QNetworkReply *reply, const QByteArray &data) {
     QString error = ReplyError(reply, data);
     ReleaseList releases;
     if (error.isEmpty()) {
-      if (source == Source::MusicBrainz) releases = ParseMusicBrainzSearch(data, &error);
+      releases = source == Source::MusicBrainz ? ParseMusicBrainzSearch(data, &error) : ParseDiscogsSearch(data, &error);
     }
     Q_EMIT ReleasesFound(releases, error);
   });
@@ -205,15 +238,40 @@ void TagSourceSearch::LoadRelease(const Release &release) {
     query.addQueryItem(u"fmt"_s, u"json"_s);
     url.setQuery(query);
   }
+  else {
+    url = QUrl(QLatin1String(kDiscogsUrl) + u"/releases/"_s + release.id);
+  }
 
-  Request(url, release.source == Source::MusicBrainz, [this, release](QNetworkReply *reply, const QByteArray &data) {
+  Request(url, release.source, release.source == Source::MusicBrainz, [this, release](QNetworkReply *reply, const QByteArray &data) {
     QString error = ReplyError(reply, data);
     Release loaded = release;
     if (error.isEmpty()) {
-      const bool success = release.source == Source::MusicBrainz && ParseMusicBrainzRelease(data, &loaded, &error);
+      const bool success = release.source == Source::MusicBrainz ? ParseMusicBrainzRelease(data, &loaded, &error) : ParseDiscogsRelease(data, &loaded, &error);
       if (!success && error.isEmpty()) error = u"Could not parse the release"_s;
     }
     Q_EMIT ReleaseLoaded(loaded, error);
+  });
+
+}
+
+void TagSourceSearch::LoadCover(const QUrl &url) {
+
+  // The cover URL comes from the reply of the API, only web URLs are loaded, not local files.
+  if (!url.isValid() || (url.scheme() != "https"_L1 && url.scheme() != "http"_L1)) {
+    Q_EMIT CoverLoaded(url, QByteArray(), QString(), u"No cover"_s);
+    return;
+  }
+
+  Request(url, url.host().contains("discogs"_L1) ? Source::Discogs : Source::MusicBrainz, false, [this, url](QNetworkReply *reply, const QByteArray &data) {
+    if (reply->error() != QNetworkReply::NoError) {
+      Q_EMIT CoverLoaded(url, QByteArray(), QString(), reply->errorString());
+      return;
+    }
+    QString mimetype = reply->header(QNetworkRequest::ContentTypeHeader).toString().section(u';', 0, 0).trimmed();
+    if (mimetype.isEmpty() || !mimetype.startsWith("image/"_L1)) {
+      mimetype = data.startsWith("\x89PNG") ? u"image/png"_s : u"image/jpeg"_s;
+    }
+    Q_EMIT CoverLoaded(url, data, mimetype, QString());
   });
 
 }
@@ -245,6 +303,7 @@ TagSourceSearch::ReleaseList TagSourceSearch::ParseMusicBrainzSearch(const QByte
     if (!label_info.isEmpty()) {
       release.label = label_info.first().toObject().value("label"_L1).toObject().value("name"_L1).toString();
     }
+    release.cover_url = QUrl(QLatin1String(kCoverArtArchiveUrl) + u'/' + release.id + u"/front-500"_s);
     if (!release.id.isEmpty()) releases << release;
   }
   return releases;
@@ -281,6 +340,11 @@ bool TagSourceSearch::ParseMusicBrainzRelease(const QByteArray &data, Release *r
   if (genre.isEmpty()) genre = best_genre(object.value("release-group"_L1).toObject().value("genres"_L1).toArray());
   if (!genre.isEmpty()) release->genre = genre;
 
+  const QJsonObject cover_art_archive = object.value("cover-art-archive"_L1).toObject();
+  if (cover_art_archive.contains("front"_L1) && !cover_art_archive.value("front"_L1).toBool()) {
+    release->cover_url = QUrl();
+  }
+
   release->tracks.clear();
   const QJsonArray media = object.value("media"_L1).toArray();
   release->disc_count = std::max(1, static_cast<int>(media.count()));
@@ -303,5 +367,131 @@ bool TagSourceSearch::ParseMusicBrainzRelease(const QByteArray &data, Release *r
   release->track_count = static_cast<int>(release->tracks.count());
 
   return !release->tracks.isEmpty();
+
+}
+
+TagSourceSearch::ReleaseList TagSourceSearch::ParseDiscogsSearch(const QByteArray &data, QString *error) {
+
+  ReleaseList releases;
+  const QJsonObject object = ParseObject(data, error);
+  const QJsonArray results = object.value("results"_L1).toArray();
+  for (const QJsonValue &value : results) {
+    const QJsonObject result = value.toObject();
+    Release release;
+    release.source = Source::Discogs;
+    release.id = QString::number(result.value("id"_L1).toVariant().toLongLong());
+    // The title of a search result is "Artist - Title".
+    const QString title = result.value("title"_L1).toString();
+    const qsizetype separator = title.indexOf(" - "_L1);
+    if (separator > 0) {
+      release.artist = CleanDiscogsArtist(title.left(separator));
+      release.title = title.mid(separator + 3);
+    }
+    else {
+      release.title = title;
+    }
+    release.year = result.value("year"_L1).toString().toInt();
+    if (release.year <= 0) release.year = -1;
+    release.country = result.value("country"_L1).toString();
+    QStringList formats;
+    for (const QJsonValue &format : result.value("format"_L1).toArray()) formats << format.toString();
+    release.format = formats.join(u", "_s);
+    const QJsonArray labels = result.value("label"_L1).toArray();
+    if (!labels.isEmpty()) release.label = labels.first().toString();
+    const QJsonArray genres = result.value("genre"_L1).toArray();
+    if (!genres.isEmpty()) release.genre = genres.first().toString();
+    release.cover_url = QUrl(result.value("cover_image"_L1).toString());
+    if (release.id != "0"_L1) releases << release;
+  }
+  return releases;
+
+}
+
+bool TagSourceSearch::ParseDiscogsRelease(const QByteArray &data, Release *release, QString *error) {
+
+  const QJsonObject object = ParseObject(data, error);
+  if (object.isEmpty() || !object.contains("tracklist"_L1)) return false;
+
+  release->title = object.value("title"_L1).toString(release->title);
+  const QString artist = DiscogsArtists(object.value("artists"_L1).toArray());
+  if (!artist.isEmpty()) release->artist = artist;
+  const int year = object.value("year"_L1).toInt();
+  if (year > 0) release->year = year;
+  const QJsonArray genres = object.value("genres"_L1).toArray();
+  if (!genres.isEmpty()) release->genre = genres.first().toString();
+  const QJsonArray labels = object.value("labels"_L1).toArray();
+  if (!labels.isEmpty()) release->label = CleanDiscogsArtist(labels.first().toObject().value("name"_L1).toString());
+
+  // The primary image, or the first one.
+  const QJsonArray images = object.value("images"_L1).toArray();
+  QUrl first_image;
+  QUrl primary_image;
+  for (const QJsonValue &value : images) {
+    const QJsonObject image = value.toObject();
+    const QUrl url(image.value("uri"_L1).toString());
+    if (!url.isValid() || url.isEmpty()) continue;
+    if (first_image.isEmpty()) first_image = url;
+    if (primary_image.isEmpty() && image.value("type"_L1).toString() == "primary"_L1) primary_image = url;
+  }
+  if (!primary_image.isEmpty()) release->cover_url = primary_image;
+  else if (!first_image.isEmpty()) release->cover_url = first_image;
+
+  // The positions are like "1", "A1" for vinyl, or "1-3" and "CD1-3" for releases with several discs.
+  static const QRegularExpression disc_position(u"^(?:CD|DVD|Disc)?\\s*(\\d+)\\s*[-.]\\s*(\\d+)$"_s, QRegularExpression::CaseInsensitiveOption);
+  release->tracks.clear();
+  QMap<int, int> track_counter;
+  int max_disc = 1;
+  const QJsonArray tracklist = object.value("tracklist"_L1).toArray();
+  for (const QJsonValue &value : tracklist) {
+    const QJsonObject json_track = value.toObject();
+    const QString type = json_track.value("type_"_L1).toString(u"track"_s);
+    if (type != "track"_L1) continue;
+    Track track;
+    const QString position = json_track.value("position"_L1).toString().trimmed();
+    const QRegularExpressionMatch match = disc_position.match(position);
+    if (match.hasMatch()) {
+      track.disc = match.captured(1).toInt();
+      track.track = match.captured(2).toInt();
+    }
+    else {
+      track.disc = 1;
+      track.track = ++track_counter[1];
+    }
+    max_disc = std::max(max_disc, track.disc);
+    track.title = json_track.value("title"_L1).toString();
+    track.artist = DiscogsArtists(json_track.value("artists"_L1).toArray());
+    if (track.artist.isEmpty()) track.artist = release->artist;
+    track.length_msec = ParseDuration(json_track.value("duration"_L1).toString());
+    release->tracks << track;
+  }
+  release->disc_count = max_disc;
+  release->track_count = static_cast<int>(release->tracks.count());
+
+  return !release->tracks.isEmpty();
+
+}
+
+QString TagSourceSearch::CleanDiscogsArtist(const QString &artist) {
+
+  static const QRegularExpression number_suffix(u"\\s+\\(\\d+\\)$"_s);
+  QString result = artist;
+  result.remove(number_suffix);
+  // Discogs puts the article at the end, like "Beatles, The", it's kept as Discogs has it.
+  return result.trimmed();
+
+}
+
+qint64 TagSourceSearch::ParseDuration(const QString &duration) {
+
+  const QStringList parts = duration.trimmed().split(u':');
+  if (parts.isEmpty() || parts.count() > 3) return 0;
+  qint64 seconds = 0;
+  for (const QString &part : parts) {
+    bool ok = false;
+    const int value = part.toInt(&ok);
+    if (!ok) return 0;
+    seconds = seconds * 60 + value;
+  }
+  return seconds * 1000;
 
 }

@@ -53,6 +53,7 @@
 #include "device/devicestatefiltermodel.h"
 #include "songeditor/tageditor.h"
 #include "songeditor/lyricseditor.h"
+#include "tagtable/tagtableeditor.h"
 #include "dialogs/deleteconfirmationdialog.h"
 #include "organize/organizedialog.h"
 #include "organize/organizeerrordialog.h"
@@ -70,6 +71,7 @@ CollectionView::CollectionView(QWidget *parent)
       action_edit_track_(nullptr),
       action_edit_tracks_(nullptr),
       action_edit_lyrics_(nullptr),
+      action_edit_tag_table_(nullptr),
       action_rescan_songs_(nullptr),
       action_show_in_browser_(nullptr),
       action_show_in_various_(nullptr),
@@ -157,6 +159,7 @@ void CollectionView::AddContextMenuActions(QMenu *menu) {
   action_edit_track_ = menu->addAction(IconLoader::Load(u"edit-rename"_s), tr("Edit track information..."), this, &CollectionView::EditTracks);
   action_edit_tracks_ = menu->addAction(IconLoader::Load(u"edit-rename"_s), tr("Edit tracks information..."), this, &CollectionView::EditTracks);
   action_edit_lyrics_ = menu->addAction(IconLoader::Load(u"view-media-lyrics"_s), tr("Edit lyrics..."), this, &CollectionView::EditLyrics);
+  action_edit_tag_table_ = menu->addAction(IconLoader::Load(u"edit-rename"_s), tr("Edit in tag table..."), this, &CollectionView::EditInTagTable);
   action_show_in_browser_ = menu->addAction(IconLoader::Load(u"document-open-folder"_s), tr("Show in file browser..."), this, &CollectionView::ShowInBrowser);
 
   menu->addSeparator();
@@ -196,6 +199,8 @@ void CollectionView::UpdateContextMenuActions(const bool has_selection) {
   action_edit_tracks_->setEnabled(regular_editable > 1);
   action_edit_lyrics_->setVisible(regular_editable > 0);
   action_edit_lyrics_->setEnabled(regular_editable > 0);
+  action_edit_tag_table_->setVisible(regular_editable > 0);
+  action_edit_tag_table_->setEnabled(regular_editable > 0);
 
   action_rescan_songs_->setVisible(regular_editable > 0);
   action_rescan_songs_->setEnabled(regular_editable > 0);
@@ -301,6 +306,19 @@ void CollectionView::EditLyrics() {
   lyrics_editor_->SetSongs(songs);
   lyrics_editor_->show();
   lyrics_editor_->raise();
+
+}
+
+void CollectionView::EditInTagTable() {
+
+  if (!tag_table_editor_) {
+    tag_table_editor_ = make_unique<TagTableEditor>(network_, tagreader_client_, backend_, albumcover_loader_, current_albumcover_loader_, cover_providers_, lyrics_providers_, streaming_services_, this);
+    QObject::connect(&*tag_table_editor_, &TagTableEditor::Error, this, &CollectionView::EditTagError);
+  }
+  if (tag_table_editor_->SetSongs(GetSelectedSongs())) {
+    tag_table_editor_->show();
+    tag_table_editor_->raise();
+  }
 
 }
 

@@ -1,0 +1,793 @@
+/*
+ * Strawberry Music Player
+ * Copyright 2026, Strawberrytag contributors
+ *
+ * Strawberry is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Strawberry is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#include "tagtableeditor.h"
+
+#include <memory>
+#include <algorithm>
+
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QFormLayout>
+#include <QSplitter>
+#include <QScrollArea>
+#include <QTableView>
+#include <QHeaderView>
+#include <QSortFilterProxyModel>
+#include <QItemSelectionModel>
+#include <QComboBox>
+#include <QLineEdit>
+#include <QLabel>
+#include <QPushButton>
+#include <QToolBar>
+#include <QToolButton>
+#include <QAction>
+#include <QMenu>
+#include <QMessageBox>
+#include <QUndoStack>
+#include <QSettings>
+#include <QCloseEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QImage>
+#include <QPixmap>
+#include <QKeySequence>
+#include <QSet>
+
+#include "core/logging.h"
+#include "core/iconloader.h"
+#include "tagreader/tagreaderclient.h"
+#include "tagreader/tagreaderreply.h"
+#include "tagreader/tagreaderresult.h"
+#include "collection/collectionbackend.h"
+#include "songeditor/tageditor.h"
+#include "songeditor/lyricseditor.h"
+#include "tagtablemodel.h"
+#include "tagconverterdialog.h"
+#include "extendedtagsdialog.h"
+
+using namespace Qt::Literals::StringLiterals;
+using std::make_shared;
+
+namespace {
+
+constexpr char kSettingsGroup[] = "TagTableEditor";
+constexpr int kMaxComboValues = 50;
+constexpr int kCoverSize = 160;
+
+QString KeepText() { return QObject::tr("<keep>"); }
+QString BlankText() { return QObject::tr("<blank>"); }
+
+}  // namespace
+
+TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
+                               const SharedPtr<TagReaderClient> tagreader_client,
+                               const SharedPtr<CollectionBackend> collection_backend,
+                               const SharedPtr<AlbumCoverLoader> albumcover_loader,
+                               const SharedPtr<CurrentAlbumCoverLoader> current_albumcover_loader,
+                               const SharedPtr<CoverProviders> cover_providers,
+                               const SharedPtr<LyricsProviders> lyrics_providers,
+                               const SharedPtr<StreamingServices> streaming_services,
+                               QWidget *parent)
+    : QDialog(parent),
+      network_(network),
+      tagreader_client_(tagreader_client),
+      collection_backend_(collection_backend),
+      albumcover_loader_(albumcover_loader),
+      current_albumcover_loader_(current_albumcover_loader),
+      cover_providers_(cover_providers),
+      lyrics_providers_(lyrics_providers),
+      streaming_services_(streaming_services),
+      model_(new TagTableModel(this)),
+      proxy_(new QSortFilterProxyModel(this)),
+      table_(new QTableView(this)),
+      toolbar_(new QToolBar(this)),
+      action_save_(nullptr),
+      action_undo_(nullptr),
+      action_redo_(nullptr),
+      label_cover_(new QLabel(this)),
+      label_cover_info_(new QLabel(this)),
+      label_status_(new QLabel(this)),
+      updating_field_panel_(false),
+      save_pending_(0) {
+
+  setWindowTitle(tr("Tag table"));
+  setWindowFlags(windowFlags() | Qt::WindowMaximizeButtonHint | Qt::WindowMinimizeButtonHint);
+  resize(1200, 720);
+
+  QVBoxLayout *layout = new QVBoxLayout(this);
+  layout->setContentsMargins(6, 6, 6, 6);
+
+  // Toolbar
+  toolbar_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  action_save_ = toolbar_->addAction(IconLoader::Load(u"document-save"_s), tr("Save"), this, &TagTableEditor::Save);
+  action_save_->setShortcut(QKeySequence::Save);
+  action_undo_ = model_->undo_stack()->createUndoAction(this, tr("Undo"));
+  action_undo_->setIcon(IconLoader::Load(u"edit-undo"_s));
+  action_undo_->setShortcut(QKeySequence::Undo);
+  toolbar_->addAction(action_undo_);
+  action_redo_ = model_->undo_stack()->createRedoAction(this, tr("Redo"));
+  action_redo_->setIcon(IconLoader::Load(u"edit-redo"_s));
+  action_redo_->setShortcut(QKeySequence::Redo);
+  toolbar_->addAction(action_redo_);
+  QAction *action_reload = toolbar_->addAction(IconLoader::Load(u"view-refresh"_s), tr("Reload"), this, &TagTableEditor::Reload);
+  action_reload->setShortcut(QKeySequence::Refresh);
+  toolbar_->addSeparator();
+
+  QMenu *menu_converters = new QMenu(this);
+  QAction *action_filename_to_tag = menu_converters->addAction(tr("Filename - Tag..."), this, &TagTableEditor::FilenameToTag);
+  action_filename_to_tag->setShortcut(Qt::ALT | Qt::Key_1);
+  QAction *action_tag_to_filename = menu_converters->addAction(tr("Tag - Filename..."), this, &TagTableEditor::TagToFilename);
+  action_tag_to_filename->setShortcut(Qt::ALT | Qt::Key_2);
+  QAction *action_tag_to_tag = menu_converters->addAction(tr("Tag - Tag..."), this, &TagTableEditor::TagToTag);
+  action_tag_to_tag->setShortcut(Qt::ALT | Qt::Key_3);
+  addActions(menu_converters->actions());
+  QToolButton *button_converters = new QToolButton(this);
+  button_converters->setText(tr("Converters"));
+  button_converters->setIcon(IconLoader::Load(u"edit-rename"_s));
+  button_converters->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  button_converters->setPopupMode(QToolButton::InstantPopup);
+  button_converters->setMenu(menu_converters);
+  toolbar_->addWidget(button_converters);
+
+  QAction *action_extended = toolbar_->addAction(IconLoader::Load(u"document-properties"_s), tr("Extended tags..."), this, &TagTableEditor::ExtendedTags);
+  action_extended->setShortcut(Qt::ALT | Qt::Key_T);
+  toolbar_->addAction(IconLoader::Load(u"view-media-lyrics"_s), tr("Lyrics..."), this, &TagTableEditor::EditLyrics);
+  toolbar_->addAction(IconLoader::Load(u"edit-rename"_s), tr("Cover and details..."), this, &TagTableEditor::EditCoverAndDetails);
+  toolbar_->addSeparator();
+
+  QToolButton *button_columns = new QToolButton(this);
+  button_columns->setText(tr("Columns"));
+  button_columns->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  button_columns->setPopupMode(QToolButton::InstantPopup);
+  QMenu *menu_columns = new QMenu(this);
+  for (int column = 0; column < TagTableModel::ColumnCount; ++column) {
+    QAction *action = menu_columns->addAction(TagTableModel::FieldTitle(TagTableModel::FieldForColumn(column)));
+    action->setCheckable(true);
+    action->setChecked(true);
+    QObject::connect(action, &QAction::toggled, this, [this, column](const bool checked) { table_->setColumnHidden(column, !checked); });
+  }
+  QObject::connect(menu_columns, &QMenu::aboutToShow, this, [this, menu_columns]() {
+    const QList<QAction*> actions = menu_columns->actions();
+    for (int column = 0; column < actions.count(); ++column) {
+      actions.at(column)->setChecked(!table_->isColumnHidden(column));
+    }
+  });
+  button_columns->setMenu(menu_columns);
+  toolbar_->addWidget(button_columns);
+  layout->addWidget(toolbar_);
+
+  // Field panel
+  QWidget *panel = new QWidget(this);
+  QVBoxLayout *panel_layout = new QVBoxLayout(panel);
+  panel_layout->setContentsMargins(0, 0, 0, 0);
+  QFormLayout *form = new QFormLayout;
+  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+  for (const QString &field : TagTableModel::EditableFields()) {
+    QComboBox *combo = new QComboBox(panel);
+    combo->setEditable(true);
+    combo->setInsertPolicy(QComboBox::NoInsert);
+    combo->setMinimumWidth(200);
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    combo->setMinimumContentsLength(16);
+    form->addRow(TagTableModel::FieldTitle(field) + u':', combo);
+    field_combos_.insert(field, combo);
+    QObject::connect(combo, &QComboBox::editTextChanged, this, [this, field]() {
+      if (updating_field_panel_) return;
+      if (!field_panel_dirty_.contains(field)) field_panel_dirty_ << field;
+    });
+    QObject::connect(combo->lineEdit(), &QLineEdit::returnPressed, this, &TagTableEditor::ApplyFieldPanel);
+  }
+  panel_layout->addLayout(form);
+  QPushButton *button_apply = new QPushButton(tr("Apply to selected files"), panel);
+  button_apply->setToolTip(tr("Applies the fields which were changed above to all selected files, press Save to write them."));
+  QObject::connect(button_apply, &QPushButton::clicked, this, &TagTableEditor::ApplyFieldPanel);
+  panel_layout->addWidget(button_apply);
+
+  label_cover_->setFixedSize(kCoverSize, kCoverSize);
+  label_cover_->setAlignment(Qt::AlignCenter);
+  label_cover_->setFrameShape(QFrame::StyledPanel);
+  label_cover_info_->setWordWrap(true);
+  label_cover_info_->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+  panel_layout->addSpacing(8);
+  panel_layout->addWidget(label_cover_, 0, Qt::AlignHCenter);
+  panel_layout->addWidget(label_cover_info_);
+  panel_layout->addStretch();
+
+  QScrollArea *scroll = new QScrollArea(this);
+  scroll->setWidget(panel);
+  scroll->setWidgetResizable(true);
+  scroll->setMinimumWidth(300);
+
+  // Table
+  proxy_->setSourceModel(model_);
+  proxy_->setSortRole(Qt::EditRole);
+  proxy_->setSortCaseSensitivity(Qt::CaseInsensitive);
+  table_->setModel(proxy_);
+  table_->setSortingEnabled(true);
+  table_->sortByColumn(-1, Qt::AscendingOrder);
+  table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  table_->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
+  table_->setAlternatingRowColors(true);
+  table_->setWordWrap(false);
+  table_->verticalHeader()->setDefaultSectionSize(table_->fontMetrics().height() + 6);
+  table_->horizontalHeader()->setSectionsMovable(true);
+  table_->horizontalHeader()->setStretchLastSection(true);
+
+  QSplitter *splitter = new QSplitter(Qt::Horizontal, this);
+  splitter->addWidget(scroll);
+  splitter->addWidget(table_);
+  splitter->setStretchFactor(0, 0);
+  splitter->setStretchFactor(1, 1);
+  splitter->setObjectName(u"splitter"_s);
+  layout->addWidget(splitter, 1);
+
+  QHBoxLayout *bottom = new QHBoxLayout;
+  bottom->addWidget(label_status_, 1);
+  QPushButton *button_close = new QPushButton(tr("Close"), this);
+  QObject::connect(button_close, &QPushButton::clicked, this, &TagTableEditor::reject);
+  bottom->addWidget(button_close);
+  layout->addLayout(bottom);
+
+  QObject::connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &TagTableEditor::SelectionChanged);
+  QObject::connect(model_, &TagTableModel::dataChanged, this, &TagTableEditor::UpdateStatus);
+  QObject::connect(model_, &TagTableModel::modelReset, this, &TagTableEditor::UpdateStatus);
+  QObject::connect(model_->undo_stack(), &QUndoStack::indexChanged, this, &TagTableEditor::SelectionChanged);
+
+  LoadSettings();
+  UpdateStatus();
+
+}
+
+TagTableEditor::~TagTableEditor() {
+  SaveSettings();
+}
+
+void TagTableEditor::LoadSettings() {
+
+  QSettings s;
+  s.beginGroup(QLatin1String(kSettingsGroup));
+  if (s.contains("geometry")) restoreGeometry(s.value("geometry").toByteArray());
+  if (s.contains("table_state")) table_->horizontalHeader()->restoreState(s.value("table_state").toByteArray());
+  if (QSplitter *splitter = findChild<QSplitter*>(u"splitter"_s)) {
+    if (s.contains("splitter_state")) splitter->restoreState(s.value("splitter_state").toByteArray());
+  }
+  s.endGroup();
+
+}
+
+void TagTableEditor::SaveSettings() {
+
+  QSettings s;
+  s.beginGroup(QLatin1String(kSettingsGroup));
+  s.setValue("geometry", saveGeometry());
+  s.setValue("table_state", table_->horizontalHeader()->saveState());
+  if (QSplitter *splitter = findChild<QSplitter*>(u"splitter"_s)) {
+    s.setValue("splitter_state", splitter->saveState());
+  }
+  s.endGroup();
+
+}
+
+bool TagTableEditor::IsSupported(const Song &song) {
+  return song.IsEditable() && song.url().isLocalFile() && !song.has_cue() && !song.is_stream();
+}
+
+bool TagTableEditor::SetSongs(const SongList &songs) {
+
+  if (save_pending_ > 0) return false;
+  if (!MaybeSave(tr("The tag table has unsaved changes. Save them before opening other files?"))) return false;
+
+  SongList supported;
+  QSet<QString> filenames;
+  for (const Song &song : songs) {
+    if (!IsSupported(song)) continue;
+    const QString filename = song.url().toLocalFile();
+    if (filenames.contains(filename)) continue;
+    filenames << filename;
+    supported << ReloadSong(song);
+  }
+
+  model_->SetSongs(supported);
+  table_->resizeColumnsToContents();
+  for (int column = 0; column < TagTableModel::ColumnCount; ++column) {
+    if (table_->columnWidth(column) > 320) table_->setColumnWidth(column, 320);
+  }
+  if (model_->rowCount() > 0) table_->selectRow(0);
+  SelectionChanged();
+  UpdateStatus();
+
+  return true;
+
+}
+
+Song TagTableEditor::ReloadSong(const Song &song) const {
+
+  Song copy(song);
+  const TagReaderResult result = tagreader_client_->ReadFileBlocking(copy.url().toLocalFile(), &copy);
+  if (!result.success() || !copy.is_valid()) {
+    qLog(Warning) << "Could not reload" << song.url().toLocalFile() << result.error_string();
+    return song;
+  }
+  copy.MergeUserSetData(song, false, false);
+  // Lyrics which are not stored in the tags are only in the song from the collection.
+  if (song.lyrics_storage_type() == Song::StorageType::Database) {
+    copy.set_lyrics(song.lyrics());
+    copy.set_lyrics_storage_type(song.lyrics_storage_type());
+  }
+  if (song.synced_lyrics_storage_type() == Song::StorageType::Database || (song.synced_lyrics_storage_type() == Song::StorageType::File && !song.synced_lyrics().isEmpty())) {
+    copy.set_synced_lyrics(song.synced_lyrics());
+    copy.set_synced_lyrics_storage_type(song.synced_lyrics_storage_type());
+  }
+  return copy;
+
+}
+
+QList<int> TagTableEditor::SelectedRows() const {
+
+  QList<int> rows;
+  const QModelIndexList indexes = table_->selectionModel()->selectedRows();
+  for (const QModelIndex &idx : indexes) {
+    rows << proxy_->mapToSource(idx).row();
+  }
+  std::sort(rows.begin(), rows.end());
+  return rows;
+
+}
+
+QList<int> TagTableEditor::SelectedOrAllRows() const {
+
+  QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) {
+    for (int row = 0; row < model_->rowCount(); ++row) rows << row;
+  }
+  return rows;
+
+}
+
+void TagTableEditor::SelectionChanged() {
+
+  const QList<int> rows = SelectedRows();
+
+  updating_field_panel_ = true;
+  field_panel_dirty_.clear();
+  for (auto it = field_combos_.constBegin(); it != field_combos_.constEnd(); ++it) {
+    const QString &field = it.key();
+    QComboBox *combo = it.value();
+    combo->clear();
+    combo->setEnabled(!rows.isEmpty());
+    if (rows.isEmpty()) continue;
+
+    QStringList values;
+    for (const int row : rows) {
+      const QString value = model_->Value(row, field);
+      if (!values.contains(value)) values << value;
+    }
+    const bool same = values.count() == 1;
+    combo->addItem(KeepText());
+    combo->addItem(BlankText());
+    QStringList sorted_values = values;
+    sorted_values.removeAll(QString());
+    sorted_values.sort(Qt::CaseInsensitive);
+    for (int i = 0; i < sorted_values.count() && i < kMaxComboValues; ++i) {
+      combo->addItem(sorted_values.at(i));
+    }
+    combo->setEditText(same ? values.first() : KeepText());
+    QFont font = combo->font();
+    font.setItalic(!same);
+    combo->lineEdit()->setFont(font);
+  }
+  updating_field_panel_ = false;
+
+  UpdateCoverPreview(rows);
+
+}
+
+void TagTableEditor::ApplyFieldPanel() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty() || field_panel_dirty_.isEmpty()) return;
+
+  QList<TagTableModel::Change> changes;
+  for (const QString &field : std::as_const(field_panel_dirty_)) {
+    QString value = field_combos_.value(field)->currentText();
+    if (value == KeepText()) continue;
+    if (value == BlankText()) value.clear();
+    if (field == "filename"_L1) {
+      if (value.isEmpty()) continue;
+      // The same name for several files in one directory would overwrite them when renaming.
+      if (rows.count() > 1) {
+        QMessageBox::warning(this, tr("Tag table"), tr("The same file name can't be set for several files, use the converter Tag - Filename instead."));
+        continue;
+      }
+    }
+    for (const int row : rows) {
+      changes << TagTableModel::Change{row, field, value};
+    }
+  }
+  field_panel_dirty_.clear();
+
+  model_->ApplyChanges(changes, tr("Edit %n file(s)", "", static_cast<int>(rows.count())));
+  SelectionChanged();
+
+}
+
+void TagTableEditor::UpdateCoverPreview(const QList<int> &rows) {
+
+  if (rows.isEmpty()) {
+    label_cover_->clear();
+    label_cover_info_->clear();
+    return;
+  }
+
+  int embedded = 0;
+  for (const int row : rows) {
+    if (model_->entry(row).current.art_embedded()) ++embedded;
+  }
+
+  const Song &song = model_->entry(rows.first()).current;
+  QImage image;
+  if (song.art_embedded()) {
+    tagreader_client_->LoadCoverImageBlocking(song.url().toLocalFile(), image);
+  }
+  if (image.isNull()) {
+    label_cover_->setText(tr("No embedded cover"));
+    label_cover_->setPixmap(QPixmap());
+  }
+  else {
+    label_cover_->setPixmap(QPixmap::fromImage(image.scaled(kCoverSize, kCoverSize, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+  }
+
+  QString info;
+  if (!image.isNull()) info = u"%1 x %2"_s.arg(image.width()).arg(image.height());
+  if (rows.count() > 1) {
+    if (!info.isEmpty()) info += u"\n"_s;
+    info += tr("%1 of %2 selected files have an embedded cover").arg(embedded).arg(rows.count());
+  }
+  label_cover_info_->setText(info);
+
+}
+
+void TagTableEditor::UpdateStatus() {
+
+  const int modified = model_->ModifiedCount();
+  QString status = tr("%n file(s)", "", model_->rowCount());
+  const int selected = static_cast<int>(table_->selectionModel()->selectedRows().count());
+  if (selected > 0) status += u", "_s + tr("%n selected", "", selected);
+  if (modified > 0) status += u", "_s + tr("%n modified, not saved yet", "", modified);
+  label_status_->setText(status);
+  action_save_->setEnabled(modified > 0 && save_pending_ == 0);
+  setWindowTitle(modified > 0 ? tr("Tag table") + u" *"_s : tr("Tag table"));
+
+}
+
+void TagTableEditor::RunConverter(const TagConverterDialog::Mode mode) {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty()) return;
+
+  TagConverterDialog dialog(mode, model_, rows, this);
+  if (dialog.exec() != QDialog::Accepted) return;
+
+  const QList<TagTableModel::Change> changes = dialog.Changes();
+  model_->ApplyChanges(changes, dialog.windowTitle());
+  SelectionChanged();
+
+}
+
+void TagTableEditor::FilenameToTag() { RunConverter(TagConverterDialog::Mode::FilenameToTag); }
+
+void TagTableEditor::TagToFilename() { RunConverter(TagConverterDialog::Mode::TagToFilename); }
+
+void TagTableEditor::TagToTag() { RunConverter(TagConverterDialog::Mode::TagToTag); }
+
+bool TagTableEditor::MaybeSave(const QString &question) {
+
+  if (!model_->HasChanges()) return true;
+
+  const QMessageBox::StandardButton button = QMessageBox::question(this, tr("Tag table"), question, QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+  if (button == QMessageBox::Cancel) return false;
+  if (button == QMessageBox::Discard) {
+    // Revert the changes, the files are not changed.
+    while (model_->undo_stack()->canUndo()) model_->undo_stack()->undo();
+    model_->undo_stack()->clear();
+    return true;
+  }
+
+  Save();
+  // Saving the tags is asynchronous, the action continues when it's finished, the user can start it again.
+  return false;
+
+}
+
+void TagTableEditor::ExtendedTags() {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty()) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before editing the extended tags. Save them now?"))) return;
+
+  QStringList filenames;
+  for (const int row : rows) {
+    filenames << model_->entry(row).current.url().toLocalFile();
+  }
+
+  ExtendedTagsDialog dialog(tagreader_client_, filenames, this);
+  if (dialog.exec() != QDialog::Accepted || dialog.written_files().isEmpty()) return;
+
+  ReloadRows(rows);
+
+  // The extended tags can include fields of the collection, like the title, so the collection is updated.
+  SongList collection_songs;
+  QList<QUrl> urls;
+  SongList songs;
+  for (const int row : rows) {
+    const Song &song = model_->entry(row).current;
+    urls << song.url();
+    songs << song;
+    if (song.is_local_collection_song()) collection_songs << song;
+  }
+  if (!collection_songs.isEmpty()) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
+  Q_EMIT SongsSaved(urls, songs);
+
+}
+
+void TagTableEditor::EditLyrics() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before editing the lyrics. Save them now?"))) return;
+
+  if (!lyrics_editor_) {
+    lyrics_editor_.reset(new LyricsEditor(tagreader_client_, collection_backend_, lyrics_providers_, this));
+    QObject::connect(&*lyrics_editor_, &LyricsEditor::Error, this, &TagTableEditor::Error);
+    QObject::connect(&*lyrics_editor_, &LyricsEditor::accepted, this, &TagTableEditor::SubEditorAccepted);
+  }
+
+  SongList songs;
+  for (const int row : rows) songs << model_->entry(row).current;
+  if (lyrics_editor_->SetSongs(songs)) {
+    sub_editor_rows_ = rows;
+  }
+  lyrics_editor_->show();
+  lyrics_editor_->raise();
+
+}
+
+void TagTableEditor::EditCoverAndDetails() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before editing the cover. Save them now?"))) return;
+
+  if (!tag_editor_) {
+    tag_editor_.reset(new TagEditor(network_, tagreader_client_, collection_backend_, albumcover_loader_, current_albumcover_loader_, cover_providers_, lyrics_providers_, streaming_services_, this));
+    QObject::connect(&*tag_editor_, &TagEditor::Error, this, &TagTableEditor::Error);
+    QObject::connect(&*tag_editor_, &TagEditor::accepted, this, &TagTableEditor::SubEditorAccepted);
+  }
+
+  SongList songs;
+  for (const int row : rows) songs << model_->entry(row).current;
+  if (tag_editor_->SetSongs(songs)) {
+    sub_editor_rows_ = rows;
+  }
+  tag_editor_->show();
+  tag_editor_->raise();
+
+}
+
+void TagTableEditor::SubEditorAccepted() {
+
+  // The lyrics editor and the tag editor update the collection themselves, the rows are read again to show the changes.
+  QList<int> rows;
+  for (const int row : std::as_const(sub_editor_rows_)) {
+    if (row < model_->rowCount()) rows << row;
+  }
+  sub_editor_rows_.clear();
+  if (rows.isEmpty()) return;
+
+  // The editors save asynchronously, so the songs from the collection are not updated yet, the files are read again.
+  ReloadRows(rows);
+
+}
+
+void TagTableEditor::ReloadRows(const QList<int> &rows) {
+
+  for (const int row : rows) {
+    model_->ResetRow(row, ReloadSong(model_->entry(row).original));
+  }
+  model_->undo_stack()->clear();
+  SelectionChanged();
+  UpdateStatus();
+
+}
+
+void TagTableEditor::Reload() {
+
+  if (model_->HasChanges()) {
+    if (QMessageBox::question(this, tr("Tag table"), tr("Discard the unsaved changes and read the files again?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+  }
+  QList<int> rows;
+  for (int row = 0; row < model_->rowCount(); ++row) rows << row;
+  ReloadRows(rows);
+
+}
+
+void TagTableEditor::Save() {
+
+  if (save_pending_ > 0) return;
+
+  // Changes typed in the field panel which were not applied yet are applied first.
+  ApplyFieldPanel();
+
+  if (!model_->HasChanges()) return;
+
+  save_errors_.clear();
+  saved_old_urls_.clear();
+  saved_songs_.clear();
+  saved_collection_songs_.clear();
+
+  QStringList tag_fields = TagTableModel::EditableFields();
+  tag_fields.removeAll(u"filename"_s);
+
+  // Check the new file names first, so a rename which would fail is found before anything is written.
+  QSet<QString> new_paths;
+  for (int row = 0; row < model_->rowCount(); ++row) {
+    const TagTableModel::Entry &e = model_->entry(row);
+    if (e.new_basename.isEmpty()) continue;
+    const QFileInfo fileinfo(e.original.url().toLocalFile());
+    const QString new_path = fileinfo.dir().filePath(e.new_basename + u'.' + fileinfo.suffix());
+    if ((QFile::exists(new_path) && QFileInfo(new_path).canonicalFilePath() != fileinfo.canonicalFilePath()) || new_paths.contains(new_path)) {
+      QMessageBox::warning(this, tr("Tag table"), tr("The file %1 can't be renamed to %2, the file exists already.").arg(fileinfo.fileName(), QFileInfo(new_path).fileName()));
+      return;
+    }
+    new_paths << new_path;
+  }
+
+  struct SaveItem {
+    int row;
+    QStringList changed_fields;
+  };
+  QList<SaveItem> items;
+  for (int row = 0; row < model_->rowCount(); ++row) {
+    if (!model_->IsModified(row)) continue;
+    QStringList changed_fields;
+    for (const QString &field : std::as_const(tag_fields)) {
+      if (model_->IsFieldModified(row, field)) changed_fields << field;
+    }
+    items << SaveItem{row, changed_fields};
+  }
+
+  table_->setEnabled(false);
+  save_pending_ = static_cast<int>(items.count());
+  UpdateStatus();
+
+  for (const SaveItem &item : std::as_const(items)) {
+    const int row = item.row;
+    const TagTableModel::Entry e = model_->entry(row);
+    const QString filename = e.original.url().toLocalFile();
+
+    // Renames the file after the tags were written, and updates the row.
+    const auto finish = [this, row](const bool tags_success, const QString &error) {
+      TagTableModel::Entry entry = model_->entry(row);
+      const QUrl old_url = entry.original.url();
+      Song song = entry.original;
+      if (!tags_success) {
+        save_errors_ << tr("Could not write metadata to %1: %2").arg(old_url.toLocalFile(), error);
+      }
+      else {
+        if (!entry.new_basename.isEmpty()) {
+          const QFileInfo fileinfo(old_url.toLocalFile());
+          const QString new_path = fileinfo.dir().filePath(entry.new_basename + u'.' + fileinfo.suffix());
+          if (QFile::rename(fileinfo.filePath(), new_path)) {
+            song.set_url(QUrl::fromLocalFile(new_path));
+            song.set_basefilename(QFileInfo(new_path).fileName());
+          }
+          else {
+            save_errors_ << tr("Could not rename %1 to %2").arg(fileinfo.fileName(), QFileInfo(new_path).fileName());
+          }
+        }
+        song = ReloadSong(song);
+        model_->ResetRow(row, song);
+        saved_old_urls_ << old_url;
+        saved_songs_ << song;
+        if (song.is_local_collection_song()) saved_collection_songs_ << song;
+      }
+      --save_pending_;
+      if (save_pending_ <= 0) SaveFinished();
+    };
+
+    if (item.changed_fields.isEmpty()) {
+      // Only renamed.
+      finish(true, QString());
+      continue;
+    }
+
+    // Only the changed fields are written, the other tags are kept as they are in the file.
+    const Song current = e.current;
+    const QStringList changed_fields = item.changed_fields;
+    TagReaderReplyPtr reply = tagreader_client_->UpdateFileAsync(filename, [current, changed_fields](Song *song) {
+      for (const QString &field : changed_fields) {
+        TagTableModel::SetFieldValue(song, field, TagTableModel::FieldValue(current, field));
+      }
+      return true;
+    });
+    SharedPtr<QMetaObject::Connection> connection = make_shared<QMetaObject::Connection>();
+    *connection = QObject::connect(&*reply, &TagReaderReply::Finished, this, [reply, finish, connection]() {
+      finish(reply->success(), reply->error());
+      QObject::disconnect(*connection);
+    }, Qt::QueuedConnection);
+  }
+
+}
+
+void TagTableEditor::SaveFinished() {
+
+  save_pending_ = 0;
+  table_->setEnabled(true);
+
+  if (!saved_collection_songs_.isEmpty()) {
+    collection_backend_->AddOrUpdateSongsAsync(saved_collection_songs_);
+  }
+  if (!saved_songs_.isEmpty()) {
+    Q_EMIT SongsSaved(saved_old_urls_, saved_songs_);
+  }
+
+  // The rows which failed keep their changes, the undo history refers to the saved rows too, so it's cleared.
+  if (save_errors_.isEmpty()) {
+    model_->undo_stack()->clear();
+  }
+  else {
+    model_->undo_stack()->setClean();
+    QMessageBox::warning(this, tr("Tag table"), save_errors_.join(u"\n"_s));
+  }
+
+  saved_old_urls_.clear();
+  saved_songs_.clear();
+  saved_collection_songs_.clear();
+
+  SelectionChanged();
+  UpdateStatus();
+
+}
+
+void TagTableEditor::reject() {
+
+  if (save_pending_ > 0) return;
+  if (model_->HasChanges()) {
+    const QMessageBox::StandardButton button = QMessageBox::question(this, tr("Tag table"), tr("The tag table has unsaved changes. Discard them?"), QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (button != QMessageBox::Discard) return;
+  }
+  model_->SetSongs(SongList());
+  SaveSettings();
+  QDialog::reject();
+
+}
+
+void TagTableEditor::closeEvent(QCloseEvent *e) {
+
+  if (save_pending_ > 0 || model_->HasChanges()) {
+    e->ignore();
+    reject();
+    return;
+  }
+  QDialog::closeEvent(e);
+
+}

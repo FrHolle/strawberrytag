@@ -77,6 +77,7 @@ class DeviceViewContainer;
 class SongEditor;
 class TagEditor;
 class LyricsEditor;
+class TagTableEditor;
 class Equalizer;
 class ErrorDialog;
 class FileView;
@@ -179,6 +180,8 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   void EditLyrics();
   void EditSongLyrics(const Song &song);
   void LyricsEditorAccepted();
+  void EditInTagTable();
+  void TagTableSongsSaved(const QList<QUrl> &old_urls, const SongList &songs);
   void RenumberTracks();
   void SelectionSetValue();
   void EditValue();
@@ -249,6 +252,7 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   SettingsDialog *CreateSettingsDialog();
   TagEditor *CreateTagEditor();
   LyricsEditor *CreateLyricsEditor();
+  TagTableEditor *CreateTagTableEditor();
   // Gets the selected songs in the current playlist which can be edited, returns false when there are none.
   bool GetSelectedPlaylistSongs(SongList *songs, PlaylistItemPtrList *items) const;
   // Updates the playlist items of the songs saved by the tag editor or the lyrics editor.
@@ -373,6 +377,9 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   QPointer<Playlist> lyrics_editor_playlist_;
   // The playlist of the songs set while the lyrics editor was loading or saving the previous songs.
   QPointer<Playlist> lyrics_editor_pending_playlist_;
+  Lazy<TagTableEditor> tag_table_editor_;
+  // The playlist the songs of the tag table were opened from.
+  QPointer<Playlist> tag_table_playlist_;
   AlbumCoverChoiceController *album_cover_choice_controller_;
 
   GlobalShortcutsManager *globalshortcuts_manager_;
@@ -425,6 +432,7 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   QAction *playlist_queue_play_next_;
   QAction *playlist_skip_;
   QAction *playlist_edit_lyrics_;
+  QAction *playlist_edit_tag_table_;
   QMenu *playlist_add_to_another_menu_;
   QList<QAction*> playlistitem_actions_;
   QAction *playlistitem_actions_separator_;

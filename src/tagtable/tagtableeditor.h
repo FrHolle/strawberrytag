@@ -1,0 +1,152 @@
+/*
+ * Strawberry Music Player
+ * Copyright 2026, Strawberrytag contributors
+ *
+ * Strawberry is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Strawberry is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#ifndef TAGTABLEEDITOR_H
+#define TAGTABLEEDITOR_H
+
+#include <QDialog>
+#include <QList>
+#include <QMap>
+#include <QUrl>
+#include <QString>
+#include <QStringList>
+
+#include "includes/shared_ptr.h"
+#include "includes/scoped_ptr.h"
+#include "core/song.h"
+#include "tagconverterdialog.h"
+
+class QTableView;
+class QSortFilterProxyModel;
+class QComboBox;
+class QLabel;
+class QToolBar;
+class QAction;
+class QCloseEvent;
+
+class NetworkAccessManager;
+class TagReaderClient;
+class CollectionBackend;
+class AlbumCoverLoader;
+class CurrentAlbumCoverLoader;
+class CoverProviders;
+class LyricsProviders;
+class StreamingServices;
+class TagEditor;
+class LyricsEditor;
+class TagTableModel;
+
+// A Mp3tag-like editor: the songs are shown in a table with one row per file, the tags can be edited in the cells,
+// or for all selected files at once in the field panel, where different values are shown as <keep>.
+// It has the converters filename - tag, tag - filename and tag - tag, the extended tags, and opens the lyrics editor and the tag editor for the cover.
+class TagTableEditor : public QDialog {
+  Q_OBJECT
+
+ public:
+  explicit TagTableEditor(const SharedPtr<NetworkAccessManager> network,
+                          const SharedPtr<TagReaderClient> tagreader_client,
+                          const SharedPtr<CollectionBackend> collection_backend,
+                          const SharedPtr<AlbumCoverLoader> albumcover_loader,
+                          const SharedPtr<CurrentAlbumCoverLoader> current_albumcover_loader,
+                          const SharedPtr<CoverProviders> cover_providers,
+                          const SharedPtr<LyricsProviders> lyrics_providers,
+                          const SharedPtr<StreamingServices> streaming_services,
+                          QWidget *parent = nullptr);
+  ~TagTableEditor() override;
+
+  // Returns whether a song can be edited in the tag table: a local file which is not part of a cue sheet.
+  static bool IsSupported(const Song &song);
+
+  // Sets the songs to edit, returns false when the current songs have unsaved changes and the user cancelled.
+  bool SetSongs(const SongList &songs);
+
+  void reject() override;
+
+ Q_SIGNALS:
+  void Error(const QString &message);
+  // Emitted after saving, with the URLs the songs had before saving and the saved songs, which can have a new URL when the file was renamed.
+  void SongsSaved(const QList<QUrl> &old_urls, const SongList &songs);
+
+ protected:
+  void closeEvent(QCloseEvent *e) override;
+
+ private Q_SLOTS:
+  void SelectionChanged();
+  void ApplyFieldPanel();
+  void Save();
+  void Reload();
+  void FilenameToTag();
+  void TagToFilename();
+  void TagToTag();
+  void ExtendedTags();
+  void EditLyrics();
+  void EditCoverAndDetails();
+  void UpdateStatus();
+  void SubEditorAccepted();
+
+ private:
+  QList<int> SelectedRows() const;
+  QList<int> SelectedOrAllRows() const;
+  void RunConverter(const TagConverterDialog::Mode mode);
+  // Asks to save unsaved changes before an action which reads the files again, returns false when cancelled.
+  bool MaybeSave(const QString &question);
+  // Reads the tags of a song again from its file, keeping the collection data like the ID and the play count.
+  Song ReloadSong(const Song &song) const;
+  void ReloadRows(const QList<int> &rows);
+  void SaveFinished();
+  void UpdateCoverPreview(const QList<int> &rows);
+  void LoadSettings();
+  void SaveSettings();
+
+  const SharedPtr<NetworkAccessManager> network_;
+  const SharedPtr<TagReaderClient> tagreader_client_;
+  const SharedPtr<CollectionBackend> collection_backend_;
+  const SharedPtr<AlbumCoverLoader> albumcover_loader_;
+  const SharedPtr<CurrentAlbumCoverLoader> current_albumcover_loader_;
+  const SharedPtr<CoverProviders> cover_providers_;
+  const SharedPtr<LyricsProviders> lyrics_providers_;
+  const SharedPtr<StreamingServices> streaming_services_;
+
+  TagTableModel *model_;
+  QSortFilterProxyModel *proxy_;
+  QTableView *table_;
+  QToolBar *toolbar_;
+  QAction *action_save_;
+  QAction *action_undo_;
+  QAction *action_redo_;
+  QMap<QString, QComboBox*> field_combos_;
+  QStringList field_panel_dirty_;
+  QLabel *label_cover_;
+  QLabel *label_cover_info_;
+  QLabel *label_status_;
+  bool updating_field_panel_;
+
+  ScopedPtr<TagEditor> tag_editor_;
+  ScopedPtr<LyricsEditor> lyrics_editor_;
+  QList<int> sub_editor_rows_;
+
+  // Saving state.
+  int save_pending_;
+  QStringList save_errors_;
+  QList<QUrl> saved_old_urls_;
+  SongList saved_songs_;
+  SongList saved_collection_songs_;
+};
+
+#endif  // TAGTABLEEDITOR_H

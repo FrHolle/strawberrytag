@@ -873,6 +873,12 @@ set(SOURCES
   src/songeditor/lyricssearchdialog.cpp
   src/songeditor/lyricseditor.cpp
 
+  src/tagtable/tagformatparser.cpp
+  src/tagtable/tagtablemodel.cpp
+  src/tagtable/tagtableeditor.cpp
+  src/tagtable/tagconverterdialog.cpp
+  src/tagtable/extendedtagsdialog.cpp
+
   src/osd/osdbase.cpp
   src/osd/osdpretty.cpp
 
@@ -1187,6 +1193,11 @@ set(HEADERS
   src/songeditor/trackselectiondialog.h
   src/songeditor/lyricssearchdialog.h
   src/songeditor/lyricseditor.h
+
+  src/tagtable/tagtablemodel.h
+  src/tagtable/tagtableeditor.h
+  src/tagtable/tagconverterdialog.h
+  src/tagtable/extendedtagsdialog.h
 
   src/osd/osdbase.h
   src/osd/osdpretty.h

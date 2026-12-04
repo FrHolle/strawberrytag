@@ -27,6 +27,8 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
+#include <QMap>
 
 #include <taglib/tstring.h>
 #include <taglib/fileref.h>
@@ -85,6 +87,14 @@ class TagReaderTagLib : public TagReaderBase {
   TagReaderResult SaveSongRating(const QString &filename, const float rating) const override;
   TagReaderResult SaveSongLyrics(const QString &filename, const QString &lyrics) const override;
   TagReaderResult SaveSongSyncedLyrics(const QString &filename, const QString &synced_lyrics) const override;
+
+  // Reads all text tags of the file as a generic property map (like "TITLE", "ARTIST", "REPLAYGAIN_TRACK_GAIN", "MUSICBRAINZ_ALBUMID"), the keys are upper case.
+  // Embedded pictures and frames which can't be represented as text are not included.
+  TagReaderResult ReadProperties(const QString &filename, QMap<QString, QStringList> *properties) const;
+  // Replaces the text tags of the file with the given properties, a property not in the map is removed.
+  // Embedded pictures and frames which can't be represented as text are kept.
+  // Returns the keys which the tag format doesn't support in unsupported_keys.
+  TagReaderResult WriteProperties(const QString &filename, const QMap<QString, QStringList> &properties, QStringList *unsupported_keys = nullptr) const;
 
  private:
   static Song::FileType GuessFileType(TagLib::FileRef *fileref);

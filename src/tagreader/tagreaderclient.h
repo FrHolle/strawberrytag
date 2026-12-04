@@ -29,6 +29,8 @@
 #include <QList>
 #include <QQueue>
 #include <QString>
+#include <QStringList>
+#include <QMap>
 #include <QImage>
 #include <QMutex>
 
@@ -102,6 +104,10 @@ class TagReaderClient : public QObject {
 
   [[nodiscard]] TagReaderReplyPtr SaveSongSyncedLyricsAsync(const QString &filename, const QString &synced_lyrics);
   TagReaderResult SaveSongSyncedLyricsBlocking(const QString &filename, const QString &synced_lyrics);
+
+  // Reads and writes all text tags of a file as a generic property map, used by the extended tags dialog.
+  TagReaderResult ReadPropertiesBlocking(const QString &filename, QMap<QString, QStringList> *properties);
+  TagReaderResult WritePropertiesBlocking(const QString &filename, const QMap<QString, QStringList> &properties, QStringList *unsupported_keys = nullptr);
 
  private:
   bool HaveRequests() const;

@@ -1,0 +1,181 @@
+/*
+ * Strawberry Music Player
+ * Copyright 2026, Strawberrytag contributors
+ *
+ * Strawberry is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Strawberry is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#include "gtest_include.h"
+
+#include <QFile>
+#include <QDir>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QEventLoop>
+#include <QTimer>
+#include <QTableView>
+#include <QComboBox>
+#include <QUndoStack>
+#include <QSortFilterProxyModel>
+#include <QAction>
+#include <QUrl>
+
+#include "includes/shared_ptr.h"
+#include "core/song.h"
+#include "tagreader/tagreaderclient.h"
+#include "tagtable/tagtableeditor.h"
+#include "tagtable/tagtablemodel.h"
+#include "tagtable/tagconverterdialog.h"
+
+using namespace Qt::Literals::StringLiterals;
+using std::make_shared;
+
+// clazy:excludeall=returning-void-expression
+
+namespace {
+
+class TagTableEditorTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    ASSERT_TRUE(dir_.isValid());
+    tagreader_client_ = make_shared<TagReaderClient>();
+    thread_ = new QThread();
+    tagreader_client_->moveToThread(thread_);
+    thread_->start();
+  }
+
+  void TearDown() override {
+    thread_->exit();
+    thread_->wait(5000);
+    delete thread_;
+  }
+
+  QString CopyResource(const QString &resource, const QString &name) const {
+    const QString filename = dir_.filePath(name);
+    QFile::copy(resource, filename);
+    QFile::setPermissions(filename, QFile::ReadOwner | QFile::WriteOwner);
+    return filename;
+  }
+
+  Song ReadSong(const QString &filename) const {
+    Song song;
+    tagreader_client_->ReadFileBlocking(filename, &song);
+    return song;
+  }
+
+  static TagTableModel *Model(TagTableEditor *editor) {
+    QTableView *table = editor->findChild<QTableView*>();
+    return qobject_cast<TagTableModel*>(qobject_cast<QSortFilterProxyModel*>(table->model())->sourceModel());
+  }
+
+  static void SaveAndWait(TagTableEditor *editor) {
+    QEventLoop loop;
+    QObject::connect(editor, &TagTableEditor::SongsSaved, &loop, &QEventLoop::quit);
+    QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+    for (QAction *action : editor->findChildren<QAction*>()) {
+      if (action->shortcut() == QKeySequence(QKeySequence::Save)) {
+        action->trigger();
+        break;
+      }
+    }
+    loop.exec();
+  }
+
+  QTemporaryDir dir_;
+  SharedPtr<TagReaderClient> tagreader_client_;
+  QThread *thread_ = nullptr;
+};
+
+TEST_F(TagTableEditorTest, FilenameToTagAndRename) {
+
+  const QString file_a = CopyResource(u":/audio/strawberry.mp3"_s, u"03 - Air - Sexy Boy.mp3"_s);
+  const QString file_b = CopyResource(u":/audio/strawberry.flac"_s, u"04 - Air - Kelly Watch the Stars.flac"_s);
+
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file_a) << ReadSong(file_b)));
+  TagTableModel *model = Model(&editor);
+  ASSERT_EQ(model->rowCount(), 2);
+
+  // Filename - Tag for all rows.
+  TagConverterDialog converter(TagConverterDialog::Mode::FilenameToTag, model, QList<int>() << 0 << 1);
+  QComboBox *pattern = converter.findChild<QComboBox*>();
+  ASSERT_NE(pattern, nullptr);
+  pattern->setEditText(u"%track% - %artist% - %title%"_s);
+  const QList<TagTableModel::Change> changes = converter.Changes();
+  model->ApplyChanges(changes, u"test"_s);
+  EXPECT_EQ(model->Value(0, u"title"_s), u"Sexy Boy"_s);
+  EXPECT_EQ(model->Value(1, u"track"_s), u"4"_s);
+  EXPECT_TRUE(model->HasChanges());
+
+  // Undo and redo.
+  model->undo_stack()->undo();
+  EXPECT_FALSE(model->HasChanges());
+  model->undo_stack()->redo();
+  EXPECT_TRUE(model->HasChanges());
+
+  // Rename the first file through the model.
+  model->ApplyChanges(QList<TagTableModel::Change>() << TagTableModel::Change{0, u"filename"_s, u"Air - Sexy Boy"_s}, u"rename"_s);
+
+  SaveAndWait(&editor);
+
+  EXPECT_FALSE(model->HasChanges());
+  const QString renamed = dir_.filePath(u"Air - Sexy Boy.mp3"_s);
+  EXPECT_TRUE(QFile::exists(renamed));
+  EXPECT_FALSE(QFile::exists(file_a));
+
+  const Song song_a = ReadSong(renamed);
+  EXPECT_EQ(song_a.title(), u"Sexy Boy"_s);
+  EXPECT_EQ(song_a.artist(), u"Air"_s);
+  EXPECT_EQ(song_a.track(), 3);
+
+  const Song song_b = ReadSong(file_b);
+  EXPECT_EQ(song_b.title(), u"Kelly Watch the Stars"_s);
+  EXPECT_EQ(song_b.track(), 4);
+
+}
+
+TEST_F(TagTableEditorTest, TagToTagKeepsOtherFields) {
+
+  const QString file = CopyResource(u":/audio/strawberry.ogg"_s, u"song.ogg"_s);
+  Song song = ReadSong(file);
+  song.set_title(u"Title"_s);
+  song.set_album(u"Album"_s);
+  song.set_year(1998);
+  ASSERT_TRUE(tagreader_client_->WriteFileBlocking(file, song).success());
+
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file)));
+  TagTableModel *model = Model(&editor);
+
+  model->ApplyChanges(QList<TagTableModel::Change>() << TagTableModel::Change{0, u"comment"_s, u"%album% (%year%)"_s}, u"test"_s);
+  // Tag - Tag uses the format of the converter.
+  const std::optional<QString> album = TagConverterDialog::FormatValue(model, 0, u"album"_s);
+  ASSERT_TRUE(album.has_value());
+  EXPECT_EQ(album.value(), u"Album"_s);
+  model->ApplyChanges(QList<TagTableModel::Change>() << TagTableModel::Change{0, u"track"_s, u"7"_s}, u"track"_s);
+  EXPECT_EQ(TagConverterDialog::FormatValue(model, 0, u"track2"_s).value_or(u"x"_s), u"07"_s);
+
+  SaveAndWait(&editor);
+
+  const Song saved = ReadSong(file);
+  EXPECT_EQ(saved.comment(), u"%album% (%year%)"_s);
+  EXPECT_EQ(saved.title(), u"Title"_s);
+  EXPECT_EQ(saved.album(), u"Album"_s);
+  EXPECT_EQ(saved.year(), 1998);
+  EXPECT_EQ(saved.track(), 7);
+
+}
+
+}  // namespace

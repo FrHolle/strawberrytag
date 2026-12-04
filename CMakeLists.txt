@@ -412,11 +412,12 @@ optional_component(EBUR128 ON "EBU R 128 loudness normalization"
   DEPENDS "libebur128" LIBEBUR128_FOUND
 )
 
-optional_component(AVIF ON "AVIF cover images"
+# AVIF and JPEG XL are only enabled by default when the libraries are found, since they are not available everywhere.
+optional_component(AVIF ${LIBAVIF_FOUND} "AVIF cover images"
   DEPENDS "libavif" LIBAVIF_FOUND
 )
 
-optional_component(JXL ON "JPEG XL cover images"
+optional_component(JXL ${LIBJXL_FOUND} "JPEG XL cover images"
   DEPENDS "libjxl" LIBJXL_FOUND
 )
 

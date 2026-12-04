@@ -58,6 +58,7 @@
 #include "tagreader/tagreaderresult.h"
 #include "collection/collectionbackend.h"
 #include "tagtablemodel.h"
+#include "tagconverterdialog.h"
 
 using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
@@ -112,6 +113,22 @@ TagTableEditor::TagTableEditor(const SharedPtr<TagReaderClient> tagreader_client
   QAction *action_reload = toolbar_->addAction(IconLoader::Load(u"view-refresh"_s), tr("Reload"), this, &TagTableEditor::Reload);
   action_reload->setShortcut(QKeySequence::Refresh);
   toolbar_->addSeparator();
+
+  QMenu *menu_converters = new QMenu(this);
+  QAction *action_filename_to_tag = menu_converters->addAction(tr("Filename - Tag..."), this, &TagTableEditor::FilenameToTag);
+  action_filename_to_tag->setShortcut(Qt::ALT | Qt::Key_1);
+  QAction *action_tag_to_filename = menu_converters->addAction(tr("Tag - Filename..."), this, &TagTableEditor::TagToFilename);
+  action_tag_to_filename->setShortcut(Qt::ALT | Qt::Key_2);
+  QAction *action_tag_to_tag = menu_converters->addAction(tr("Tag - Tag..."), this, &TagTableEditor::TagToTag);
+  action_tag_to_tag->setShortcut(Qt::ALT | Qt::Key_3);
+  addActions(menu_converters->actions());
+  QToolButton *button_converters = new QToolButton(this);
+  button_converters->setText(tr("Converters"));
+  button_converters->setIcon(IconLoader::Load(u"edit-rename"_s));
+  button_converters->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  button_converters->setPopupMode(QToolButton::InstantPopup);
+  button_converters->setMenu(menu_converters);
+  toolbar_->addWidget(button_converters);
 
   toolbar_->addSeparator();
 
@@ -315,6 +332,16 @@ QList<int> TagTableEditor::SelectedRows() const {
 
 }
 
+QList<int> TagTableEditor::SelectedOrAllRows() const {
+
+  QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) {
+    for (int row = 0; row < model_->rowCount(); ++row) rows << row;
+  }
+  return rows;
+
+}
+
 void TagTableEditor::SelectionChanged() {
 
   const QList<int> rows = SelectedRows();
@@ -367,7 +394,7 @@ void TagTableEditor::ApplyFieldPanel() {
       if (value.isEmpty()) continue;
       // The same name for several files in one directory would overwrite them when renaming.
       if (rows.count() > 1) {
-        QMessageBox::warning(this, tr("Tag table"), tr("The same file name can't be set for several files."));
+        QMessageBox::warning(this, tr("Tag table"), tr("The same file name can't be set for several files, use the converter Tag - Filename instead."));
         continue;
       }
     }
@@ -430,6 +457,26 @@ void TagTableEditor::UpdateStatus() {
   setWindowTitle(modified > 0 ? tr("Tag table") + u" *"_s : tr("Tag table"));
 
 }
+
+void TagTableEditor::RunConverter(const TagConverterDialog::Mode mode) {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty()) return;
+
+  TagConverterDialog dialog(mode, model_, rows, this);
+  if (dialog.exec() != QDialog::Accepted) return;
+
+  const QList<TagTableModel::Change> changes = dialog.Changes();
+  model_->ApplyChanges(changes, dialog.windowTitle());
+  SelectionChanged();
+
+}
+
+void TagTableEditor::FilenameToTag() { RunConverter(TagConverterDialog::Mode::FilenameToTag); }
+
+void TagTableEditor::TagToFilename() { RunConverter(TagConverterDialog::Mode::TagToFilename); }
+
+void TagTableEditor::TagToTag() { RunConverter(TagConverterDialog::Mode::TagToTag); }
 
 bool TagTableEditor::MaybeSave(const QString &question) {
 

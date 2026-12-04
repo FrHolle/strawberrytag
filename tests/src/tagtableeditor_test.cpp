@@ -26,6 +26,7 @@
 #include <QEventLoop>
 #include <QTimer>
 #include <QTableView>
+#include <QComboBox>
 #include <QUndoStack>
 #include <QSortFilterProxyModel>
 #include <QAction>
@@ -36,6 +37,7 @@
 #include "tagreader/tagreaderclient.h"
 #include "tagtable/tagtableeditor.h"
 #include "tagtable/tagtablemodel.h"
+#include "tagtable/tagconverterdialog.h"
 
 using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
@@ -96,7 +98,7 @@ class TagTableEditorTest : public ::testing::Test {
   QThread *thread_ = nullptr;
 };
 
-TEST_F(TagTableEditorTest, EditUndoAndRename) {
+TEST_F(TagTableEditorTest, FilenameToTagAndRename) {
 
   const QString file_a = CopyResource(u":/audio/strawberry.mp3"_s, u"03 - Air - Sexy Boy.mp3"_s);
   const QString file_b = CopyResource(u":/audio/strawberry.flac"_s, u"04 - Air - Kelly Watch the Stars.flac"_s);
@@ -106,10 +108,12 @@ TEST_F(TagTableEditorTest, EditUndoAndRename) {
   TagTableModel *model = Model(&editor);
   ASSERT_EQ(model->rowCount(), 2);
 
-  // Edit several fields of both rows in one step.
-  QList<TagTableModel::Change> changes;
-  changes << TagTableModel::Change{0, u"title"_s, u"Sexy Boy"_s} << TagTableModel::Change{0, u"artist"_s, u"Air"_s} << TagTableModel::Change{0, u"track"_s, u"3"_s};
-  changes << TagTableModel::Change{1, u"title"_s, u"Kelly Watch the Stars"_s} << TagTableModel::Change{1, u"artist"_s, u"Air"_s} << TagTableModel::Change{1, u"track"_s, u"4"_s};
+  // Filename - Tag for all rows.
+  TagConverterDialog converter(TagConverterDialog::Mode::FilenameToTag, model, QList<int>() << 0 << 1);
+  QComboBox *pattern = converter.findChild<QComboBox*>();
+  ASSERT_NE(pattern, nullptr);
+  pattern->setEditText(u"%track% - %artist% - %title%"_s);
+  const QList<TagTableModel::Change> changes = converter.Changes();
   model->ApplyChanges(changes, u"test"_s);
   EXPECT_EQ(model->Value(0, u"title"_s), u"Sexy Boy"_s);
   EXPECT_EQ(model->Value(1, u"track"_s), u"4"_s);
@@ -163,7 +167,7 @@ TEST_F(TagTableEditorTest, FilenameCantLeaveTheDirectory) {
 
 }
 
-TEST_F(TagTableEditorTest, SaveKeepsOtherFields) {
+TEST_F(TagTableEditorTest, TagToTagKeepsOtherFields) {
 
   const QString file = CopyResource(u":/audio/strawberry.ogg"_s, u"song.ogg"_s);
   Song song = ReadSong(file);
@@ -177,7 +181,12 @@ TEST_F(TagTableEditorTest, SaveKeepsOtherFields) {
   TagTableModel *model = Model(&editor);
 
   model->ApplyChanges(QList<TagTableModel::Change>() << TagTableModel::Change{0, u"comment"_s, u"%album% (%year%)"_s}, u"test"_s);
+  // Tag - Tag uses the format of the converter.
+  const std::optional<QString> album = TagConverterDialog::FormatValue(model, 0, u"album"_s);
+  ASSERT_TRUE(album.has_value());
+  EXPECT_EQ(album.value(), u"Album"_s);
   model->ApplyChanges(QList<TagTableModel::Change>() << TagTableModel::Change{0, u"track"_s, u"7"_s}, u"track"_s);
+  EXPECT_EQ(TagConverterDialog::FormatValue(model, 0, u"track2"_s).value_or(u"x"_s), u"07"_s);
 
   SaveAndWait(&editor);
 

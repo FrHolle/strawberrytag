@@ -29,6 +29,7 @@
 
 #include "includes/shared_ptr.h"
 #include "core/song.h"
+#include "tagconverterdialog.h"
 
 class QTableView;
 class QSortFilterProxyModel;
@@ -44,6 +45,7 @@ class TagTableModel;
 
 // A Mp3tag-like editor: the songs are shown in a table with one row per file, the tags can be edited in the cells,
 // or for all selected files at once in the field panel, where different values are shown as <keep>.
+// It has the converters filename - tag, tag - filename and tag - tag.
 class TagTableEditor : public QDialog {
   Q_OBJECT
 
@@ -72,10 +74,15 @@ class TagTableEditor : public QDialog {
   void ApplyFieldPanel();
   void Save();
   void Reload();
+  void FilenameToTag();
+  void TagToFilename();
+  void TagToTag();
   void UpdateStatus();
 
  private:
   QList<int> SelectedRows() const;
+  QList<int> SelectedOrAllRows() const;
+  void RunConverter(const TagConverterDialog::Mode mode);
   // Asks to save unsaved changes before an action which reads the files again, returns false when cancelled.
   bool MaybeSave(const QString &question);
   // Reads the tags of a song again from its file, keeping the collection data like the ID and the play count.

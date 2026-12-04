@@ -1,0 +1,307 @@
+/*
+ * Strawberry Music Player
+ * Copyright 2026, Strawberrytag contributors
+ *
+ * Strawberry is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Strawberry is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#include "tagsourcesearch.h"
+
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QUrlQuery>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QJsonValue>
+#include <QJsonParseError>
+#include <QTimer>
+
+#include "core/logging.h"
+
+using namespace Qt::Literals::StringLiterals;
+
+namespace {
+
+constexpr char kMusicBrainzUrl[] = "https://musicbrainz.org/ws/2";
+constexpr int kSearchLimit = 25;
+constexpr qint64 kMusicBrainzIntervalMsec = 1100;
+
+QJsonObject ParseObject(const QByteArray &data, QString *error) {
+
+  QJsonParseError json_error;
+  const QJsonDocument document = QJsonDocument::fromJson(data, &json_error);
+  if (json_error.error != QJsonParseError::NoError || !document.isObject()) {
+    if (error) *error = json_error.error != QJsonParseError::NoError ? json_error.errorString() : u"Reply is not a JSON object"_s;
+    return QJsonObject();
+  }
+  return document.object();
+
+}
+
+// Joins the artist credits of MusicBrainz, like "Artist A feat. Artist B".
+QString MusicBrainzArtistCredit(const QJsonArray &credits) {
+
+  QString artist;
+  for (const QJsonValue &value : credits) {
+    const QJsonObject credit = value.toObject();
+    artist += credit.value("name"_L1).toString() + credit.value("joinphrase"_L1).toString();
+  }
+  return artist.trimmed();
+
+}
+
+int YearFromDate(const QString &date) {
+
+  bool ok = false;
+  const int year = date.left(4).toInt(&ok);
+  return ok && year > 0 ? year : -1;
+
+}
+
+}  // namespace
+
+TagSourceSearch::TagSourceSearch(QNetworkAccessManager *network, QObject *parent) : QObject(parent), network_(network), generation_(0) {}
+
+TagSourceSearch::~TagSourceSearch() {
+  CancelAll();
+}
+
+QString TagSourceSearch::SourceName(const Source source) {
+
+  switch (source) {
+    case Source::MusicBrainz: return u"MusicBrainz"_s;
+  }
+  return QString();
+
+}
+
+QNetworkReply *TagSourceSearch::Get(const QUrl &url) {
+
+  QNetworkRequest request(url);
+  request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+  request.setRawHeader("Accept", "application/json");
+  QNetworkReply *reply = network_->get(request);
+  replies_ << reply;
+  return reply;
+
+}
+
+void TagSourceSearch::Request(const QUrl &url, const bool throttle, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler) {
+
+  const int generation = generation_;
+  const auto send = [this, url, throttle, handler, generation]() {
+    if (generation != generation_) return;
+    if (throttle) musicbrainz_timer_.restart();
+    QNetworkReply *reply = Get(url);
+    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, handler]() {
+      replies_.removeAll(reply);
+      reply->deleteLater();
+      handler(reply, reply->readAll());
+    });
+  };
+
+  qint64 delay = 0;
+  if (throttle && musicbrainz_timer_.isValid()) {
+    delay = std::max(0LL, kMusicBrainzIntervalMsec - musicbrainz_timer_.elapsed());
+  }
+  if (delay > 0) {
+    QTimer::singleShot(static_cast<int>(delay), this, send);
+  }
+  else {
+    send();
+  }
+
+}
+
+void TagSourceSearch::CancelAll() {
+
+  ++generation_;
+
+  for (const QPointer<QNetworkReply> &reply : std::as_const(replies_)) {
+    if (!reply) continue;
+    QObject::disconnect(reply, nullptr, this, nullptr);
+    reply->abort();
+    reply->deleteLater();
+  }
+  replies_.clear();
+
+}
+
+QString TagSourceSearch::ReplyError(QNetworkReply *reply, const QByteArray &data) {
+
+  if (reply->error() == QNetworkReply::NoError) return QString();
+  // The APIs return the error in a JSON object.
+  QString error;
+  const QJsonObject object = ParseObject(data, &error);
+  QString message = object.value("message"_L1).toString();
+  if (message.isEmpty()) message = object.value("error"_L1).toString();
+  const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+  if (!message.isEmpty()) return status > 0 ? u"%1 (HTTP %2)"_s.arg(message).arg(status) : message;
+  return reply->errorString();
+
+}
+
+void TagSourceSearch::SearchReleases(const Source source, const QString &artist, const QString &album) {
+
+  CancelAll();
+
+  QUrl url;
+  QUrlQuery query;
+  switch (source) {
+    case Source::MusicBrainz:{
+      // Lucene query syntax, the values are quoted, quotes and backslashes in them are escaped.
+      const auto quote = [](QString value) -> QString {
+        value.replace(u'\\', u"\\\\"_s).replace(u'"', u"\\\""_s);
+        return u'"' + value + u'"';
+      };
+      QStringList terms;
+      if (!artist.isEmpty()) terms << u"artist:"_s + quote(artist);
+      if (!album.isEmpty()) terms << u"release:"_s + quote(album);
+      url = QUrl(QLatin1String(kMusicBrainzUrl) + u"/release/"_s);
+      query.addQueryItem(u"query"_s, terms.join(u" AND "_s));
+      query.addQueryItem(u"fmt"_s, u"json"_s);
+      query.addQueryItem(u"limit"_s, QString::number(kSearchLimit));
+      break;
+    }
+  }
+  url.setQuery(query);
+
+  qLog(Debug) << "Tag source search" << url;
+
+  Request(url, source == Source::MusicBrainz, [this, source](QNetworkReply *reply, const QByteArray &data) {
+    QString error = ReplyError(reply, data);
+    ReleaseList releases;
+    if (error.isEmpty()) {
+      if (source == Source::MusicBrainz) releases = ParseMusicBrainzSearch(data, &error);
+    }
+    Q_EMIT ReleasesFound(releases, error);
+  });
+
+}
+
+void TagSourceSearch::LoadRelease(const Release &release) {
+
+  CancelAll();
+
+  QUrl url;
+  if (release.source == Source::MusicBrainz) {
+    url = QUrl(QLatin1String(kMusicBrainzUrl) + u"/release/"_s + release.id);
+    QUrlQuery query;
+    query.addQueryItem(u"inc"_s, u"recordings+artist-credits+labels+genres+release-groups"_s);
+    query.addQueryItem(u"fmt"_s, u"json"_s);
+    url.setQuery(query);
+  }
+
+  Request(url, release.source == Source::MusicBrainz, [this, release](QNetworkReply *reply, const QByteArray &data) {
+    QString error = ReplyError(reply, data);
+    Release loaded = release;
+    if (error.isEmpty()) {
+      const bool success = release.source == Source::MusicBrainz && ParseMusicBrainzRelease(data, &loaded, &error);
+      if (!success && error.isEmpty()) error = u"Could not parse the release"_s;
+    }
+    Q_EMIT ReleaseLoaded(loaded, error);
+  });
+
+}
+
+TagSourceSearch::ReleaseList TagSourceSearch::ParseMusicBrainzSearch(const QByteArray &data, QString *error) {
+
+  ReleaseList releases;
+  const QJsonObject object = ParseObject(data, error);
+  const QJsonArray array = object.value("releases"_L1).toArray();
+  for (const QJsonValue &value : array) {
+    const QJsonObject json_release = value.toObject();
+    Release release;
+    release.source = Source::MusicBrainz;
+    release.id = json_release.value("id"_L1).toString();
+    release.title = json_release.value("title"_L1).toString();
+    release.artist = MusicBrainzArtistCredit(json_release.value("artist-credit"_L1).toArray());
+    release.year = YearFromDate(json_release.value("date"_L1).toString());
+    release.country = json_release.value("country"_L1).toString();
+    release.track_count = json_release.value("track-count"_L1).toInt();
+    QStringList formats;
+    const QJsonArray media = json_release.value("media"_L1).toArray();
+    for (const QJsonValue &medium : media) {
+      const QString format = medium.toObject().value("format"_L1).toString();
+      if (!format.isEmpty() && !formats.contains(format)) formats << format;
+    }
+    release.format = formats.join(u", "_s);
+    release.disc_count = std::max(1, static_cast<int>(media.count()));
+    const QJsonArray label_info = json_release.value("label-info"_L1).toArray();
+    if (!label_info.isEmpty()) {
+      release.label = label_info.first().toObject().value("label"_L1).toObject().value("name"_L1).toString();
+    }
+    if (!release.id.isEmpty()) releases << release;
+  }
+  return releases;
+
+}
+
+bool TagSourceSearch::ParseMusicBrainzRelease(const QByteArray &data, Release *release, QString *error) {
+
+  const QJsonObject object = ParseObject(data, error);
+  if (object.isEmpty() || !object.contains("media"_L1)) return false;
+
+  release->title = object.value("title"_L1).toString(release->title);
+  const QString artist = MusicBrainzArtistCredit(object.value("artist-credit"_L1).toArray());
+  if (!artist.isEmpty()) release->artist = artist;
+  const int year = YearFromDate(object.value("date"_L1).toString());
+  if (year > 0) release->year = year;
+
+  // The genre with the most votes, of the release, or of the release group when the release has none.
+  const auto best_genre = [](const QJsonArray &genres) {
+    QString best;
+    int best_count = -1;
+    for (const QJsonValue &value : genres) {
+      const QJsonObject genre = value.toObject();
+      const int count = genre.value("count"_L1).toInt();
+      if (count > best_count) {
+        best_count = count;
+        best = genre.value("name"_L1).toString();
+      }
+    }
+    if (!best.isEmpty()) best[0] = best[0].toUpper();
+    return best;
+  };
+  QString genre = best_genre(object.value("genres"_L1).toArray());
+  if (genre.isEmpty()) genre = best_genre(object.value("release-group"_L1).toObject().value("genres"_L1).toArray());
+  if (!genre.isEmpty()) release->genre = genre;
+
+  release->tracks.clear();
+  const QJsonArray media = object.value("media"_L1).toArray();
+  release->disc_count = std::max(1, static_cast<int>(media.count()));
+  for (const QJsonValue &medium_value : media) {
+    const QJsonObject medium = medium_value.toObject();
+    const int disc = medium.value("position"_L1).toInt(-1);
+    const QJsonArray tracks = medium.value("tracks"_L1).toArray();
+    for (const QJsonValue &track_value : tracks) {
+      const QJsonObject json_track = track_value.toObject();
+      Track track;
+      track.disc = disc;
+      track.track = json_track.value("position"_L1).toInt(-1);
+      track.title = json_track.value("title"_L1).toString();
+      track.artist = MusicBrainzArtistCredit(json_track.value("artist-credit"_L1).toArray());
+      if (track.artist.isEmpty()) track.artist = release->artist;
+      track.length_msec = static_cast<qint64>(json_track.value("length"_L1).toDouble());
+      release->tracks << track;
+    }
+  }
+  release->track_count = static_cast<int>(release->tracks.count());
+
+  return !release->tracks.isEmpty();
+
+}

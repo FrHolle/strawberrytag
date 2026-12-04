@@ -62,6 +62,8 @@
 #include "tagtablemodel.h"
 #include "tagconverterdialog.h"
 #include "extendedtagsdialog.h"
+#include "tagsourcedialog.h"
+#include "core/networkaccessmanager.h"
 
 using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
@@ -149,6 +151,8 @@ TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
 
   QAction *action_extended = toolbar_->addAction(IconLoader::Load(u"document-properties"_s), tr("Extended tags..."), this, &TagTableEditor::ExtendedTags);
   action_extended->setShortcut(Qt::ALT | Qt::Key_T);
+  QAction *action_sources = toolbar_->addAction(IconLoader::Load(u"search"_s), tr("Online tag sources..."), this, &TagTableEditor::TagSources);
+  action_sources->setShortcut(Qt::ALT | Qt::Key_S);
   toolbar_->addAction(IconLoader::Load(u"view-media-lyrics"_s), tr("Lyrics..."), this, &TagTableEditor::EditLyrics);
   toolbar_->addAction(IconLoader::Load(u"edit-rename"_s), tr("Cover and details..."), this, &TagTableEditor::EditCoverAndDetails);
   toolbar_->addSeparator();
@@ -546,6 +550,25 @@ void TagTableEditor::ExtendedTags() {
   }
   if (!collection_songs.isEmpty()) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
   Q_EMIT SongsSaved(urls, songs);
+
+}
+
+void TagTableEditor::TagSources() {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty() || !network_) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before searching online. Save them now?"))) return;
+
+  TagSourceDialog dialog(&*network_, model_, rows, this);
+  if (dialog.exec() != QDialog::Accepted) return;
+
+  const QList<TagTableModel::Change> changes = dialog.Changes();
+
+  model_->ApplyChanges(changes, tr("Tag sources"));
+  SelectionChanged();
+  if (!changes.isEmpty()) {
+    label_status_->setText(tr("The tags were applied to the tag table, press Save to write them to the files."));
+  }
 
 }
 

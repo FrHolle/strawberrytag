@@ -95,6 +95,7 @@ class TagTableEditor : public QDialog {
   void TagToFilename();
   void TagToTag();
   void ExtendedTags();
+  void TagSources();
   void EditLyrics();
   void EditCoverAndDetails();
   void UpdateStatus();

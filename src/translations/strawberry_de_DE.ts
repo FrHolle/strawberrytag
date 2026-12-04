@@ -119,6 +119,10 @@
   <context>
     <name>AlbumCoverChoiceController</name>
     <message>
+      <source>Could not save the cover as %1 to file %2.</source>
+      <translation>Das Titelbild konnte nicht als %1 in der Datei %2 gespeichert werden.</translation>
+    </message>
+    <message>
       <source>Load cover from disk...</source>
       <translation>Titelbild von Festplatte laden …</translation>
     </message>
@@ -1840,6 +1844,22 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
   </context>
   <context>
     <name>CoversSettingsPage</name>
+    <message>
+      <source>Image format:</source>
+      <translation>Bildformat:</translation>
+    </message>
+    <message>
+      <source>Format</source>
+      <translation>Format</translation>
+    </message>
+    <message>
+      <source>Quality</source>
+      <translation>Qualität</translation>
+    </message>
+    <message>
+      <source>Covers that are downloaded or set are saved in this format, as file and embedded in the tags. Covers already in this format are saved unchanged. MP4 files only support JPEG and PNG, other formats are embedded as JPEG there.</source>
+      <translation>Heruntergeladene oder gesetzte Titelbilder werden in diesem Format gespeichert, als Datei und eingebettet in die Tags. Titelbilder, die schon in diesem Format vorliegen, werden unverändert gespeichert. MP4-Dateien unterstützen nur JPEG und PNG, andere Formate werden dort als JPEG eingebettet.</translation>
+    </message>
     <message>
       <source>Covers</source>
       <translation>Titelbilder</translation>
@@ -5360,6 +5380,10 @@ Möchten Sie wirklich fortfahren?</translation>
   <context>
     <name>QObject</name>
     <message>
+      <source>Could not convert cover image to %1</source>
+      <translation>Das Titelbild konnte nicht in %1 umgewandelt werden</translation>
+    </message>
+    <message>
       <source>Usage</source>
       <translation>Benutzung</translation>
     </message>
@@ -8422,6 +8446,10 @@ Möchten Sie wirklich fortfahren?</translation>
   <context>
     <name>TagTableEditor</name>
     <message>
+      <source>Could not convert the cover to %1</source>
+      <translation>Das Titelbild konnte nicht in %1 umgewandelt werden</translation>
+    </message>
+    <message>
       <source>Tag table</source>
       <translation>Tag-Tabelle</translation>
     </message>
@@ -8779,8 +8807,8 @@ Möchten Sie wirklich fortfahren?</translation>
       <translation>Cover in die Dateien einbetten</translation>
     </message>
     <message>
-      <source>Save the cover as cover.jpg in the album directory</source>
-      <translation>Cover als cover.jpg im Albumordner speichern</translation>
+      <source>Save the cover as cover file in the album directory</source>
+      <translation>Cover als Datei „cover“ im Albumordner speichern</translation>
     </message>
     <message>
       <source>Tag sources</source>

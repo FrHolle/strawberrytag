@@ -41,16 +41,23 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QUndoStack>
-#include "core/settings.h"
 #include <QCloseEvent>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QDir>
 #include <QImage>
 #include <QPixmap>
 #include <QKeySequence>
 #include <QSet>
+#include <QFileDialog>
+#include <QStandardPaths>
+#include <QTextStream>
+#include <QProgressDialog>
 
+#include "core/settings.h"
+#include "utilities/imageutils.h"
+#include "utilities/coverutils.h"
 #include "core/logging.h"
 #include "core/iconloader.h"
 #include "tagreader/tagreaderclient.h"
@@ -66,13 +73,8 @@
 #include "tagactions.h"
 #include "tagactionsdialog.h"
 #include "tagexport.h"
-#include <QFileDialog>
-#include <QStandardPaths>
-#include <QTextStream>
 #include "core/networkaccessmanager.h"
 #include "tagreader/savetagcoverdata.h"
-#include <QProgressDialog>
-#include <QBuffer>
 
 using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
@@ -617,37 +619,41 @@ void TagTableEditor::TagSources() {
   // The cover is written to the files right away, the tags go to the table and are written when saving.
   if (dialog.apply_cover()) {
     QStringList errors;
-    if (dialog.embed_cover()) {
+    // The cover is converted once to the image format from the settings, data already in that format is kept.
+    QString cover_format;
+    int cover_quality = -1;
+    CoverUtils::LoadSaveFormat(&cover_format, &cover_quality);
+    QByteArray cover_data = dialog.cover_data();
+    if (ImageUtils::CoverImageFormatFromMimeType(dialog.cover_mimetype()) != cover_format || !QImage().loadFromData(cover_data, cover_format.toLatin1().constData())) {
+      QImage image;
+      cover_data = image.loadFromData(dialog.cover_data()) ? ImageUtils::SaveImageToData(image, cover_format, cover_quality) : QByteArray();
+    }
+    const QString cover_mimetype = ImageUtils::CoverImageFormatMimeType(cover_format);
+    if (cover_data.isEmpty()) {
+      errors << tr("Could not convert the cover to %1").arg(ImageUtils::CoverImageFormatName(cover_format));
+    }
+    else if (dialog.embed_cover()) {
       QProgressDialog progress(tr("Writing tags..."), QString(), 0, static_cast<int>(rows.count()), this);
       progress.setWindowModality(Qt::WindowModal);
       progress.setMinimumDuration(500);
       for (int i = 0; i < rows.count(); ++i) {
         progress.setValue(i);
         const QString filename = model_->entry(rows.at(i)).current.url().toLocalFile();
-        const TagReaderResult result = tagreader_client_->SaveCoverBlocking(filename, SaveTagCoverData(dialog.cover_data(), dialog.cover_mimetype()));
+        const TagReaderResult result = tagreader_client_->SaveCoverBlocking(filename, SaveTagCoverData(cover_data, cover_mimetype));
         if (!result.success()) errors << tr("Could not embed the cover in %1: %2").arg(filename, result.error_string());
       }
       progress.setValue(static_cast<int>(rows.count()));
     }
-    if (dialog.save_cover_file()) {
+    if (!cover_data.isEmpty() && dialog.save_cover_file()) {
       QSet<QString> directories;
       for (const int row : rows) {
         directories << QFileInfo(model_->entry(row).current.url().toLocalFile()).path();
       }
-      // The cover is saved as JPEG, an image in another format is converted.
-      QByteArray jpeg_data = dialog.cover_data();
-      if (dialog.cover_mimetype() != "image/jpeg"_L1) {
-        QImage image;
-        image.loadFromData(dialog.cover_data());
-        jpeg_data.clear();
-        QBuffer buffer(&jpeg_data);
-        buffer.open(QIODevice::WriteOnly);
-        image.save(&buffer, "JPG", 95);
-      }
       for (const QString &directory : std::as_const(directories)) {
-        const QString filename = QDir(directory).filePath(u"cover.jpg"_s);
-        QFile file(filename);
-        if (jpeg_data.isEmpty() || !file.open(QIODevice::WriteOnly) || file.write(jpeg_data) != jpeg_data.size()) {
+        const QString filename = QDir(directory).filePath(u"cover."_s + cover_format);
+        // QSaveFile discards the file if it is not committed, so an existing cover is not left truncated.
+        QSaveFile file(filename);
+        if (!file.open(QIODevice::WriteOnly) || file.write(cover_data) != cover_data.size() || !file.commit()) {
           errors << tr("Could not save the cover to %1").arg(filename);
         }
       }

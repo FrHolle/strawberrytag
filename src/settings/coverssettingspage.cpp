@@ -37,6 +37,8 @@
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QMessageBox>
+#include <QComboBox>
+#include <QSpinBox>
 
 #include "settingsdialog.h"
 #include "coverssettingspage.h"
@@ -44,6 +46,7 @@
 #include "core/iconloader.h"
 #include "core/settings.h"
 #include "utilities/coveroptions.h"
+#include "utilities/imageutils.h"
 #include "covermanager/coverproviders.h"
 #include "covermanager/coverprovider.h"
 #include "widgets/loginstatewidget.h"
@@ -80,6 +83,7 @@ CoversSettingsPage::CoversSettingsPage(SettingsDialog *dialog, const SharedPtr<C
   QObject::connect(ui_->radiobutton_save_albumcover_albumdir, &QRadioButton::toggled, this, &CoversSettingsPage::CoverSaveInAlbumDirChanged);
   QObject::connect(ui_->radiobutton_cover_hash, &QRadioButton::toggled, this, &CoversSettingsPage::CoverSaveInAlbumDirChanged);
   QObject::connect(ui_->radiobutton_cover_pattern, &QRadioButton::toggled, this, &CoversSettingsPage::CoverSaveInAlbumDirChanged);
+  QObject::connect(ui_->combobox_cover_format, &QComboBox::currentIndexChanged, this, &CoversSettingsPage::CoverFormatChanged);
 
   ui_->login_state->AddCredentialGroup(ui_->widget_authenticate);
 
@@ -174,6 +178,16 @@ void CoversSettingsPage::Load() {
   ui_->checkbox_cover_lowercase->setChecked(s.value(kSaveLowercase, kDefaultSaveLowercase).toBool());
   ui_->checkbox_cover_replace_spaces->setChecked(s.value(kSaveReplaceSpaces, kDefaultSaveReplaceSpaces).toBool());
 
+  ui_->combobox_cover_format->clear();
+  const QStringList cover_formats = ImageUtils::CoverImageFormats();
+  for (const QString &cover_format : cover_formats) {
+    ui_->combobox_cover_format->addItem(ImageUtils::CoverImageFormatName(cover_format), cover_format);
+  }
+  const int cover_format_index = ui_->combobox_cover_format->findData(s.value(kSaveFormat, QLatin1String(kDefaultSaveFormat)).toString().toLower());
+  ui_->combobox_cover_format->setCurrentIndex(cover_format_index == -1 ? ui_->combobox_cover_format->findData(QLatin1String(kDefaultSaveFormat)) : cover_format_index);
+  ui_->spinbox_cover_quality->setValue(qBound(1, s.value(kSaveQuality, kDefaultSaveQuality).toInt(), 100));
+  CoverFormatChanged();
+
   s.endGroup();
 
   Init(ui_->layout_coverssettingspage->parentWidget());
@@ -219,6 +233,8 @@ void CoversSettingsPage::Save() {
   s.setValue(kSaveOverwrite, ui_->checkbox_cover_overwrite->isChecked());
   s.setValue(kSaveLowercase, ui_->checkbox_cover_lowercase->isChecked());
   s.setValue(kSaveReplaceSpaces, ui_->checkbox_cover_replace_spaces->isChecked());
+  s.setValue(kSaveFormat, ui_->combobox_cover_format->currentData().toString());
+  s.setValue(kSaveQuality, ui_->spinbox_cover_quality->value());
 
   s.endGroup();
 
@@ -609,5 +625,12 @@ void CoversSettingsPage::TypesItemSelectionChanged() {
       TypesCurrentItemChanged(ui_->types->currentItem(), nullptr);
     }
   }
+
+}
+
+void CoversSettingsPage::CoverFormatChanged() {
+
+  // PNG is lossless, it has no quality.
+  ui_->spinbox_cover_quality->setEnabled(ui_->combobox_cover_format->currentData().toString() != "png"_L1);
 
 }

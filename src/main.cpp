@@ -23,6 +23,7 @@
 #include "version.h"
 
 #include <QtGlobal>
+#include <QtPlugin>
 
 #include <cstdlib>
 #include <ctime>
@@ -139,6 +140,14 @@ using namespace Qt::Literals::StringLiterals;
 using std::as_const;
 using std::make_unique;
 using std::make_shared;
+
+// AVIF and JPEG XL are read and written by image format plugins built into Strawberry.
+#ifdef HAVE_AVIF
+Q_IMPORT_PLUGIN(StrawberryAvifImagePlugin)
+#endif
+#ifdef HAVE_JXL
+Q_IMPORT_PLUGIN(StrawberryJxlImagePlugin)
+#endif
 
 int main(int argc, char *argv[]) {
 

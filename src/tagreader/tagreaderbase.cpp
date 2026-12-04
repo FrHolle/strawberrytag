@@ -31,6 +31,7 @@
 #include <QMimeDatabase>
 
 #include "core/logging.h"
+#include "utilities/imageutils.h"
 #include "tagreaderbase.h"
 
 using namespace Qt::Literals::StringLiterals;
@@ -94,31 +95,38 @@ TagReaderResult TagReaderBase::LoadAlbumCoverTagData(const QString &song_filenam
     if (cover_mimetype.isEmpty()) {
       cover_mimetype = QMimeDatabase().mimeTypeForData(cover_data).name();
     }
-    // JPEG and PNG data is used as it is, but only when it can be decoded as that format, since the mimetype can be wrong and the data can be corrupt.
+    QString target_format = save_tag_cover_data.cover_format.toLower();
+    if (target_format == "jpeg"_L1) target_format = u"jpg"_s;
+    if (!target_format.isEmpty() && !ImageUtils::CoverImageFormatSupported(target_format)) {
+      qLog(Warning) << "Cover image format" << target_format << "is not supported, using JPEG";
+      target_format.clear();
+    }
+    // Data in the target format is used as it is, without a target format JPEG and PNG data is, but only when it can be decoded as that format, since the mimetype can be wrong and the data can be corrupt.
+    const QString data_format = ImageUtils::CoverImageFormatFromMimeType(cover_mimetype);
+    const bool keep_data = !data_format.isEmpty() && ((target_format.isEmpty() || target_format == "jpg"_L1) ? (data_format == "jpg"_L1 || data_format == "png"_L1) : data_format == target_format);
     QImage cover_image;
-    if (cover_mimetype == "image/jpeg"_L1 || cover_mimetype == "image/png"_L1) {
-      const char *format = cover_mimetype == "image/jpeg"_L1 ? "JPEG" : "PNG";
-      if (cover_image.loadFromData(cover_data, format)) {
-        qLog(Debug) << "Using cover from" << format << "data for" << song_filename;
-        cover = AlbumCoverTagData(cover_data, cover_mimetype);
+    if (keep_data) {
+      if (cover_image.loadFromData(cover_data, data_format.toLatin1().constData())) {
+        qLog(Debug) << "Using cover from" << data_format << "data for" << song_filename;
+        cover = AlbumCoverTagData(cover_data, ImageUtils::CoverImageFormatMimeType(data_format));
         return TagReaderResult::ErrorCode::Success;
       }
-      qLog(Warning) << "Cover data for" << song_filename << "is not valid" << format << "data";
+      qLog(Warning) << "Cover data for" << song_filename << "is not valid" << data_format << "data";
     }
-    // Convert image to JPEG.
-    qLog(Debug) << "Converting cover to JPEG data for" << song_filename;
+    // Convert the image to the target format.
+    if (target_format.isEmpty()) target_format = u"jpg"_s;
+    const QString target_name = ImageUtils::CoverImageFormatName(target_format);
+    qLog(Debug) << "Converting cover to" << target_name << "data for" << song_filename;
     if (!cover_image.loadFromData(cover_data)) {
       qLog(Error) << "Failed to load image from cover data for" << song_filename;
       return TagReaderResult(TagReaderResult::ErrorCode::CustomError, QObject::tr("Could not load cover image"));
     }
-    QByteArray jpeg_data;
-    QBuffer buffer(&jpeg_data);
-    if (!buffer.open(QIODevice::WriteOnly) || !cover_image.save(&buffer, "JPEG") || jpeg_data.isEmpty()) {
-      qLog(Error) << "Failed to convert cover to JPEG for" << song_filename;
-      return TagReaderResult(TagReaderResult::ErrorCode::CustomError, QObject::tr("Could not convert cover image to JPEG"));
+    const QByteArray converted_data = ImageUtils::SaveImageToData(cover_image, target_format, save_tag_cover_data.cover_quality);
+    if (converted_data.isEmpty()) {
+      qLog(Error) << "Failed to convert cover to" << target_name << "for" << song_filename;
+      return TagReaderResult(TagReaderResult::ErrorCode::CustomError, QObject::tr("Could not convert cover image to %1").arg(target_name));
     }
-    buffer.close();
-    cover = AlbumCoverTagData(jpeg_data, u"image/jpeg"_s);
+    cover = AlbumCoverTagData(converted_data, ImageUtils::CoverImageFormatMimeType(target_format));
   }
 
   return TagReaderResult::ErrorCode::Success;

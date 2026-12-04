@@ -80,6 +80,7 @@ class CoversSettingsPage : public SettingsPage {
   void AuthenticationSuccess();
   void AuthenticationFailure(const QString &error);
   void CoverSaveInAlbumDirChanged();
+  void CoverFormatChanged();
   void TypesCurrentItemChanged(QListWidgetItem *item_current, QListWidgetItem *item_previous);
   void TypesItemSelectionChanged();
   void TypesItemChanged(QListWidgetItem *item);

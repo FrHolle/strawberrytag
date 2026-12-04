@@ -102,7 +102,7 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
       tree_assignment_(new AssignmentTree(this)),
       checkbox_cover_(new QCheckBox(tr("Apply the cover"), this)),
       checkbox_embed_cover_(new QCheckBox(tr("Embed the cover in the files"), this)),
-      checkbox_cover_file_(new QCheckBox(tr("Save the cover as cover.jpg in the album directory"), this)),
+      checkbox_cover_file_(new QCheckBox(tr("Save the cover as cover file in the album directory"), this)),
       label_cover_(new QLabel(this)),
       label_status_(new QLabel(this)),
       button_box_(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this)) {

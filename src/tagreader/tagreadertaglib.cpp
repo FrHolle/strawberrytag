@@ -95,6 +95,7 @@
 #include <QtGlobal>
 #include <QList>
 #include <QByteArray>
+#include <QImage>
 #include <QString>
 #include <QStringList>
 #include <QRegularExpression>
@@ -110,6 +111,7 @@
 #include "core/song.h"
 #include "core/filewriteguard.h"
 #include "utilities/lrcutils.h"
+#include "utilities/imageutils.h"
 #include "constants/timeconstants.h"
 
 #include "albumcovertagdata.h"
@@ -2163,10 +2165,18 @@ void TagReaderTagLib::SetEmbeddedCover(TagLib::MP4::File *aac_file, TagLib::MP4:
     else if (mimetype == "image/png"_L1) {
       cover_format = TagLib::MP4::CoverArt::Format::PNG;
     }
-    else {
-      return;
+    // MP4 files only have types for JPEG, PNG, BMP and GIF images, other formats like WebP, AVIF and JPEG XL are converted to JPEG.
+    QByteArray cover_data = data;
+    if (mimetype != "image/jpeg"_L1 && mimetype != "image/png"_L1) {
+      QImage image;
+      if (!image.loadFromData(data)) {
+        qLog(Error) << "Could not load the" << mimetype << "cover to convert it to JPEG for MP4";
+        return;
+      }
+      cover_data = ImageUtils::SaveImageToData(image, u"jpg"_s, 90);
+      if (cover_data.isEmpty()) return;
     }
-    covers.append(TagLib::MP4::CoverArt(cover_format, TagLib::ByteVector(data.constData(), static_cast<uint>(data.size()))));
+    covers.append(TagLib::MP4::CoverArt(cover_format, TagLib::ByteVector(cover_data.constData(), static_cast<uint>(cover_data.size()))));
     tag->setItem(kMP4_CoverArt, covers);
   }
 

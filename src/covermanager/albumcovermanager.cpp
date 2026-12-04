@@ -76,6 +76,7 @@
 #include "utilities/strutils.h"
 #include "utilities/fileutils.h"
 #include "utilities/imageutils.h"
+#include "utilities/coverutils.h"
 #include "utilities/mimeutils.h"
 #include "utilities/screenutils.h"
 #include "widgets/searchfield.h"
@@ -1234,9 +1235,12 @@ quint64 AlbumCoverManager::AddCoverSave(AlbumItem *album_item, const bool art_em
 void AlbumCoverManager::SaveEmbeddedCoverToFiles(AlbumItem *album_item, const SaveTagCoverData &save_tag_cover_data, const bool art_embedded) {
 
   const quint64 id = AddCoverSave(album_item, art_embedded);
+  // The tagreader converts the cover to the image format from the settings.
+  SaveTagCoverData cover_data = save_tag_cover_data;
+  CoverUtils::LoadSaveFormat(&cover_data.cover_format, &cover_data.cover_quality);
   const QList<QUrl> urls = album_item->urls;
   for (const QUrl &url : urls) {
-    TagReaderReplyPtr reply = tagreader_client_->SaveCoverAsync(url.toLocalFile(), save_tag_cover_data);
+    TagReaderReplyPtr reply = tagreader_client_->SaveCoverAsync(url.toLocalFile(), cover_data);
     SharedPtr<QMetaObject::Connection> connection = make_shared<QMetaObject::Connection>();
     *connection = QObject::connect(&*reply, &TagReaderReply::Finished, this, [this, reply, id, url, connection]() {
       SaveEmbeddedCoverFinished(reply, id, url);

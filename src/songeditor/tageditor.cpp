@@ -1023,6 +1023,11 @@ void TagEditor::Save() {
 
   QMap<QString, QUrl> cover_urls;
 
+  // Embedded covers are saved in the image format from the settings.
+  QString cover_save_format;
+  int cover_save_quality = -1;
+  CoverUtils::LoadSaveFormat(&cover_save_format, &cover_save_quality);
+
   for (int i = 0; i < data_.count(); ++i) {
     Data &ref = data_[i];
 
@@ -1129,6 +1134,8 @@ void TagEditor::Save() {
       if (ref.current_.lastplayed() <= 0) { ref.current_.set_lastplayed(-1); }
       ++save_tag_pending_;
       SaveTagCoverData save_tag_cover_data;
+      save_tag_cover_data.cover_format = cover_save_format;
+      save_tag_cover_data.cover_quality = cover_save_quality;
       // The cover is not changed when saving it failed, or a cover file to delete changed.
       bool write_embedded_cover = save_embedded_cover && ref.cover_action_ != UpdateCoverAction::None;
       if (save_embedded_cover && ref.cover_action_ == UpdateCoverAction::New) {
@@ -1138,8 +1145,8 @@ void TagEditor::Save() {
         }
         else if (!ref.cover_result_.image.isNull()) {
           // Empty cover data removes the embedded cover, so an image without its data, like an image dropped on the cover, is encoded, otherwise the existing embedded cover would be removed instead.
-          save_tag_cover_data.cover_data = ImageUtils::SaveImageToJpegData(ref.cover_result_.image);
-          save_tag_cover_data.cover_mimetype = u"image/jpeg"_s;
+          save_tag_cover_data.cover_data = ImageUtils::SaveImageToData(ref.cover_result_.image, cover_save_format, cover_save_quality);
+          save_tag_cover_data.cover_mimetype = ImageUtils::CoverImageFormatMimeType(cover_save_format);
           if (save_tag_cover_data.cover_data.isEmpty()) {
             qLog(Error) << "Could not encode the cover image for" << ref.current_.url();
             // The existing embedded cover is kept, the cover is not changed.

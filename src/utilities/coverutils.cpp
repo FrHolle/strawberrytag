@@ -29,6 +29,9 @@
 #include "constants/filenameconstants.h"
 #include "core/logging.h"
 #include "core/standardpaths.h"
+#include "core/settings.h"
+#include "constants/coverssettings.h"
+#include "imageutils.h"
 #include "transliterate.h"
 #include "coverutils.h"
 
@@ -210,5 +213,21 @@ QString CoverUtils::CoverFilenameFromVariable(const CoverOptions &options, const
     filename.append(extension);
   }
   return filename;
+
+}
+
+void CoverUtils::LoadSaveFormat(QString *format, int *quality) {
+
+  Settings s;
+  s.beginGroup(CoversSettings::kSettingsGroup);
+  QString save_format = s.value(CoversSettings::kSaveFormat, QLatin1String(CoversSettings::kDefaultSaveFormat)).toString().toLower();
+  const int save_quality = qBound(1, s.value(CoversSettings::kSaveQuality, CoversSettings::kDefaultSaveQuality).toInt(), 100);
+  s.endGroup();
+
+  // A format that can't be written, like AVIF in a build without it, falls back to JPEG.
+  if (save_format == "jpeg"_L1 || !ImageUtils::CoverImageFormatSupported(save_format)) save_format = QLatin1String(CoversSettings::kDefaultSaveFormat);
+
+  if (format) *format = save_format;
+  if (quality) *quality = save_quality;
 
 }

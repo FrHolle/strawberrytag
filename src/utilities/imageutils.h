@@ -35,6 +35,14 @@ class ImageUtils {
   static const QStringList &SupportedImageFormats();
   static QByteArray SaveImageToJpegData(const QImage &image = QImage());
   static QByteArray FileToJpegData(const QString &filename);
+
+  // Cover image formats, by file extension: jpg, png, webp, avif and jxl.
+  static QStringList CoverImageFormats();
+  static bool CoverImageFormatSupported(const QString &extension);
+  static QString CoverImageFormatName(const QString &extension);
+  static QString CoverImageFormatMimeType(const QString &extension);
+  static QString CoverImageFormatFromMimeType(const QString &mimetype);
+  static QByteArray SaveImageToData(const QImage &image, const QString &extension, const int quality = -1);
   static QImage ScaleImage(const QImage &image, const QSize desired_size, const qreal device_pixel_ratio = 1.0F, const bool pad = true);
   static QImage GenerateNoCoverImage(const QSize size, const qreal device_pixel_ratio);
 };

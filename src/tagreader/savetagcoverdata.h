@@ -30,6 +30,10 @@ class SaveTagCoverData {
   QString cover_filename;
   QByteArray cover_data;
   QString cover_mimetype;
+  // File extension of the image format the cover is embedded in, see ImageUtils::CoverImageFormats(), empty keeps JPEG and PNG data and converts other formats to JPEG.
+  QString cover_format;
+  // Quality from 1 to 100 for the image format, -1 for the default quality.
+  int cover_quality = -1;
 };
 
 #endif  // SAVETAGCOVERDATA_H

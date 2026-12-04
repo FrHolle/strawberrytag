@@ -1815,10 +1815,13 @@ void Song::InitArtManual() {
 
   // If we don't have cover art, check if we have one in the cache
   if (d->art_manual_.isEmpty() && !effective_albumartist().isEmpty() && !effective_album().isEmpty()) {
-    QString filename = QString::fromLatin1(CoverUtils::Sha1CoverHash(effective_albumartist(), effective_album()).toHex()) + u".jpg"_s;
-    QString path(ImageCacheDir(d->source_) + QLatin1Char('/') + filename);
-    if (QFile::exists(path)) {
-      d->art_manual_ = QUrl::fromLocalFile(path);
+    // The cover is saved in the cache in the image format from the settings.
+    const QString path = ImageCacheDir(d->source_) + QLatin1Char('/') + QString::fromLatin1(CoverUtils::Sha1CoverHash(effective_albumartist(), effective_album()).toHex());
+    for (const QString &extension : {u"jpg"_s, u"png"_s, u"webp"_s, u"avif"_s, u"jxl"_s}) {
+      if (QFile::exists(path + QLatin1Char('.') + extension)) {
+        d->art_manual_ = QUrl::fromLocalFile(path + QLatin1Char('.') + extension);
+        break;
+      }
     }
   }
 
@@ -1829,7 +1832,7 @@ void Song::InitArtAutomatic() {
   if (d->art_automatic_.isEmpty() && d->source_ == Source::LocalFile && d->url_.isLocalFile()) {
     const QFileInfo fileinfo(d->url_.toLocalFile());
     const QDir dir(fileinfo.path());
-    const QStringList cover_files = dir.entryList(QStringList() << u"*.jpg"_s << u"*.png"_s << u"*.gif"_s << u"*.jpeg"_s, QDir::Files|QDir::Readable, QDir::Name);
+    const QStringList cover_files = dir.entryList(QStringList() << u"*.jpg"_s << u"*.png"_s << u"*.gif"_s << u"*.jpeg"_s << u"*.webp"_s << u"*.avif"_s << u"*.jxl"_s, QDir::Files|QDir::Readable, QDir::Name);
     QString best_cover_file;
     for (const QString &cover_file : cover_files) {
       if (cover_file.contains("back"_L1, Qt::CaseInsensitive)) {

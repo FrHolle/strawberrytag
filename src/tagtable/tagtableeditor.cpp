@@ -63,6 +63,12 @@
 #include "tagconverterdialog.h"
 #include "extendedtagsdialog.h"
 #include "tagsourcedialog.h"
+#include "tagactions.h"
+#include "tagactionsdialog.h"
+#include "tagexport.h"
+#include <QFileDialog>
+#include <QStandardPaths>
+#include <QTextStream>
 #include "core/networkaccessmanager.h"
 #include "tagreader/savetagcoverdata.h"
 #include <QProgressDialog>
@@ -154,11 +160,52 @@ TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
 
   QAction *action_extended = toolbar_->addAction(IconLoader::Load(u"document-properties"_s), tr("Extended tags..."), this, &TagTableEditor::ExtendedTags);
   action_extended->setShortcut(Qt::ALT | Qt::Key_T);
+  QMenu *menu_actions = new QMenu(this);
+  QAction *action_actions = menu_actions->addAction(tr("Actions..."), this, &TagTableEditor::Actions);
+  action_actions->setShortcut(Qt::ALT | Qt::Key_6);
+  QAction *action_quick = menu_actions->addAction(tr("Quick action..."), this, &TagTableEditor::QuickAction);
+  action_quick->setShortcut(Qt::ALT | Qt::Key_5);
+  addAction(action_actions);
+  addAction(action_quick);
+  QObject::connect(menu_actions, &QMenu::aboutToShow, this, [this, menu_actions, action_actions, action_quick]() {
+    // The action groups can be run directly from the menu.
+    const QList<QAction*> actions = menu_actions->actions();
+    for (QAction *action : actions) {
+      if (action != action_actions && action != action_quick) {
+        menu_actions->removeAction(action);
+        action->deleteLater();
+      }
+    }
+    const QList<TagActions::Group> groups = TagActions::LoadGroups();
+    if (!groups.isEmpty()) menu_actions->addSeparator();
+    for (int i = 0; i < groups.count(); ++i) {
+      menu_actions->addAction(groups.at(i).name, this, [this, i]() { RunActionGroup(i); });
+    }
+  });
+  QToolButton *button_actions = new QToolButton(this);
+  button_actions->setText(tr("Actions"));
+  button_actions->setIcon(IconLoader::Load(u"edit-find"_s));
+  button_actions->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  button_actions->setPopupMode(QToolButton::InstantPopup);
+  button_actions->setMenu(menu_actions);
+  toolbar_->addWidget(button_actions);
+
   QAction *action_sources = toolbar_->addAction(IconLoader::Load(u"search"_s), tr("Online tag sources..."), this, &TagTableEditor::TagSources);
   action_sources->setShortcut(Qt::ALT | Qt::Key_S);
   toolbar_->addAction(IconLoader::Load(u"view-media-lyrics"_s), tr("Lyrics..."), this, &TagTableEditor::EditLyrics);
   toolbar_->addAction(IconLoader::Load(u"edit-rename"_s), tr("Cover and details..."), this, &TagTableEditor::EditCoverAndDetails);
   toolbar_->addSeparator();
+
+  QMenu *menu_export = new QMenu(this);
+  menu_export->addAction(tr("Export as CSV..."), this, &TagTableEditor::ExportCsv);
+  menu_export->addAction(tr("Export as HTML..."), this, &TagTableEditor::ExportHtml);
+  QToolButton *button_export = new QToolButton(this);
+  button_export->setText(tr("Export"));
+  button_export->setIcon(IconLoader::Load(u"document-save-all"_s));
+  button_export->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  button_export->setPopupMode(QToolButton::InstantPopup);
+  button_export->setMenu(menu_export);
+  toolbar_->addWidget(button_export);
 
   QToolButton *button_columns = new QToolButton(this);
   button_columns->setText(tr("Columns"));
@@ -619,6 +666,116 @@ void TagTableEditor::TagSources() {
   if (!changes.isEmpty()) {
     label_status_->setText(tr("The tags were applied to the tag table, press Save to write them to the files."));
   }
+
+}
+
+void TagTableEditor::Actions() {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty()) return;
+
+  TagActionsDialog dialog(model_, rows, this);
+  if (dialog.exec() != QDialog::Accepted) return;
+  model_->ApplyChanges(dialog.Changes(), dialog.CheckedGroupNames());
+  SelectionChanged();
+
+}
+
+void TagTableEditor::QuickAction() {
+
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty()) return;
+
+  TagActionEditDialog dialog(TagActions::Action(), this);
+  dialog.setWindowTitle(tr("Quick action"));
+  if (dialog.exec() != QDialog::Accepted) return;
+  const TagActions::Action action = dialog.action();
+  model_->ApplyChanges(TagActions::Apply(QList<TagActions::Action>() << action, model_, rows), action.Description());
+  SelectionChanged();
+
+}
+
+void TagTableEditor::RunActionGroup(const int index) {
+
+  const QList<TagActions::Group> groups = TagActions::LoadGroups();
+  if (index < 0 || index >= groups.count()) return;
+  const QList<int> rows = SelectedOrAllRows();
+  if (rows.isEmpty()) return;
+  model_->ApplyChanges(TagActions::Apply(groups.at(index).actions, model_, rows), groups.at(index).name);
+  SelectionChanged();
+
+}
+
+QList<int> TagTableEditor::RowsInViewOrder() const {
+
+  const QList<int> selected = SelectedRows();
+  QList<int> rows;
+  for (int proxy_row = 0; proxy_row < proxy_->rowCount(); ++proxy_row) {
+    const int row = proxy_->mapToSource(proxy_->index(proxy_row, 0)).row();
+    if (selected.isEmpty() || selected.contains(row)) rows << row;
+  }
+  return rows;
+
+}
+
+QList<int> TagTableEditor::VisibleColumns() const {
+
+  QList<int> columns;
+  const QHeaderView *header = table_->horizontalHeader();
+  for (int visual = 0; visual < header->count(); ++visual) {
+    const int column = header->logicalIndex(visual);
+    if (!header->isSectionHidden(column)) columns << column;
+  }
+  return columns;
+
+}
+
+void TagTableEditor::ExportCsv() { Export(false); }
+
+void TagTableEditor::ExportHtml() { Export(true); }
+
+void TagTableEditor::Export(const bool html) {
+
+  const QList<int> rows = RowsInViewOrder();
+  if (rows.isEmpty()) return;
+
+  Settings s;
+  s.beginGroup(QLatin1String(kSettingsGroup));
+  const QString directory = s.value("export_directory", QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).toString();
+  s.endGroup();
+
+  const QString filter_semicolon = tr("CSV, separated by semicolons (*.csv)");
+  const QString filter_comma = tr("CSV, separated by commas (*.csv)");
+  const QString filter_tab = tr("Tab separated (*.tsv *.txt)");
+  const QString filter_html = tr("HTML (*.html *.htm)");
+  QString selected_filter = html ? filter_html : filter_semicolon;
+  const QString filters = html ? filter_html : QStringList({filter_semicolon, filter_comma, filter_tab}).join(u";;"_s);
+  QString filename = QFileDialog::getSaveFileName(this, html ? tr("Export as HTML") : tr("Export as CSV"), QDir(directory).filePath(html ? u"tags.html"_s : u"tags.csv"_s), filters, &selected_filter);
+  if (filename.isEmpty()) return;
+  if (QFileInfo(filename).suffix().isEmpty()) filename += html ? u".html"_s : selected_filter == filter_tab ? u".tsv"_s : u".csv"_s;
+
+  QString content;
+  if (html) {
+    content = TagExport::ToHtml(model_, rows, VisibleColumns(), tr("Tag table"));
+  }
+  else {
+    const QChar separator = selected_filter == filter_comma ? u',' : selected_filter == filter_tab ? u'\t' : u';';
+    // With a byte order mark, spreadsheet programs read the file as UTF-8.
+    content = QChar(0xFEFF) + TagExport::ToCsv(model_, rows, VisibleColumns(), separator);
+  }
+
+  QFile file(filename);
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(content.toUtf8()) == -1) {
+    QMessageBox::warning(this, tr("Tag table"), tr("Could not write %1: %2").arg(filename, file.errorString()));
+    return;
+  }
+  file.close();
+
+  s.beginGroup(QLatin1String(kSettingsGroup));
+  s.setValue("export_directory", QFileInfo(filename).path());
+  s.endGroup();
+
+  label_status_->setText(tr("%n file(s) exported to %1", "", static_cast<int>(rows.count())).arg(filename));
 
 }
 

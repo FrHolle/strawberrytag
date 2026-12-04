@@ -12,7 +12,7 @@ from html import escape
 TS_FILE = 'src/translations/strawberry_de_DE.ts'
 
 # The contexts of the Strawberrytag code, all their strings are added.
-OWN_CONTEXTS = {'TagTableModel', 'TagTableEditor', 'TagConverterDialog', 'ExtendedTagsDialog', 'TagSourceDialog', 'TagSourceSearch'}
+OWN_CONTEXTS = {'TagTableModel', 'TagTableEditor', 'TagConverterDialog', 'ExtendedTagsDialog', 'TagSourceDialog', 'TagSourceSearch', 'TagActions', 'TagActionEditDialog', 'TagActionsDialog'}
 # Strings of Strawberrytag in shared contexts.
 SHARED_STRINGS = {
   'QObject': {'<keep>', '<blank>'},
@@ -167,6 +167,67 @@ DE = {
     'Die Tags wurden in die Tag-Tabelle übernommen, mit Speichern werden sie in die Dateien geschrieben.',
   'No cover': 'Kein Cover',
   'Apply': 'Übernehmen',
+  # Actions and export
+  'Actions...': 'Aktionen...',
+  'Quick action...': 'Schnellaktion...',
+  'Actions': 'Aktionen',
+  'Quick action': 'Schnellaktion',
+  'Export as CSV...': 'Als CSV exportieren...',
+  'Export as HTML...': 'Als HTML exportieren...',
+  'Export': 'Export',
+  'Export as CSV': 'Als CSV exportieren',
+  'Export as HTML': 'Als HTML exportieren',
+  'CSV, separated by semicolons (*.csv)': 'CSV, durch Semikolon getrennt (*.csv)',
+  'CSV, separated by commas (*.csv)': 'CSV, durch Komma getrennt (*.csv)',
+  'Tab separated (*.tsv *.txt)': 'Tabulator-getrennt (*.tsv *.txt)',
+  'HTML (*.html *.htm)': 'HTML (*.html *.htm)',
+  'Could not write %1: %2': '%1 konnte nicht geschrieben werden: %2',
+  'Replace': 'Ersetzen',
+  'Replace with regular expression': 'Ersetzen mit regulärem Ausdruck',
+  'Case conversion': 'Groß-/Kleinschreibung',
+  'Format value': 'Wert formatieren',
+  'Remove field': 'Feld entfernen',
+  'Remove extra whitespace': 'Überflüssige Leerzeichen entfernen',
+  'lower case': 'kleinschreibung',
+  'UPPER CASE': 'GROSSSCHREIBUNG',
+  'First letter upper case': 'Erster Buchstabe groß',
+  'Sentence case': 'Satzanfang groß',
+  'Title Case (Each Word)': 'Jedes Wort Groß',
+  'all fields': 'allen Feldern',
+  'Replace "%1" with "%2" in %3': '„%1“ durch „%2“ ersetzen in %3',
+  'Replace regular expression "%1" with "%2" in %3': 'Regulären Ausdruck „%1“ durch „%2“ ersetzen in %3',
+  '%1: %2': '%1: %2',
+  'Format %1 as "%2"': '%1 formatieren als „%2“',
+  'Remove %1': '%1 entfernen',
+  'Remove extra whitespace in %1': 'Überflüssige Leerzeichen entfernen in %1',
+  'Artist: "feat." for featuring': 'Interpret: „feat.“ für Gastmusiker',
+  'Clean up: whitespace and title case': 'Aufräumen: Leerzeichen und Groß-/Kleinschreibung',
+  'Underscores to spaces': 'Unterstriche zu Leerzeichen',
+  'Search:': 'Suchen:',
+  'Replace with:': 'Ersetzen durch:',
+  'Case sensitive': 'Groß-/Kleinschreibung beachten',
+  'Case:': 'Schreibweise:',
+  'Action': 'Aktion',
+  'All text fields': 'Alle Textfelder',
+  'Action:': 'Aktion:',
+  'The regular expression is not valid: %1': 'Der reguläre Ausdruck ist ungültig: %1',
+  'Groups in brackets can be used in the replacement as $1 or \\1.': 'Gruppen in Klammern können in der Ersetzung als $1 oder \\1 verwendet werden.',
+  'Placeholders like %artist%, %title% and %track2% can be used.': 'Platzhalter wie %artist%, %title% und %track2% können verwendet werden.',
+  'Select the field to format.': 'Bitte das zu formatierende Feld auswählen.',
+  'Select the field to remove.': 'Bitte das zu entfernende Feld auswählen.',
+  'Action groups (the checked groups are run in this order):': 'Aktionsgruppen (die angehakten Gruppen werden in dieser Reihenfolge ausgeführt):',
+  'Actions of the group:': 'Aktionen der Gruppe:',
+  'New...': 'Neu...',
+  'Rename...': 'Umbenennen...',
+  'Delete': 'Löschen',
+  'Add...': 'Hinzufügen...',
+  'Edit...': 'Bearbeiten...',
+  'Run checked groups': 'Angehakte Gruppen ausführen',
+  'New action group': 'Neue Aktionsgruppe',
+  'Name:': 'Name:',
+  'Rename action group': 'Aktionsgruppe umbenennen',
+  'Delete the action group "%1"?': 'Aktionsgruppe „%1“ löschen?',
+  '%1 values in %2 of %3 files will be changed.': '%1 Werte in %2 von %3 Dateien werden geändert.',
 }
 
 # Numerus forms: (singular, plural).
@@ -176,6 +237,8 @@ DE_NUMERUS = {
   '%n selected': ('%n ausgewählt', '%n ausgewählt'),
   '%n modified, not saved yet': ('%n geändert, noch nicht gespeichert', '%n geändert, noch nicht gespeichert'),
   'Apply to %n file(s)': ('Auf %n Datei anwenden', 'Auf %n Dateien anwenden'),
+  '%n file(s) exported to %1': ('%n Datei exportiert nach %1', '%n Dateien exportiert nach %1'),
+  'Check the action groups to run on %n file(s).': ('Die Aktionsgruppen anhaken, die auf %n Datei ausgeführt werden sollen.', 'Die Aktionsgruppen anhaken, die auf %n Dateien ausgeführt werden sollen.'),
 }
 
 

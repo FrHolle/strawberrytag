@@ -52,6 +52,26 @@ Textsuche nach Interpret + Album bei **MusicBrainz** (ohne Anmeldung) oder
   in der Tabelle und werden mit **Speichern** geschrieben.
 - MusicBrainz wird auf eine Anfrage pro Sekunde gedrosselt.
 
+## Aktionen (Alt+6) und Schnellaktion (Alt+5)
+
+Aktionsgruppen wie bei Mp3tag, gespeichert in den Einstellungen:
+
+- Aktionstypen: Ersetzen, Ersetzen mit regulärem Ausdruck (`$1`/`\1` für
+  Gruppen), Groß-/Kleinschreibung (klein, GROSS, erster Buchstabe, Satz,
+  Jedes Wort Groß), Format-Zeichenkette (`%artist% - %title%`, `%track2%`),
+  Feld leeren, Leerzeichen bereinigen.
+- Jede Aktion wirkt auf ein Feld, alle Textfelder oder den Dateinamen.
+- Angehakte Gruppen laufen nacheinander auf den markierten Dateien, mit
+  Vorschau der Anzahl geänderter Werte. Gruppen stehen auch direkt im
+  Menü **Aktionen**. Alles landet rückgängig machbar in der Tabelle.
+- Vorgaben: „feat.“ vereinheitlichen, Aufräumen, Unterstriche zu Leerzeichen.
+
+## Export (CSV/HTML)
+
+**Export** schreibt die markierten Dateien (oder alle) in der aktuellen
+Sortierung mit den sichtbaren Spalten als CSV (Semikolon, Komma oder Tab,
+UTF-8 mit BOM für Excel/LibreOffice) oder als HTML-Tabelle.
+
 ## Lyrics und Cover
 
 - **Lyrics...** öffnet den Lyrics-Editor für die markierten Dateien:
@@ -71,4 +91,7 @@ cmake --build build -j$(nproc)
 Unter Linux Mint 22 wird KDSingleApplication ≥ 1.1.0 benötigt
 (`-DCMAKE_PREFIX_PATH=$HOME/.local` nach eigenem Build).
 
-Tests: `cmake --build build --target tagformatparser_test tagtableeditor_test tagsourcesearch_test tagreader_test`
+Tests: `cmake --build build --target tagformatparser_test tagtableeditor_test tagsourcesearch_test tagactions_test tagreader_test`
+
+Release zum Testen (eigenes Profil, ohne Installation):
+`dist/scripts/strawberrytag_build_release.sh` → `../release/strawberrytag-starten.sh`

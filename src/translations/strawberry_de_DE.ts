@@ -8589,6 +8589,69 @@ Möchten Sie wirklich fortfahren?</translation>
       <source>The tags were applied to the tag table, press Save to write them to the files.</source>
       <translation>Die Tags wurden in die Tag-Tabelle übernommen, mit Speichern werden sie in die Dateien geschrieben.</translation>
     </message>
+    <message>
+      <source>Actions...</source>
+      <translation>Aktionen...</translation>
+    </message>
+    <message>
+      <source>Quick action...</source>
+      <translation>Schnellaktion...</translation>
+    </message>
+    <message>
+      <source>Actions</source>
+      <translation>Aktionen</translation>
+    </message>
+    <message>
+      <source>Export as CSV...</source>
+      <translation>Als CSV exportieren...</translation>
+    </message>
+    <message>
+      <source>Export as HTML...</source>
+      <translation>Als HTML exportieren...</translation>
+    </message>
+    <message>
+      <source>Export</source>
+      <translation>Export</translation>
+    </message>
+    <message>
+      <source>Quick action</source>
+      <translation>Schnellaktion</translation>
+    </message>
+    <message>
+      <source>CSV, separated by semicolons (*.csv)</source>
+      <translation>CSV, durch Semikolon getrennt (*.csv)</translation>
+    </message>
+    <message>
+      <source>CSV, separated by commas (*.csv)</source>
+      <translation>CSV, durch Komma getrennt (*.csv)</translation>
+    </message>
+    <message>
+      <source>Tab separated (*.tsv *.txt)</source>
+      <translation>Tabulator-getrennt (*.tsv *.txt)</translation>
+    </message>
+    <message>
+      <source>HTML (*.html *.htm)</source>
+      <translation>HTML (*.html *.htm)</translation>
+    </message>
+    <message>
+      <source>Export as HTML</source>
+      <translation>Als HTML exportieren</translation>
+    </message>
+    <message>
+      <source>Export as CSV</source>
+      <translation>Als CSV exportieren</translation>
+    </message>
+    <message>
+      <source>Could not write %1: %2</source>
+      <translation>%1 konnte nicht geschrieben werden: %2</translation>
+    </message>
+    <message numerus="yes">
+      <source>%n file(s) exported to %1</source>
+      <translation>
+        <numerusform>%n Datei exportiert nach %1</numerusform>
+        <numerusform>%n Dateien exportiert nach %1</numerusform>
+      </translation>
+    </message>
   </context>
   <context>
     <name>TagTableModel</name>
@@ -8854,6 +8917,226 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>Drag the files to change which track they get.</source>
       <translation>Dateien ziehen, um zu ändern, welchen Titel sie bekommen.</translation>
+    </message>
+  </context>
+  <context>
+    <name>TagActionEditDialog</name>
+    <message>
+      <source>Search:</source>
+      <translation>Suchen:</translation>
+    </message>
+    <message>
+      <source>Replace with:</source>
+      <translation>Ersetzen durch:</translation>
+    </message>
+    <message>
+      <source>Case sensitive</source>
+      <translation>Groß-/Kleinschreibung beachten</translation>
+    </message>
+    <message>
+      <source>Case:</source>
+      <translation>Schreibweise:</translation>
+    </message>
+    <message>
+      <source>Format string:</source>
+      <translation>Formatstring:</translation>
+    </message>
+    <message>
+      <source>Action</source>
+      <translation>Aktion</translation>
+    </message>
+    <message>
+      <source>All text fields</source>
+      <translation>Alle Textfelder</translation>
+    </message>
+    <message>
+      <source>Action:</source>
+      <translation>Aktion:</translation>
+    </message>
+    <message>
+      <source>Field:</source>
+      <translation>Feld:</translation>
+    </message>
+    <message>
+      <source>The regular expression is not valid: %1</source>
+      <translation>Der reguläre Ausdruck ist ungültig: %1</translation>
+    </message>
+    <message>
+      <source>Groups in brackets can be used in the replacement as $1 or \1.</source>
+      <translation>Gruppen in Klammern können in der Ersetzung als $1 oder \1 verwendet werden.</translation>
+    </message>
+    <message>
+      <source>Placeholders like %artist%, %title% and %track2% can be used.</source>
+      <translation>Platzhalter wie %artist%, %title% und %track2% können verwendet werden.</translation>
+    </message>
+    <message>
+      <source>Select the field to format.</source>
+      <translation>Bitte das zu formatierende Feld auswählen.</translation>
+    </message>
+    <message>
+      <source>Select the field to remove.</source>
+      <translation>Bitte das zu entfernende Feld auswählen.</translation>
+    </message>
+  </context>
+  <context>
+    <name>TagActions</name>
+    <message>
+      <source>Replace</source>
+      <translation>Ersetzen</translation>
+    </message>
+    <message>
+      <source>Replace with regular expression</source>
+      <translation>Ersetzen mit regulärem Ausdruck</translation>
+    </message>
+    <message>
+      <source>Case conversion</source>
+      <translation>Groß-/Kleinschreibung</translation>
+    </message>
+    <message>
+      <source>Format value</source>
+      <translation>Wert formatieren</translation>
+    </message>
+    <message>
+      <source>Remove field</source>
+      <translation>Feld entfernen</translation>
+    </message>
+    <message>
+      <source>Remove extra whitespace</source>
+      <translation>Überflüssige Leerzeichen entfernen</translation>
+    </message>
+    <message>
+      <source>lower case</source>
+      <translation>kleinschreibung</translation>
+    </message>
+    <message>
+      <source>UPPER CASE</source>
+      <translation>GROSSSCHREIBUNG</translation>
+    </message>
+    <message>
+      <source>First letter upper case</source>
+      <translation>Erster Buchstabe groß</translation>
+    </message>
+    <message>
+      <source>Sentence case</source>
+      <translation>Satzanfang groß</translation>
+    </message>
+    <message>
+      <source>Title Case (Each Word)</source>
+      <translation>Jedes Wort Groß</translation>
+    </message>
+    <message>
+      <source>all fields</source>
+      <translation>allen Feldern</translation>
+    </message>
+    <message>
+      <source>Replace &quot;%1&quot; with &quot;%2&quot; in %3</source>
+      <translation>„%1“ durch „%2“ ersetzen in %3</translation>
+    </message>
+    <message>
+      <source>Replace regular expression &quot;%1&quot; with &quot;%2&quot; in %3</source>
+      <translation>Regulären Ausdruck „%1“ durch „%2“ ersetzen in %3</translation>
+    </message>
+    <message>
+      <source>%1: %2</source>
+      <translation>%1: %2</translation>
+    </message>
+    <message>
+      <source>Format %1 as &quot;%2&quot;</source>
+      <translation>%1 formatieren als „%2“</translation>
+    </message>
+    <message>
+      <source>Remove %1</source>
+      <translation>%1 entfernen</translation>
+    </message>
+    <message>
+      <source>Remove extra whitespace in %1</source>
+      <translation>Überflüssige Leerzeichen entfernen in %1</translation>
+    </message>
+    <message>
+      <source>Artist: &quot;feat.&quot; for featuring</source>
+      <translation>Interpret: „feat.“ für Gastmusiker</translation>
+    </message>
+    <message>
+      <source>Clean up: whitespace and title case</source>
+      <translation>Aufräumen: Leerzeichen und Groß-/Kleinschreibung</translation>
+    </message>
+    <message>
+      <source>Underscores to spaces</source>
+      <translation>Unterstriche zu Leerzeichen</translation>
+    </message>
+  </context>
+  <context>
+    <name>TagActionsDialog</name>
+    <message>
+      <source>Actions</source>
+      <translation>Aktionen</translation>
+    </message>
+    <message>
+      <source>Action groups (the checked groups are run in this order):</source>
+      <translation>Aktionsgruppen (die angehakten Gruppen werden in dieser Reihenfolge ausgeführt):</translation>
+    </message>
+    <message>
+      <source>Actions of the group:</source>
+      <translation>Aktionen der Gruppe:</translation>
+    </message>
+    <message>
+      <source>New...</source>
+      <translation>Neu...</translation>
+    </message>
+    <message>
+      <source>Rename...</source>
+      <translation>Umbenennen...</translation>
+    </message>
+    <message>
+      <source>Delete</source>
+      <translation>Löschen</translation>
+    </message>
+    <message>
+      <source>Add...</source>
+      <translation>Hinzufügen...</translation>
+    </message>
+    <message>
+      <source>Edit...</source>
+      <translation>Bearbeiten...</translation>
+    </message>
+    <message>
+      <source>Move up</source>
+      <translation>Nach oben</translation>
+    </message>
+    <message>
+      <source>Move down</source>
+      <translation>Nach unten</translation>
+    </message>
+    <message>
+      <source>Run checked groups</source>
+      <translation>Angehakte Gruppen ausführen</translation>
+    </message>
+    <message>
+      <source>New action group</source>
+      <translation>Neue Aktionsgruppe</translation>
+    </message>
+    <message>
+      <source>Name:</source>
+      <translation>Name:</translation>
+    </message>
+    <message>
+      <source>Rename action group</source>
+      <translation>Aktionsgruppe umbenennen</translation>
+    </message>
+    <message>
+      <source>Delete the action group &quot;%1&quot;?</source>
+      <translation>Aktionsgruppe „%1“ löschen?</translation>
+    </message>
+    <message numerus="yes">
+      <source>Check the action groups to run on %n file(s).</source>
+      <translation>
+        <numerusform>Die Aktionsgruppen anhaken, die auf %n Datei ausgeführt werden sollen.</numerusform>
+        <numerusform>Die Aktionsgruppen anhaken, die auf %n Dateien ausgeführt werden sollen.</numerusform>
+      </translation>
+    </message>
+    <message>
+      <source>%1 values in %2 of %3 files will be changed.</source>
+      <translation>%1 Werte in %2 von %3 Dateien werden geändert.</translation>
     </message>
   </context>
 </TS>

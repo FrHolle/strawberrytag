@@ -1,0 +1,416 @@
+/*
+ * Strawberry Music Player
+ * Copyright 2026, Strawberrytag contributors
+ *
+ * Strawberry is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Strawberry is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#include "tagtablemodel.h"
+#include "tagformatparser.h"
+
+#include <QFileInfo>
+#include <QUrl>
+#include <QColor>
+#include <QBrush>
+#include <QFont>
+#include <QUndoStack>
+#include <QUndoCommand>
+
+using namespace Qt::Literals::StringLiterals;
+
+namespace {
+
+struct FieldChange {
+  int row;
+  QString field;
+  QString old_value;
+  QString new_value;
+};
+
+}  // namespace
+
+class TagTableUndoCommand : public QUndoCommand {
+ public:
+  TagTableUndoCommand(TagTableModel *model, const QList<FieldChange> &changes, const QString &text) : QUndoCommand(text), model_(model), changes_(changes) {}
+
+  void undo() override {
+    for (qsizetype i = changes_.count() - 1; i >= 0; --i) {
+      const FieldChange &change = changes_.at(i);
+      model_->SetValueInternal(change.row, change.field, change.old_value);
+    }
+  }
+
+  void redo() override {
+    for (const FieldChange &change : std::as_const(changes_)) {
+      model_->SetValueInternal(change.row, change.field, change.new_value);
+    }
+  }
+
+ private:
+  TagTableModel *model_;
+  QList<FieldChange> changes_;
+};
+
+TagTableModel::TagTableModel(QObject *parent) : QAbstractTableModel(parent), undo_stack_(new QUndoStack(this)) {}
+
+QStringList TagTableModel::EditableFields() {
+
+  return QStringList() << u"filename"_s
+                       << u"title"_s
+                       << u"artist"_s
+                       << u"album"_s
+                       << u"albumartist"_s
+                       << u"track"_s
+                       << u"disc"_s
+                       << u"year"_s
+                       << u"genre"_s
+                       << u"composer"_s
+                       << u"performer"_s
+                       << u"grouping"_s
+                       << u"comment"_s;
+
+}
+
+QStringList TagTableModel::FormatFields() {
+
+  return EditableFields() << u"length"_s << u"bitrate"_s << u"samplerate"_s << u"filetype"_s << u"extension"_s;
+
+}
+
+QString TagTableModel::FieldForColumn(const int column) {
+
+  switch (column) {
+    case Column_Filename: return u"filename"_s;
+    case Column_Title: return u"title"_s;
+    case Column_Artist: return u"artist"_s;
+    case Column_Album: return u"album"_s;
+    case Column_AlbumArtist: return u"albumartist"_s;
+    case Column_Track: return u"track"_s;
+    case Column_Disc: return u"disc"_s;
+    case Column_Year: return u"year"_s;
+    case Column_Genre: return u"genre"_s;
+    case Column_Composer: return u"composer"_s;
+    case Column_Performer: return u"performer"_s;
+    case Column_Grouping: return u"grouping"_s;
+    case Column_Comment: return u"comment"_s;
+    case Column_Lyrics: return u"lyrics"_s;
+    case Column_Cover: return u"cover"_s;
+    case Column_Length: return u"length"_s;
+    case Column_Bitrate: return u"bitrate"_s;
+    case Column_Samplerate: return u"samplerate"_s;
+    case Column_Filetype: return u"filetype"_s;
+    case Column_Path: return u"path"_s;
+    default: return QString();
+  }
+
+}
+
+int TagTableModel::ColumnForField(const QString &field) {
+
+  for (int column = 0; column < ColumnCount; ++column) {
+    if (FieldForColumn(column) == field) return column;
+  }
+  return -1;
+
+}
+
+QString TagTableModel::FieldTitle(const QString &field) {
+
+  if (field == "filename"_L1) return tr("Filename");
+  if (field == "title"_L1) return tr("Title");
+  if (field == "artist"_L1) return tr("Artist");
+  if (field == "album"_L1) return tr("Album");
+  if (field == "albumartist"_L1) return tr("Album artist");
+  if (field == "track"_L1) return tr("Track");
+  if (field == "disc"_L1) return tr("Disc");
+  if (field == "year"_L1) return tr("Year");
+  if (field == "genre"_L1) return tr("Genre");
+  if (field == "composer"_L1) return tr("Composer");
+  if (field == "performer"_L1) return tr("Performer");
+  if (field == "grouping"_L1) return tr("Grouping");
+  if (field == "comment"_L1) return tr("Comment");
+  if (field == "lyrics"_L1) return tr("Lyrics");
+  if (field == "cover"_L1) return tr("Cover");
+  if (field == "length"_L1) return tr("Length");
+  if (field == "bitrate"_L1) return tr("Bit rate");
+  if (field == "samplerate"_L1) return tr("Sample rate");
+  if (field == "filetype"_L1) return tr("File type");
+  if (field == "path"_L1) return tr("Path");
+  if (field == "extension"_L1) return tr("Extension");
+  return field;
+
+}
+
+QString TagTableModel::BaseName(const Song &song) {
+
+  const QFileInfo fileinfo(song.url().toLocalFile());
+  const QString suffix = fileinfo.suffix();
+  const QString filename = fileinfo.fileName();
+  return suffix.isEmpty() ? filename : filename.left(filename.length() - suffix.length() - 1);
+
+}
+
+QString TagTableModel::Extension(const Song &song) {
+
+  return QFileInfo(song.url().toLocalFile()).suffix();
+
+}
+
+QString TagTableModel::FieldValue(const Song &song, const QString &field) {
+
+  const auto number = [](const int value) { return value > 0 ? QString::number(value) : QString(); };
+
+  if (field == "filename"_L1) return BaseName(song);
+  if (field == "title"_L1) return song.title();
+  if (field == "artist"_L1) return song.artist();
+  if (field == "album"_L1) return song.album();
+  if (field == "albumartist"_L1) return song.albumartist();
+  if (field == "track"_L1) return number(song.track());
+  if (field == "disc"_L1) return number(song.disc());
+  if (field == "year"_L1) return number(song.year());
+  if (field == "genre"_L1) return song.genre();
+  if (field == "composer"_L1) return song.composer();
+  if (field == "performer"_L1) return song.performer();
+  if (field == "grouping"_L1) return song.grouping();
+  if (field == "comment"_L1) return song.comment();
+  if (field == "length"_L1) return song.PrettyLength();
+  if (field == "bitrate"_L1) return number(song.bitrate());
+  if (field == "samplerate"_L1) return number(song.samplerate());
+  if (field == "filetype"_L1) return song.TextForFiletype();
+  if (field == "extension"_L1) return Extension(song);
+  if (field == "path"_L1) return QFileInfo(song.url().toLocalFile()).path();
+  return QString();
+
+}
+
+void TagTableModel::SetFieldValue(Song *song, const QString &field, const QString &value) {
+
+  const auto number = [&value]() {
+    bool ok = false;
+    // Values like "3/12" for the track are cut at the slash.
+    const int n = value.section(u'/', 0, 0).trimmed().toInt(&ok);
+    return ok && n > 0 ? n : -1;
+  };
+
+  if (field == "title"_L1) song->set_title(value);
+  else if (field == "artist"_L1) song->set_artist(value);
+  else if (field == "album"_L1) song->set_album(value);
+  else if (field == "albumartist"_L1) song->set_albumartist(value);
+  else if (field == "track"_L1) song->set_track(number());
+  else if (field == "disc"_L1) song->set_disc(number());
+  else if (field == "year"_L1) song->set_year(number());
+  else if (field == "genre"_L1) song->set_genre(value);
+  else if (field == "composer"_L1) song->set_composer(value);
+  else if (field == "performer"_L1) song->set_performer(value);
+  else if (field == "grouping"_L1) song->set_grouping(value);
+  else if (field == "comment"_L1) song->set_comment(value);
+
+}
+
+int TagTableModel::rowCount(const QModelIndex &parent) const {
+  return parent.isValid() ? 0 : static_cast<int>(entries_.count());
+}
+
+int TagTableModel::columnCount(const QModelIndex &parent) const {
+  return parent.isValid() ? 0 : ColumnCount;
+}
+
+QString TagTableModel::Value(const int row, const QString &field) const {
+
+  if (row < 0 || row >= entries_.count()) return QString();
+  const Entry &e = entries_.at(row);
+  if (field == "filename"_L1 && !e.new_basename.isEmpty()) return e.new_basename;
+  return FieldValue(e.current, field);
+
+}
+
+QVariant TagTableModel::data(const QModelIndex &idx, const int role) const {
+
+  if (!idx.isValid() || idx.row() >= entries_.count()) return QVariant();
+
+  const Entry &e = entries_.at(idx.row());
+  const QString field = FieldForColumn(idx.column());
+
+  switch (role) {
+    case Qt::DisplayRole:
+    case Qt::EditRole:{
+      if (idx.column() == Column_Lyrics) {
+        QStringList kinds;
+        if (!e.current.lyrics().isEmpty()) kinds << tr("Text");
+        if (!e.current.synced_lyrics().isEmpty()) kinds << tr("Synced");
+        return kinds.join(u", "_s);
+      }
+      if (idx.column() == Column_Cover) {
+        return e.current.art_embedded() ? tr("Embedded") : QString();
+      }
+      if (idx.column() == Column_Filename && role == Qt::DisplayRole) {
+        return QString(Value(idx.row(), field) + u'.' + Extension(e.current));
+      }
+      return Value(idx.row(), field);
+    }
+    case Qt::ToolTipRole:
+      if (idx.column() == Column_Lyrics && !e.current.lyrics().isEmpty()) return e.current.lyrics().left(500);
+      if (idx.column() == Column_Filename || idx.column() == Column_Path) return e.current.url().toLocalFile();
+      return QVariant();
+    case Qt::FontRole:
+      if (IsFieldModified(idx.row(), field)) {
+        QFont font;
+        font.setBold(true);
+        return font;
+      }
+      return QVariant();
+    case Qt::ForegroundRole:
+      if (IsFieldModified(idx.row(), field)) return QBrush(QColor(0xC0, 0x30, 0x30));
+      return QVariant();
+    case Qt::TextAlignmentRole:
+      if (idx.column() == Column_Track || idx.column() == Column_Disc || idx.column() == Column_Year || idx.column() == Column_Bitrate || idx.column() == Column_Samplerate || idx.column() == Column_Length) {
+        return QVariant(Qt::AlignRight | Qt::AlignVCenter);
+      }
+      return QVariant();
+    default:
+      return QVariant();
+  }
+
+}
+
+QVariant TagTableModel::headerData(const int section, const Qt::Orientation orientation, const int role) const {
+
+  if (role != Qt::DisplayRole) return QVariant();
+  if (orientation == Qt::Vertical) {
+    if (section >= 0 && section < entries_.count() && IsModified(section)) return u"* %1"_s.arg(section + 1);
+    return section + 1;
+  }
+  return FieldTitle(FieldForColumn(section));
+
+}
+
+Qt::ItemFlags TagTableModel::flags(const QModelIndex &idx) const {
+
+  Qt::ItemFlags f = QAbstractTableModel::flags(idx);
+  if (idx.isValid() && EditableFields().contains(FieldForColumn(idx.column()))) {
+    f |= Qt::ItemIsEditable;
+  }
+  return f;
+
+}
+
+bool TagTableModel::setData(const QModelIndex &idx, const QVariant &value, const int role) {
+
+  if (role != Qt::EditRole || !idx.isValid()) return false;
+  const QString field = FieldForColumn(idx.column());
+  if (!EditableFields().contains(field)) return false;
+  if (Value(idx.row(), field) == value.toString()) return false;
+  ApplyChanges(QList<Change>() << Change{idx.row(), field, value.toString()}, tr("Edit %1").arg(FieldTitle(field)));
+  return true;
+
+}
+
+void TagTableModel::SetSongs(const SongList &songs) {
+
+  beginResetModel();
+  entries_.clear();
+  for (const Song &song : songs) {
+    entries_ << Entry{song, song, QString()};
+  }
+  undo_stack_->clear();
+  endResetModel();
+
+}
+
+void TagTableModel::ApplyChanges(const QList<Change> &changes, const QString &description) {
+
+  QList<FieldChange> field_changes;
+  for (const Change &change : changes) {
+    if (change.row < 0 || change.row >= entries_.count()) continue;
+    if (!EditableFields().contains(change.field)) continue;
+    QString new_value = change.value;
+    if (change.field == "filename"_L1) {
+      // The file is renamed within its directory when saving, so a name must not contain a path like "../x".
+      new_value = TagFormatParser::SanitizeFilename(new_value);
+      if (new_value.isEmpty()) continue;
+    }
+    const QString old_value = Value(change.row, change.field);
+    if (old_value == new_value) continue;
+    field_changes << FieldChange{change.row, change.field, old_value, new_value};
+  }
+  if (field_changes.isEmpty()) return;
+
+  undo_stack_->push(new TagTableUndoCommand(this, field_changes, description));
+
+}
+
+void TagTableModel::SetValueInternal(const int row, const QString &field, const QString &value) {
+
+  if (row < 0 || row >= entries_.count()) return;
+  Entry &e = entries_[row];
+  if (field == "filename"_L1) {
+    e.new_basename = value == BaseName(e.original) ? QString() : value;
+  }
+  else {
+    SetFieldValue(&e.current, field, value);
+  }
+  const int column = ColumnForField(field);
+  Q_EMIT dataChanged(index(row, column), index(row, column));
+  Q_EMIT headerDataChanged(Qt::Vertical, row, row);
+
+}
+
+bool TagTableModel::IsFieldModified(const int row, const QString &field) const {
+
+  if (row < 0 || row >= entries_.count()) return false;
+  const Entry &e = entries_.at(row);
+  if (field == "filename"_L1) return !e.new_basename.isEmpty();
+  if (!EditableFields().contains(field)) return false;
+  return FieldValue(e.original, field) != FieldValue(e.current, field);
+
+}
+
+bool TagTableModel::IsModified(const int row) const {
+
+  const QStringList fields = EditableFields();
+  for (const QString &field : fields) {
+    if (IsFieldModified(row, field)) return true;
+  }
+  return false;
+
+}
+
+bool TagTableModel::HasChanges() const {
+
+  for (int row = 0; row < entries_.count(); ++row) {
+    if (IsModified(row)) return true;
+  }
+  return false;
+
+}
+
+int TagTableModel::ModifiedCount() const {
+
+  int count = 0;
+  for (int row = 0; row < entries_.count(); ++row) {
+    if (IsModified(row)) ++count;
+  }
+  return count;
+
+}
+
+void TagTableModel::ResetRow(const int row, const Song &song) {
+
+  if (row < 0 || row >= entries_.count()) return;
+  entries_[row] = Entry{song, song, QString()};
+  Q_EMIT dataChanged(index(row, 0), index(row, ColumnCount - 1));
+  Q_EMIT headerDataChanged(Qt::Vertical, row, row);
+
+}

@@ -50,6 +50,7 @@ class CoverProviders;
 class LyricsProviders;
 class TagEditor;
 class LyricsEditor;
+class TagTableEditor;
 class OrganizeDialog;
 
 class CollectionView : public CollectionTreeView {
@@ -99,6 +100,7 @@ class CollectionView : public CollectionTreeView {
   void CopyToDevice();
   void EditTracks();
   void EditLyrics();
+  void EditInTagTable();
   void RescanSongs();
   void ShowInBrowser() const;
   void ShowInVarious();
@@ -131,6 +133,7 @@ class CollectionView : public CollectionTreeView {
   QAction *action_edit_track_;
   QAction *action_edit_tracks_;
   QAction *action_edit_lyrics_;
+  QAction *action_edit_tag_table_;
   QAction *action_rescan_songs_;
   QAction *action_show_in_browser_;
   QAction *action_show_in_various_;
@@ -142,6 +145,7 @@ class CollectionView : public CollectionTreeView {
   ScopedPtr<OrganizeDialog> copy_to_device_dialog_;
   ScopedPtr<TagEditor> tag_editor_;
   ScopedPtr<LyricsEditor> lyrics_editor_;
+  ScopedPtr<TagTableEditor> tag_table_editor_;
 
   bool delete_files_;
 };

@@ -1,0 +1,127 @@
+/*
+ * Strawberry Music Player
+ * Copyright 2026, Strawberrytag contributors
+ *
+ * Strawberry is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Strawberry is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#ifndef TAGTABLEMODEL_H
+#define TAGTABLEMODEL_H
+
+#include <QObject>
+#include <QAbstractTableModel>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
+
+#include "core/song.h"
+
+class QUndoStack;
+
+// The songs of the tag table, one row per file, with the original and the edited tags.
+// Edits go through the undo stack, so they can be undone until they are saved.
+class TagTableModel : public QAbstractTableModel {
+  Q_OBJECT
+
+ public:
+  explicit TagTableModel(QObject *parent = nullptr);
+
+  enum Column {
+    Column_Filename = 0,
+    Column_Title,
+    Column_Artist,
+    Column_Album,
+    Column_AlbumArtist,
+    Column_Track,
+    Column_Disc,
+    Column_Year,
+    Column_Genre,
+    Column_Composer,
+    Column_Performer,
+    Column_Grouping,
+    Column_Comment,
+    Column_Lyrics,
+    Column_Cover,
+    Column_Length,
+    Column_Bitrate,
+    Column_Samplerate,
+    Column_Filetype,
+    Column_Path,
+    ColumnCount
+  };
+
+  struct Entry {
+    Song original;
+    Song current;
+    // The new file name without extension when the file is renamed on save, empty when it is not renamed.
+    QString new_basename;
+  };
+
+  struct Change {
+    int row;
+    QString field;
+    QString value;
+  };
+
+  // The field ids of the editable columns, used in the format strings like %artist%, "filename" is the file name without extension.
+  static QStringList EditableFields();
+  // The fields which can be used in format strings, the editable fields and read-only ones like %bitrate%.
+  static QStringList FormatFields();
+  static QString FieldForColumn(const int column);
+  static int ColumnForField(const QString &field);
+  static QString FieldTitle(const QString &field);
+
+  static QString FieldValue(const Song &song, const QString &field);
+  static void SetFieldValue(Song *song, const QString &field, const QString &value);
+  static QString BaseName(const Song &song);
+  static QString Extension(const Song &song);
+
+  int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+  int columnCount(const QModelIndex &parent = QModelIndex()) const override;
+  QVariant data(const QModelIndex &idx, const int role = Qt::DisplayRole) const override;
+  QVariant headerData(const int section, const Qt::Orientation orientation, const int role = Qt::DisplayRole) const override;
+  Qt::ItemFlags flags(const QModelIndex &idx) const override;
+  bool setData(const QModelIndex &idx, const QVariant &value, const int role = Qt::EditRole) override;
+
+  void SetSongs(const SongList &songs);
+  const QList<Entry> &entries() const { return entries_; }
+  const Entry &entry(const int row) const { return entries_.at(row); }
+
+  // The current value of a field, for the filename the new name when it is renamed.
+  QString Value(const int row, const QString &field) const;
+  // Applies the changes as one undoable step.
+  void ApplyChanges(const QList<Change> &changes, const QString &description);
+
+  bool IsModified(const int row) const;
+  bool IsFieldModified(const int row, const QString &field) const;
+  bool HasChanges() const;
+  int ModifiedCount() const;
+
+  // Replaces the song of the row after it was saved or reloaded, its changes are cleared.
+  void ResetRow(const int row, const Song &song);
+
+  QUndoStack *undo_stack() const { return undo_stack_; }
+
+ private:
+  friend class TagTableUndoCommand;
+  // Sets the value without the undo stack, used by the undo commands.
+  void SetValueInternal(const int row, const QString &field, const QString &value);
+
+  QList<Entry> entries_;
+  QUndoStack *undo_stack_;
+};
+
+#endif  // TAGTABLEMODEL_H

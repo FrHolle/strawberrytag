@@ -122,6 +122,7 @@
 #include "dialogs/messagedialog.h"
 #include "songeditor/tageditor.h"
 #include "songeditor/lyricseditor.h"
+#include "tagtable/tagtableeditor.h"
 #include "songeditor/trackselectiondialog.h"
 #include "organize/organizedialog.h"
 #include "widgets/fancytabwidget.h"
@@ -356,6 +357,7 @@ MainWindow::MainWindow(Application *app,
       }),
       tag_editor_(std::bind(&MainWindow::CreateTagEditor, this)),
       lyrics_editor_(std::bind(&MainWindow::CreateLyricsEditor, this)),
+      tag_table_editor_(std::bind(&MainWindow::CreateTagTableEditor, this)),
       album_cover_choice_controller_(new AlbumCoverChoiceController(this)),
 #ifdef HAVE_GLOBALSHORTCUTS
       globalshortcuts_manager_(new GlobalShortcutsManager(this)),
@@ -420,6 +422,7 @@ MainWindow::MainWindow(Application *app,
       playlist_queue_play_next_(nullptr),
       playlist_skip_(nullptr),
       playlist_edit_lyrics_(nullptr),
+      playlist_edit_tag_table_(nullptr),
       playlist_add_to_another_menu_(nullptr),
       playlistitem_actions_separator_(nullptr),
       playlist_rescan_songs_(nullptr),
@@ -846,6 +849,7 @@ MainWindow::MainWindow(Application *app,
   playlist_undoredo_ = playlist_menu_->addSeparator();
   playlist_menu_->addAction(ui_->action_edit_track);
   playlist_edit_lyrics_ = playlist_menu_->addAction(IconLoader::Load(u"view-media-lyrics"_s), tr("Edit lyrics..."), this, &MainWindow::EditLyrics);
+  playlist_edit_tag_table_ = playlist_menu_->addAction(IconLoader::Load(u"edit-rename"_s), tr("Edit in tag table..."), this, &MainWindow::EditInTagTable);
   playlist_menu_->addAction(ui_->action_edit_value);
   playlist_menu_->addAction(ui_->action_renumber_tracks);
   playlist_menu_->addAction(ui_->action_selection_set_value);
@@ -2222,6 +2226,8 @@ void MainWindow::ShowPlaylistContextMenu(const QPoint global_pos, const QModelIn
   ui_->action_edit_track->setVisible(local_songs > 0 && editable > 0);
   playlist_edit_lyrics_->setEnabled(local_songs > 0 && editable > 0);
   playlist_edit_lyrics_->setVisible(local_songs > 0 && editable > 0);
+  playlist_edit_tag_table_->setEnabled(local_songs > 0 && editable > 0);
+  playlist_edit_tag_table_->setVisible(local_songs > 0 && editable > 0);
 #ifdef HAVE_TAGFETCHER
   ui_->action_auto_complete_tags->setEnabled(local_songs > 0 && editable > 0);
   ui_->action_auto_complete_tags->setVisible(local_songs > 0 && editable > 0);
@@ -3369,6 +3375,48 @@ TagEditor *MainWindow::CreateTagEditor() {
     tag_editor_pending_playlist_.clear();
   });
   return tag_editor;
+
+}
+
+TagTableEditor *MainWindow::CreateTagTableEditor() {
+
+  TagTableEditor *tag_table_editor = new TagTableEditor(app_->tagreader_client(), app_->collection_backend());
+  QObject::connect(tag_table_editor, &TagTableEditor::Error, this, &MainWindow::ShowErrorDialog);
+  QObject::connect(tag_table_editor, &TagTableEditor::SongsSaved, this, &MainWindow::TagTableSongsSaved);
+  return tag_table_editor;
+
+}
+
+void MainWindow::EditInTagTable() {
+
+  SongList songs;
+  PlaylistItemPtrList items;
+  if (!GetSelectedPlaylistSongs(&songs, &items)) return;
+
+  if (tag_table_editor_->SetSongs(songs)) {
+    tag_table_playlist_ = app_->playlist_manager()->current();
+    tag_table_editor_->show();
+    tag_table_editor_->raise();
+  }
+
+}
+
+void MainWindow::TagTableSongsSaved(const QList<QUrl> &old_urls, const SongList &songs) {
+
+  // Update the items of the playlist the songs were opened from, also when a file was renamed.
+  Playlist *playlist = tag_table_playlist_;
+  if (!playlist || old_urls.count() != songs.count()) return;
+
+  for (int row = 0; row < playlist->rowCount(); ++row) {
+    PlaylistItemPtr item = playlist->item_at(row);
+    if (!item || item->HasStreamMetadata()) continue;
+    const qsizetype i = old_urls.indexOf(item->OriginalUrl());
+    if (i == -1) continue;
+    Song song = songs.at(i);
+    // Keep the playlist specific data of the item, like the play count from the collection.
+    song.MergeUserSetData(item->OriginalMetadata(), true, true);
+    playlist->UpdateItemMetadata(row, item, song, false);
+  }
 
 }
 

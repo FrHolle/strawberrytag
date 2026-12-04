@@ -1449,6 +1449,10 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
       <source>None of the selected songs were suitable for copying to a device</source>
       <translation>Keiner der gewählten Titel war zum Kopieren auf ein Gerät geeignet.</translation>
     </message>
+    <message>
+      <source>Edit in tag table...</source>
+      <translation>In Tag-Tabelle bearbeiten …</translation>
+    </message>
   </context>
   <context>
     <name>CollectionViewContainer</name>
@@ -3949,6 +3953,10 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
       <source>Ctrl+B</source>
       <translation type="unfinished">Ctrl+B</translation>
     </message>
+    <message>
+      <source>Edit in tag table...</source>
+      <translation>In Tag-Tabelle bearbeiten …</translation>
+    </message>
   </context>
   <context>
     <name>MessageDialog</name>
@@ -5823,6 +5831,14 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>Can&apos;t add directory %1 with special filesystem %2 to collection</source>
       <translation type="unfinished">Can&apos;t add directory %1 with special filesystem %2 to collection</translation>
+    </message>
+    <message>
+      <source>&lt;keep&gt;</source>
+      <translation>&lt;beibehalten&gt;</translation>
+    </message>
+    <message>
+      <source>&lt;blank&gt;</source>
+      <translation>&lt;leer&gt;</translation>
     </message>
   </context>
   <context>
@@ -8279,6 +8295,374 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>Failed to write XSPF playlist</source>
       <translation type="unfinished">Failed to write XSPF playlist</translation>
+    </message>
+  </context>
+  <context>
+    <name>ExtendedTagsDialog</name>
+    <message>
+      <source>Add field...</source>
+      <translation>Feld hinzufügen...</translation>
+    </message>
+    <message>
+      <source>Remove field</source>
+      <translation>Feld entfernen</translation>
+    </message>
+    <message>
+      <source>Extended tags</source>
+      <translation>Erweiterte Tags</translation>
+    </message>
+    <message>
+      <source>Field</source>
+      <translation>Feld</translation>
+    </message>
+    <message>
+      <source>Value</source>
+      <translation>Wert</translation>
+    </message>
+    <message>
+      <source>Multiple values of a field are separated by %1. Embedded covers and synchronized lyrics are not shown here, they are kept.</source>
+      <translation>Mehrere Werte eines Feldes werden durch %1 getrennt. Eingebettete Cover und synchronisierte Songtexte werden hier nicht angezeigt, sie bleiben erhalten.</translation>
+    </message>
+    <message>
+      <source>Reading tags...</source>
+      <translation>Tags werden gelesen...</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>Abbrechen</translation>
+    </message>
+    <message>
+      <source>%1 files selected</source>
+      <translation>%1 Dateien ausgewählt</translation>
+    </message>
+    <message>
+      <source>Could not read: %1</source>
+      <translation>Konnte nicht gelesen werden: %1</translation>
+    </message>
+    <message>
+      <source>Add field</source>
+      <translation>Feld hinzufügen</translation>
+    </message>
+    <message>
+      <source>Field name (any name can be entered):</source>
+      <translation>Feldname (beliebiger Name möglich):</translation>
+    </message>
+    <message>
+      <source>Writing tags...</source>
+      <translation>Tags werden geschrieben...</translation>
+    </message>
+    <message>
+      <source>Could not write the tags of these files:</source>
+      <translation>Die Tags dieser Dateien konnten nicht geschrieben werden:</translation>
+    </message>
+    <message>
+      <source>These fields are not supported by the tag format of some files and were not saved: %1</source>
+      <translation>Diese Felder werden vom Tag-Format einiger Dateien nicht unterstützt und wurden nicht gespeichert: %1</translation>
+    </message>
+  </context>
+  <context>
+    <name>TagConverterDialog</name>
+    <message>
+      <source>Converter: Filename - Tag</source>
+      <translation>Konverter: Dateiname - Tag</translation>
+    </message>
+    <message>
+      <source>Converter: Tag - Filename</source>
+      <translation>Konverter: Tag - Dateiname</translation>
+    </message>
+    <message>
+      <source>Converter: Tag - Tag</source>
+      <translation>Konverter: Tag - Tag</translation>
+    </message>
+    <message>
+      <source>Field:</source>
+      <translation>Feld:</translation>
+    </message>
+    <message>
+      <source>Format string:</source>
+      <translation>Formatstring:</translation>
+    </message>
+    <message>
+      <source>Placeholders: %1</source>
+      <translation>Platzhalter: %1</translation>
+    </message>
+    <message>
+      <source>%dummy% ignores a part of the file name, &quot;/&quot; matches directories like %artist%/%album%/%title%.</source>
+      <translation>%dummy% überspringt einen Teil des Dateinamens, &quot;/&quot; greift auf Ordner zu, z. B. %artist%/%album%/%title%.</translation>
+    </message>
+    <message>
+      <source>%track2% and %disc2% are zero-padded to two digits, %% is a percent sign.</source>
+      <translation>%track2% und %disc2% werden zweistellig mit führender Null ausgegeben, %% ist ein Prozentzeichen.</translation>
+    </message>
+    <message>
+      <source>Old</source>
+      <translation>Alt</translation>
+    </message>
+    <message>
+      <source>New</source>
+      <translation>Neu</translation>
+    </message>
+    <message>
+      <source>(no match)</source>
+      <translation>(keine Übereinstimmung)</translation>
+    </message>
+    <message>
+      <source>The format string needs at least one known placeholder like %title%.</source>
+      <translation>Der Formatstring braucht mindestens einen bekannten Platzhalter wie %title%.</translation>
+    </message>
+    <message>
+      <source>Enter a format string.</source>
+      <translation>Bitte einen Formatstring eingeben.</translation>
+    </message>
+    <message>
+      <source>%1 of %2 files will be changed.</source>
+      <translation>%1 von %2 Dateien werden geändert.</translation>
+    </message>
+  </context>
+  <context>
+    <name>TagTableEditor</name>
+    <message>
+      <source>Tag table</source>
+      <translation>Tag-Tabelle</translation>
+    </message>
+    <message>
+      <source>Save</source>
+      <translation>Speichern</translation>
+    </message>
+    <message>
+      <source>Undo</source>
+      <translation>Rückgängig</translation>
+    </message>
+    <message>
+      <source>Redo</source>
+      <translation>Wiederherstellen</translation>
+    </message>
+    <message>
+      <source>Reload</source>
+      <translation>Neu laden</translation>
+    </message>
+    <message>
+      <source>Filename - Tag...</source>
+      <translation>Dateiname - Tag...</translation>
+    </message>
+    <message>
+      <source>Tag - Filename...</source>
+      <translation>Tag - Dateiname...</translation>
+    </message>
+    <message>
+      <source>Tag - Tag...</source>
+      <translation>Tag - Tag...</translation>
+    </message>
+    <message>
+      <source>Converters</source>
+      <translation>Konverter</translation>
+    </message>
+    <message>
+      <source>Extended tags...</source>
+      <translation>Erweiterte Tags...</translation>
+    </message>
+    <message>
+      <source>Lyrics...</source>
+      <translation>Songtexte …</translation>
+    </message>
+    <message>
+      <source>Cover and details...</source>
+      <translation>Cover und Details...</translation>
+    </message>
+    <message>
+      <source>Columns</source>
+      <translation>Spalten</translation>
+    </message>
+    <message>
+      <source>Apply to selected files</source>
+      <translation>Auf ausgewählte Dateien anwenden</translation>
+    </message>
+    <message>
+      <source>Applies the fields which were changed above to all selected files, press Save to write them.</source>
+      <translation>Überträgt die oben geänderten Felder auf alle ausgewählten Dateien, mit Speichern werden sie geschrieben.</translation>
+    </message>
+    <message>
+      <source>Close</source>
+      <translation>Schließen</translation>
+    </message>
+    <message>
+      <source>The tag table has unsaved changes. Save them before opening other files?</source>
+      <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Vor dem Öffnen anderer Dateien speichern?</translation>
+    </message>
+    <message>
+      <source>The same file name can&apos;t be set for several files, use the converter Tag - Filename instead.</source>
+      <translation>Derselbe Dateiname kann nicht für mehrere Dateien gesetzt werden, bitte den Konverter Tag - Dateiname verwenden.</translation>
+    </message>
+    <message numerus="yes">
+      <source>Edit %n file(s)</source>
+      <translation>
+        <numerusform>%n Datei bearbeiten</numerusform>
+        <numerusform>%n Dateien bearbeiten</numerusform>
+      </translation>
+    </message>
+    <message>
+      <source>No embedded cover</source>
+      <translation>Kein eingebettetes Cover</translation>
+    </message>
+    <message>
+      <source>%1 of %2 selected files have an embedded cover</source>
+      <translation>%1 von %2 ausgewählten Dateien haben ein eingebettetes Cover</translation>
+    </message>
+    <message numerus="yes">
+      <source>%n file(s)</source>
+      <translation>
+        <numerusform>%n Datei</numerusform>
+        <numerusform>%n Dateien</numerusform>
+      </translation>
+    </message>
+    <message numerus="yes">
+      <source>%n selected</source>
+      <translation>
+        <numerusform>%n ausgewählt</numerusform>
+        <numerusform>%n ausgewählt</numerusform>
+      </translation>
+    </message>
+    <message numerus="yes">
+      <source>%n modified, not saved yet</source>
+      <translation>
+        <numerusform>%n geändert, noch nicht gespeichert</numerusform>
+        <numerusform>%n geändert, noch nicht gespeichert</numerusform>
+      </translation>
+    </message>
+    <message>
+      <source>The tag table has unsaved changes. They need to be saved before editing the extended tags. Save them now?</source>
+      <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Sie müssen vor dem Bearbeiten der erweiterten Tags gespeichert werden. Jetzt speichern?</translation>
+    </message>
+    <message>
+      <source>The tag table has unsaved changes. They need to be saved before editing the lyrics. Save them now?</source>
+      <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Sie müssen vor dem Bearbeiten der Songtexte gespeichert werden. Jetzt speichern?</translation>
+    </message>
+    <message>
+      <source>The tag table has unsaved changes. They need to be saved before editing the cover. Save them now?</source>
+      <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Sie müssen vor dem Bearbeiten des Covers gespeichert werden. Jetzt speichern?</translation>
+    </message>
+    <message>
+      <source>Discard the unsaved changes and read the files again?</source>
+      <translation>Ungespeicherte Änderungen verwerfen und die Dateien neu einlesen?</translation>
+    </message>
+    <message>
+      <source>The file %1 can&apos;t be renamed to %2, the file exists already.</source>
+      <translation>Die Datei %1 kann nicht in %2 umbenannt werden, die Datei existiert bereits.</translation>
+    </message>
+    <message>
+      <source>Could not write metadata to %1: %2</source>
+      <translation>Metadaten konnten nicht nach %1 geschrieben werden: %2</translation>
+    </message>
+    <message>
+      <source>Could not rename %1 to %2</source>
+      <translation>%1 konnte nicht in %2 umbenannt werden</translation>
+    </message>
+    <message>
+      <source>The tag table has unsaved changes. Discard them?</source>
+      <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Verwerfen?</translation>
+    </message>
+  </context>
+  <context>
+    <name>TagTableModel</name>
+    <message>
+      <source>Filename</source>
+      <translation>Dateiname</translation>
+    </message>
+    <message>
+      <source>Title</source>
+      <translation>Titel</translation>
+    </message>
+    <message>
+      <source>Artist</source>
+      <translation>Interpret</translation>
+    </message>
+    <message>
+      <source>Album</source>
+      <translation>Album</translation>
+    </message>
+    <message>
+      <source>Album artist</source>
+      <translation>Album-Interpret</translation>
+    </message>
+    <message>
+      <source>Track</source>
+      <translation>Titel-Nr.</translation>
+    </message>
+    <message>
+      <source>Disc</source>
+      <translation>CD-Nr.</translation>
+    </message>
+    <message>
+      <source>Year</source>
+      <translation>Jahr</translation>
+    </message>
+    <message>
+      <source>Genre</source>
+      <translation>Genre</translation>
+    </message>
+    <message>
+      <source>Composer</source>
+      <translation>Komponist</translation>
+    </message>
+    <message>
+      <source>Performer</source>
+      <translation>Besetzung</translation>
+    </message>
+    <message>
+      <source>Grouping</source>
+      <translation>Sortierung</translation>
+    </message>
+    <message>
+      <source>Comment</source>
+      <translation>Kommentar</translation>
+    </message>
+    <message>
+      <source>Lyrics</source>
+      <translation>Songtexte</translation>
+    </message>
+    <message>
+      <source>Cover</source>
+      <translation>Cover</translation>
+    </message>
+    <message>
+      <source>Length</source>
+      <translation>Länge</translation>
+    </message>
+    <message>
+      <source>Bit rate</source>
+      <translation>Bitrate</translation>
+    </message>
+    <message>
+      <source>Sample rate</source>
+      <translation>Abtastrate</translation>
+    </message>
+    <message>
+      <source>File type</source>
+      <translation>Dateityp</translation>
+    </message>
+    <message>
+      <source>Path</source>
+      <translation>Pfad</translation>
+    </message>
+    <message>
+      <source>Extension</source>
+      <translation>Erweiterung</translation>
+    </message>
+    <message>
+      <source>Text</source>
+      <translation>Text</translation>
+    </message>
+    <message>
+      <source>Synced</source>
+      <translation>Synchronisiert</translation>
+    </message>
+    <message>
+      <source>Embedded</source>
+      <translation>Eingebettet</translation>
+    </message>
+    <message>
+      <source>Edit %1</source>
+      <translation>%1 bearbeiten</translation>
     </message>
   </context>
 </TS>

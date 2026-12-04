@@ -146,6 +146,27 @@ TEST_F(TagTableEditorTest, FilenameToTagAndRename) {
 
 }
 
+TEST_F(TagTableEditorTest, FilenameCantLeaveTheDirectory) {
+
+  const QString file_a = CopyResource(u":/audio/strawberry.mp3"_s, u"a.mp3"_s);
+
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file_a)));
+  TagTableModel *model = Model(&editor);
+
+  // Names which are only a path are ignored, path separators are replaced.
+  model->ApplyChanges(QList<TagTableModel::Change>() << TagTableModel::Change{0, u"filename"_s, u".."_s}, u"rename"_s);
+  EXPECT_FALSE(model->HasChanges());
+  model->ApplyChanges(QList<TagTableModel::Change>() << TagTableModel::Change{0, u"filename"_s, u"../escaped"_s}, u"rename"_s);
+  EXPECT_EQ(model->Value(0, u"filename"_s), u".._escaped"_s);
+
+  SaveAndWait(&editor);
+
+  EXPECT_TRUE(QFile::exists(dir_.filePath(u".._escaped.mp3"_s)));
+  EXPECT_FALSE(QFile::exists(QFileInfo(dir_.path()).dir().filePath(u"escaped.mp3"_s)));
+
+}
+
 TEST_F(TagTableEditorTest, TagToTagKeepsOtherFields) {
 
   const QString file = CopyResource(u":/audio/strawberry.ogg"_s, u"song.ogg"_s);

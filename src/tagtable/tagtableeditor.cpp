@@ -884,6 +884,11 @@ void TagTableEditor::Save() {
     if (e.new_basename.isEmpty()) continue;
     const QFileInfo fileinfo(e.original.url().toLocalFile());
     const QString new_path = fileinfo.dir().filePath(e.new_basename + u'.' + fileinfo.suffix());
+    // A file is only renamed within its directory.
+    if (QFileInfo(new_path).absolutePath() != fileinfo.absolutePath()) {
+      QMessageBox::warning(this, tr("Tag table"), tr("The file %1 can't be renamed to %2, the name is not valid.").arg(fileinfo.fileName(), e.new_basename));
+      return;
+    }
     if ((QFile::exists(new_path) && QFileInfo(new_path).canonicalFilePath() != fileinfo.canonicalFilePath()) || new_paths.contains(new_path)) {
       QMessageBox::warning(this, tr("Tag table"), tr("The file %1 can't be renamed to %2, the file exists already.").arg(fileinfo.fileName(), QFileInfo(new_path).fileName()));
       return;

@@ -18,6 +18,7 @@
  */
 
 #include "tagtablemodel.h"
+#include "tagformatparser.h"
 
 #include <QFileInfo>
 #include <QUrl>
@@ -334,9 +335,15 @@ void TagTableModel::ApplyChanges(const QList<Change> &changes, const QString &de
   for (const Change &change : changes) {
     if (change.row < 0 || change.row >= entries_.count()) continue;
     if (!EditableFields().contains(change.field)) continue;
+    QString new_value = change.value;
+    if (change.field == "filename"_L1) {
+      // The file is renamed within its directory when saving, so a name must not contain a path like "../x".
+      new_value = TagFormatParser::SanitizeFilename(new_value);
+      if (new_value.isEmpty()) continue;
+    }
     const QString old_value = Value(change.row, change.field);
-    if (old_value == change.value) continue;
-    field_changes << FieldChange{change.row, change.field, old_value, change.value};
+    if (old_value == new_value) continue;
+    field_changes << FieldChange{change.row, change.field, old_value, new_value};
   }
   if (field_changes.isEmpty()) return;
 

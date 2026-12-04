@@ -32,6 +32,7 @@
 #include <QMap>
 #include <QTimer>
 
+#include "utilities/mimeutils.h"
 #include "core/logging.h"
 
 using namespace Qt::Literals::StringLiterals;
@@ -267,10 +268,8 @@ void TagSourceSearch::LoadCover(const QUrl &url) {
       Q_EMIT CoverLoaded(url, QByteArray(), QString(), reply->errorString());
       return;
     }
-    QString mimetype = reply->header(QNetworkRequest::ContentTypeHeader).toString().section(u';', 0, 0).trimmed();
-    if (mimetype.isEmpty() || !mimetype.startsWith("image/"_L1)) {
-      mimetype = data.startsWith("\x89PNG") ? u"image/png"_s : u"image/jpeg"_s;
-    }
+    // The type is taken from the data, the header of the server can be wrong, covers can be JPEG, PNG, WebP, AVIF or JPEG XL images.
+    const QString mimetype = Utilities::MimeTypeFromData(data);
     Q_EMIT CoverLoaded(url, data, mimetype, QString());
   });
 

@@ -256,7 +256,8 @@ void TagSourceSearch::LoadRelease(const Release &release) {
 
 void TagSourceSearch::LoadCover(const QUrl &url) {
 
-  if (!url.isValid()) {
+  // The cover URL comes from the reply of the API, only web URLs are loaded, not local files.
+  if (!url.isValid() || (url.scheme() != "https"_L1 && url.scheme() != "http"_L1)) {
     Q_EMIT CoverLoaded(url, QByteArray(), QString(), u"No cover"_s);
     return;
   }

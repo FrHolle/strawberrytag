@@ -180,6 +180,11 @@ class Transcoder : public QObject {
   void ReleaseOutput(const QString &output_key);
   // Removes the output file of a job which failed or was canceled, the pipeline must be stopped, so the file is closed.
   static void RemovePartialOutput(const QString &output, const bool output_existed);
+  // Copies the lyrics and synchronized lyrics of the input to the output of a job which finished, the pipeline must be stopped, so the file is closed.
+  // Synchronized lyrics in an LRC file next to the input are used when the input has none in its tags.
+  // They are saved to an LRC file next to the output when the output format can't store synchronized lyrics in its tags.
+  // Returns the problems for the log, an empty list when the lyrics were copied, or there were none.
+  static QStringList CopyLyrics(const QString &input, const QString &output);
 
   GstElement *CreateElement(const QString &factory_name, GstElement *bin = nullptr, const QString &name = QString());
   GstElement *CreateElementForMimeType(GstElementFactoryListType element_type, const QString &mime_type, GstElement *bin = nullptr);

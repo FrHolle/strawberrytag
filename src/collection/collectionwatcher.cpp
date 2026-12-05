@@ -53,7 +53,6 @@
 #include "core/taskmanager.h"
 #include "core/settings.h"
 #include "utilities/imageutils.h"
-#include "utilities/textencodingutils.h"
 #include "utilities/fileutils.h"
 #include "utilities/lrcutils.h"
 #include "constants/timeconstants.h"
@@ -90,9 +89,6 @@ using namespace std::chrono_literals;
 using namespace Qt::Literals::StringLiterals;
 
 namespace {
-
-// LRC files are small text files, anything larger is not read into memory.
-constexpr qint64 kMaxLrcFileSize = 1024 * 1024;
 
 const QStringList &ValidImageExtensions() {
 
@@ -1710,34 +1706,6 @@ quint64 CollectionWatcher::GetMtimeForPath(const QString &path) {
 
 }
 
-QString CollectionWatcher::ReadSyncedLyricsFromLrc(const QString &lrc_file) {
-
-  QFile file(lrc_file);
-  if (!file.open(QIODevice::ReadOnly)) {
-    qLog(Error) << "Could not open LRC file" << lrc_file << "for reading:" << file.errorString();
-    return QString();
-  }
-
-  // Read at most one byte more than the limit, so the limit holds even if the file grows after its size was checked.
-  const QByteArray data = file.read(kMaxLrcFileSize + 1);
-  file.close();
-  if (data.size() > kMaxLrcFileSize) {
-    qLog(Warning) << "Ignoring LRC file" << lrc_file << "which is larger than" << kMaxLrcFileSize << "bytes";
-    return QString();
-  }
-
-  // LRC files are not always UTF-8, detect the encoding like for other text files.
-  const QString synced_lyrics = Utilities::TextFromData(data);
-  const std::optional<Utilities::LRCLines> lrc_lines = Utilities::ParseLRC(synced_lyrics);
-  if (!lrc_lines.has_value() || lrc_lines->isEmpty()) {
-    qLog(Debug) << "Ignoring LRC file" << lrc_file << "which is not valid LRC";
-    return QString();
-  }
-
-  return synced_lyrics;
-
-}
-
 void CollectionWatcher::SetLyricsFromStorage(Song *song, const Song &matching_song, const QString &lrc_file) {
 
   // song has just been read from the tags, which sets the storage type to the tags for lyrics found there, otherwise it is the database.
@@ -1766,13 +1734,13 @@ void CollectionWatcher::SetLyricsFromStorage(Song *song, const Song &matching_so
     return;
   }
 
-  // Skip reading larger files completely, ReadSyncedLyricsFromLrc() also limits how much it reads.
-  if (lrc_fileinfo.size() > kMaxLrcFileSize) {
-    qLog(Warning) << "Ignoring LRC file" << lrc_file << "which is larger than" << kMaxLrcFileSize << "bytes";
+  // Skip reading larger files completely, Utilities::ReadLRCFile() also limits how much it reads.
+  if (lrc_fileinfo.size() > Utilities::kMaxLRCFileSize) {
+    qLog(Warning) << "Ignoring LRC file" << lrc_file << "which is larger than" << Utilities::kMaxLRCFileSize << "bytes";
     return;
   }
 
-  const QString synced_lyrics = ReadSyncedLyricsFromLrc(lrc_file);
+  const QString synced_lyrics = Utilities::ReadLRCFile(lrc_file);
   if (!synced_lyrics.isEmpty()) {
     song->set_synced_lyrics(synced_lyrics);
     song->set_synced_lyrics_storage_type(Song::StorageType::File);

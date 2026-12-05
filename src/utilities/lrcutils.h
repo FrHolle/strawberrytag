@@ -28,6 +28,9 @@
 
 namespace Utilities {
 
+// LRC files are small text files, anything larger is not read into memory.
+constexpr qint64 kMaxLRCFileSize = 1024 * 1024;
+
 struct LRCLine {
   uint time;  // Absolute time in milliseconds.
   QString text;
@@ -40,6 +43,9 @@ std::optional<LRCLines> ParseLRC(const QString &lrc);
 
 // Returns the filename of the LRC file next to the media file, the existing one if there is one, otherwise the one to create.
 QString LRCFilename(const QString &media_filename);
+
+// Returns the synchronized lyrics in the LRC file, or an empty string if the file can't be read, is larger than kMaxLRCFileSize or is not valid LRC with timed lines.
+QString ReadLRCFile(const QString &lrc_filename);
 
 }  // namespace Utilities
 

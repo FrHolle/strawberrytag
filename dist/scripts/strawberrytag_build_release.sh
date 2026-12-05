@@ -10,12 +10,31 @@ OUT="$(realpath -m "${1:-$SRC/../release}")"
 BUILD="$SRC/build/release"
 PREFIX="$OUT/strawberrytag"
 
+SOURCE_URL="https://github.com/FrHolle/strawberrytag"
+
+# No API credentials are ever compiled into a release: all of them are forced empty, even if set in an earlier CMake cache.
+# Personal credentials (like a Discogs token) are only entered by each user in the program and stay in their own settings.
+API_CREDENTIALS=(ACOUSTID_API_KEY LASTFM_API_KEY LASTFM_SHARED_SECRET LISTENBRAINZ_CLIENT_ID LISTENBRAINZ_CLIENT_SECRET
+  OPENTIDAL_CLIENT_ID OPENTIDAL_CLIENT_SECRET SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET GENIUS_CLIENT_ID GENIUS_CLIENT_SECRET
+  DISCOGS_CLIENT_ID DISCOGS_CLIENT_SECRET TIDAL_CLIENT_ID API_CREDENTIALS_ENCRYPTION_KEY)
+EMPTY_CREDENTIALS=()
+for var in "${API_CREDENTIALS[@]}"; do
+  EMPTY_CREDENTIALS+=("-D$var=")
+done
+
 cmake -S "$SRC" -B "$BUILD" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DCMAKE_PREFIX_PATH="$HOME/.local" \
   -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
-  -DENABLE_LAYERSHELLQT=OFF
+  -DENABLE_LAYERSHELLQT=OFF \
+  "${EMPTY_CREDENTIALS[@]}"
+
+# Stop if the generated header still defines any credential.
+if grep -qE '^#define [A-Z_]+(KEY|SECRET|CLIENT_ID)' "$BUILD"/src/apicredentials.h 2>/dev/null; then
+  echo "Error: API credentials would be compiled into the release, aborting." >&2
+  exit 1
+fi
 
 cmake --build "$BUILD" --parallel "$(nproc)"
 rm -rf "$PREFIX"
@@ -51,6 +70,30 @@ Starten:  ./strawberrytag-starten.sh
 - Ein laufendes installiertes Strawberry vorher beenden, sonst wird nur
   dieses in den Vordergrund geholt.
 - Tag-Tabelle: Rechtsklick in Bibliothek oder Playlist -> "In Tag-Tabelle bearbeiten …".
+- Discogs: den eigenen persönlichen Token im Programm eintragen. Er wird nur im
+  eigenen Ordner "profil" gespeichert. Den Ordner "profil" nicht weitergeben.
+- Vor dem Speichern von Tags eine Sicherung der Musikdateien anlegen.
+
+Lizenz: GNU General Public License Version 3, siehe COPYING. Ohne jede Gewährleistung.
+Strawberrytag ist ein inoffizieller Fork von Strawberry
+(https://github.com/strawberrymusicplayer/strawberry) und steht in keiner
+Verbindung zu Strawberry oder Mp3tag.
+KDSingleApplication: MIT-Lizenz, siehe LICENSES/KDSingleApplication-MIT.txt.
+
+Quellcode: $SOURCE_URL
+Stand: Commit $(git -C "$SRC" rev-parse HEAD)
 EOF
+
+cp "$SRC/COPYING" "$OUT/COPYING"
+mkdir -p "$OUT/LICENSES"
+KDSA_LICENSE="$(find "$SRC/../kdsingleapplication/LICENSES" -iname 'MIT*' 2>/dev/null | head -n 1)"
+if [ -n "$KDSA_LICENSE" ]; then
+  cp "$KDSA_LICENSE" "$OUT/LICENSES/KDSingleApplication-MIT.txt"
+else
+  echo "Warning: KDSingleApplication license not found, add LICENSES/KDSingleApplication-MIT.txt by hand." >&2
+fi
+
+# The profile holds personal settings and tokens, it never belongs in a release package.
+echo "Note: pack the release without the \"profil\" directory, e.g. tar --exclude=profil ..."
 
 echo "Release: $OUT"

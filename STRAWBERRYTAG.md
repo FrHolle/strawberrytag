@@ -80,6 +80,25 @@ UTF-8 mit BOM für Excel/LibreOffice) oder als HTML-Tabelle.
 - **Cover and details...** öffnet den Tag-Editor mit Cover-Verwaltung:
   Cover aus Datei/URL laden, online suchen, einbetten, speichern, löschen.
 
+## Rechtliches und Hinweise
+
+- **Lizenz:** GNU General Public License Version 3 (siehe `COPYING`), wie
+  Strawberry. Ohne jede Gewährleistung (GPLv3 §§ 15–16).
+- **Kein offizielles Projekt:** Strawberrytag ist ein inoffizieller Fork und
+  steht in keiner Verbindung zu Strawberry oder zu Mp3tag. „Mp3tag“ ist eine
+  Marke ihres Inhabers und wird hier nur zur Beschreibung von Funktionen genannt.
+- **Datensicherung:** Strawberrytag schreibt direkt in die Musikdateien. Vor
+  dem Speichern eine Sicherung anlegen.
+- **Zugangsdaten:** In Strawberrytag sind keine API-Schlüssel fest eingebaut
+  (das Release-Skript erzwingt leere Werte). Den Discogs-Token trägt jeder
+  selbst im Programm ein. Er liegt nur in den eigenen Einstellungen und wird
+  nur an `api.discogs.com` gesendet. Einstellungen und den Ordner `profil`
+  nicht weitergeben.
+- **Online-Daten:** Metadaten von MusicBrainz stehen größtenteils unter CC0,
+  Discogs-Daten unterliegen den Discogs-API-Nutzungsbedingungen. Cover-Bilder
+  gehören ihren Rechteinhabern und sind nur für die eigene Musiksammlung
+  gedacht, nicht zur Weitergabe.
+
 ## Bauen
 
 ```bash

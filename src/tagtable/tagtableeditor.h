@@ -39,6 +39,9 @@ class QLabel;
 class QToolBar;
 class QAction;
 class QCloseEvent;
+class QMimeData;
+class QEvent;
+class QPoint;
 
 class NetworkAccessManager;
 class TagReaderClient;
@@ -85,6 +88,8 @@ class TagTableEditor : public QDialog {
 
  protected:
   void closeEvent(QCloseEvent *e) override;
+  // Handles the context menu, double click and dropped images on the cover.
+  bool eventFilter(QObject *o, QEvent *e) override;
 
  private Q_SLOTS:
   void SelectionChanged();
@@ -105,6 +110,12 @@ class TagTableEditor : public QDialog {
   void EditCoverAndDetails();
   void UpdateStatus();
   void SubEditorAccepted();
+  void ShowCoverMenu(const QPoint &pos);
+  void LoadCoverFromFile();
+  void PasteCover();
+  void CopyCover();
+  void SaveCoverToFile();
+  void RemoveCover();
 
  private:
   QList<int> SelectedRows() const;
@@ -121,6 +132,12 @@ class TagTableEditor : public QDialog {
   void ReloadRows(const QList<int> &rows);
   void SaveFinished();
   void UpdateCoverPreview(const QList<int> &rows);
+  // Writes the cover to the files of the rows, embedded and/or as cover file in the album directories, in the image format from the settings, returns the errors.
+  QStringList WriteCover(const QList<int> &rows, const QByteArray &data, const QString &mimetype, const bool embed, const bool save_cover_file);
+  // Embeds the cover in the selected files, after asking to save unsaved changes, and shows the errors.
+  void EmbedCover(const QByteArray &data, const QString &mimetype);
+  // Returns the image data of an image or a local image file in the mime data, like a dropped or pasted image.
+  static QByteArray CoverDataFromMimeData(const QMimeData *mime_data, QString *mimetype);
   void LoadSettings();
   void SaveSettings();
 

@@ -140,15 +140,15 @@
     </message>
     <message>
       <source>Unset cover</source>
-      <translation>Titelbild entfernen</translation>
+      <translation>Kein Titelbild anzeigen</translation>
     </message>
     <message>
       <source>Delete cover</source>
-      <translation>Titelbild löschen</translation>
+      <translation>Titelbild löschen (Dateien und eingebettet)</translation>
     </message>
     <message>
       <source>Clear cover</source>
-      <translation>Titelbild löschen</translation>
+      <translation>Manuelles Titelbild zurücksetzen</translation>
     </message>
     <message>
       <source>Show fullsize...</source>
@@ -2325,6 +2325,14 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
   </context>
   <context>
     <name>TagEditor</name>
+    <message>
+      <source>Failed to delete cover file %1: %2</source>
+      <translation>Die Titelbild-Datei %1 konnte nicht gelöscht werden: %2</translation>
+    </message>
+    <message>
+      <source>The cover file %1 was not deleted, it changed since you confirmed deleting it.</source>
+      <translation>Die Titelbild-Datei %1 wurde nicht gelöscht, sie hat sich seit der Bestätigung des Löschens geändert.</translation>
+    </message>
     <message>
       <source>This file type can&apos;t have an embedded cover, the cover is saved to a file.</source>
       <translation>Dieser Dateityp kann kein eingebettetes Titelbild enthalten, das Titelbild wird als Datei gespeichert.</translation>
@@ -8461,6 +8469,73 @@ Möchten Sie wirklich fortfahren?</translation>
   </context>
   <context>
     <name>TagTableEditor</name>
+    <message>
+      <source>%1 is not an image which can be read.</source>
+      <translation>%1 ist kein lesbares Bild.</translation>
+    </message>
+    <message>
+      <source>Copy cover</source>
+      <translation>Titelbild kopieren</translation>
+    </message>
+    <message>
+      <source>Could not open %1: %2</source>
+      <translation>%1 konnte nicht geöffnet werden: %2</translation>
+    </message>
+    <message>
+      <source>Could not remove the cover from %1: %2</source>
+      <translation>Das Titelbild konnte nicht aus %1 entfernt werden: %2</translation>
+    </message>
+    <message>
+      <source>Cover</source>
+      <translation>Titelbild</translation>
+    </message>
+    <message>
+      <source>Load cover from file</source>
+      <translation>Titelbild aus Datei laden</translation>
+    </message>
+    <message>
+      <source>Load cover from file...</source>
+      <translation>Titelbild aus Datei laden …</translation>
+    </message>
+    <message>
+      <source>Paste cover</source>
+      <translation>Titelbild einfügen</translation>
+    </message>
+    <message>
+      <source>Remove embedded cover</source>
+      <translation>Eingebettetes Titelbild entfernen</translation>
+    </message>
+    <message numerus="yes">
+      <source>Remove the embedded cover from %n file(s)? Cover files in the album folders are kept.</source>
+      <translation>
+        <numerusform>Das eingebettete Titelbild aus %n Datei entfernen? Titelbild-Dateien in den Albumordnern bleiben erhalten.</numerusform>
+        <numerusform>Das eingebettete Titelbild aus %n Dateien entfernen? Titelbild-Dateien in den Albumordnern bleiben erhalten.</numerusform>
+      </translation>
+    </message>
+    <message>
+      <source>Right click to change the cover, double click to open the cover and details, or drop an image here.</source>
+      <translation>Rechtsklick ändert das Titelbild, Doppelklick öffnet Titelbild und Details, oder ein Bild hierher ziehen.</translation>
+    </message>
+    <message>
+      <source>Save cover to file</source>
+      <translation>Titelbild als Datei speichern</translation>
+    </message>
+    <message>
+      <source>Save cover to file...</source>
+      <translation>Titelbild als Datei speichern …</translation>
+    </message>
+    <message>
+      <source>Search cover online...</source>
+      <translation>Titelbild online suchen …</translation>
+    </message>
+    <message>
+      <source>The file %1 can&apos;t be renamed to %2, the name is not valid.</source>
+      <translation>Die Datei %1 kann nicht in %2 umbenannt werden, der Name ist ungültig.</translation>
+    </message>
+    <message>
+      <source>The tag table has unsaved changes. They need to be saved before changing the cover. Save them now?</source>
+      <translation>Die Tag-Tabelle hat ungespeicherte Änderungen. Sie müssen vor dem Ändern des Titelbilds gespeichert werden. Jetzt speichern?</translation>
+    </message>
     <message>
       <source>The cover was embedded, but these cover files in the album folder are shown before embedded covers, the order of the covers is set in the cover settings:</source>
       <translation>Das Titelbild wurde eingebettet, aber diese Titelbild-Dateien im Albumordner werden vor eingebetteten Titelbildern angezeigt, die Reihenfolge wird in den Titelbild-Einstellungen festgelegt:</translation>

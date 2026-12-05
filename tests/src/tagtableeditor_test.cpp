@@ -31,6 +31,15 @@
 #include <QSortFilterProxyModel>
 #include <QAction>
 #include <QUrl>
+#include <QLabel>
+#include <QImage>
+#include <QMimeData>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QApplication>
+#include <QCoreApplication>
 
 #include "includes/shared_ptr.h"
 #include "core/song.h"
@@ -196,6 +205,56 @@ TEST_F(TagTableEditorTest, TagToTagKeepsOtherFields) {
   EXPECT_EQ(saved.album(), u"Album"_s);
   EXPECT_EQ(saved.year(), 1998);
   EXPECT_EQ(saved.track(), 7);
+
+}
+
+// The cover in the tag table can be changed: an image dropped on it is embedded in the selected files, and the embedded cover can be removed.
+TEST_F(TagTableEditorTest, CoverCanBeDroppedAndRemoved) {
+
+  const QString file = CopyResource(u":/audio/strawberry.ogg"_s, u"song.ogg"_s);
+
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file)));
+  QTableView *table = editor.findChild<QTableView*>();
+  ASSERT_NE(nullptr, table);
+  table->selectRow(0);
+
+  QLabel *label_cover = editor.findChild<QLabel*>(u"label_cover"_s);
+  ASSERT_NE(nullptr, label_cover);
+  ASSERT_TRUE(label_cover->acceptDrops());
+
+  // An image without its data, like one dropped from a browser.
+  QImage dropped_cover(37, 23, QImage::Format_RGB32);
+  dropped_cover.fill(Qt::red);
+  QMimeData mime_data;
+  mime_data.setImageData(dropped_cover);
+  QDragEnterEvent drag_enter_event(QPoint(1, 1), Qt::CopyAction, &mime_data, Qt::LeftButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(label_cover, &drag_enter_event);
+  ASSERT_TRUE(drag_enter_event.isAccepted());
+  QDropEvent drop_event(QPointF(1, 1), Qt::CopyAction, &mime_data, Qt::LeftButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(label_cover, &drop_event);
+
+  QImage saved_cover;
+  ASSERT_TRUE(tagreader_client_->LoadCoverImageBlocking(file, saved_cover).success());
+  ASSERT_FALSE(saved_cover.isNull());
+  EXPECT_EQ(dropped_cover.size(), saved_cover.size());
+  EXPECT_TRUE(Model(&editor)->entry(0).current.art_embedded());
+
+  // Removing the cover asks first, the question is answered from a timer in its event loop.
+  QTimer timer;
+  timer.setInterval(10);
+  QObject::connect(&timer, &QTimer::timeout, &timer, []() {
+    QMessageBox *message_box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    if (message_box && message_box->button(QMessageBox::Yes)) message_box->button(QMessageBox::Yes)->click();
+  });
+  timer.start();
+  ASSERT_TRUE(QMetaObject::invokeMethod(&editor, "RemoveCover"));
+  timer.stop();
+
+  QImage removed_cover;
+  tagreader_client_->LoadCoverImageBlocking(file, removed_cover);
+  EXPECT_TRUE(removed_cover.isNull());
+  EXPECT_FALSE(Model(&editor)->entry(0).current.art_embedded());
 
 }
 

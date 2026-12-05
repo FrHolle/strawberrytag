@@ -133,9 +133,9 @@ class TagTableEditor : public QDialog {
   void SaveFinished();
   void UpdateCoverPreview(const QList<int> &rows);
   // Writes the cover to the files of the rows, embedded and/or as cover file in the album directories, in the image format from the settings, returns the errors.
-  QStringList WriteCover(const QList<int> &rows, const QByteArray &data, const QString &mimetype, const bool embed, const bool save_cover_file);
+  QStringList WriteCover(const QList<int> &rows, const QByteArray &image_data, const QString &mimetype, const bool embed, const bool save_cover_file);
   // Embeds the cover in the selected files, after asking to save unsaved changes, and shows the errors.
-  void EmbedCover(const QByteArray &data, const QString &mimetype);
+  void EmbedCover(const QByteArray &image_data, const QString &mimetype);
   // Returns the image data of an image or a local image file in the mime data, like a dropped or pasted image.
   static QByteArray CoverDataFromMimeData(const QMimeData *mime_data, QString *mimetype);
   void LoadSettings();

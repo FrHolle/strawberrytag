@@ -649,17 +649,17 @@ void TagTableEditor::TagSources() {
 
 }
 
-QStringList TagTableEditor::WriteCover(const QList<int> &rows, const QByteArray &data, const QString &mimetype, const bool embed, const bool save_cover_file) {
+QStringList TagTableEditor::WriteCover(const QList<int> &rows, const QByteArray &image_data, const QString &mimetype, const bool embed, const bool save_cover_file) {
 
   QStringList errors;
   // The cover is converted once to the image format from the settings, data already in that format is kept.
   QString cover_format;
   int cover_quality = -1;
   CoverUtils::LoadSaveFormat(&cover_format, &cover_quality);
-  QByteArray cover_data = data;
+  QByteArray cover_data = image_data;
   if (ImageUtils::CoverImageFormatFromMimeType(mimetype) != cover_format || !QImage().loadFromData(cover_data, cover_format.toLatin1().constData())) {
     QImage image;
-    cover_data = image.loadFromData(data) ? ImageUtils::SaveImageToData(image, cover_format, cover_quality) : QByteArray();
+    cover_data = image.loadFromData(image_data) ? ImageUtils::SaveImageToData(image, cover_format, cover_quality) : QByteArray();
   }
   const QString cover_mimetype = ImageUtils::CoverImageFormatMimeType(cover_format);
   if (cover_data.isEmpty()) {
@@ -741,10 +741,10 @@ bool TagTableEditor::eventFilter(QObject *o, QEvent *e) {
       case QEvent::Drop:{
         QDropEvent *drop_event = static_cast<QDropEvent*>(e);
         QString mimetype;
-        const QByteArray data = CoverDataFromMimeData(drop_event->mimeData(), &mimetype);
-        if (!data.isEmpty()) {
+        const QByteArray image_data = CoverDataFromMimeData(drop_event->mimeData(), &mimetype);
+        if (!image_data.isEmpty()) {
           drop_event->acceptProposedAction();
-          EmbedCover(data, mimetype);
+          EmbedCover(image_data, mimetype);
           return true;
         }
         break;
@@ -797,10 +797,10 @@ QByteArray TagTableEditor::CoverDataFromMimeData(const QMimeData *mime_data, QSt
       QFile file(url.toLocalFile());
       // Covers are small, a large file is not an image to use as cover.
       if (file.size() > 64LL * 1024 * 1024 || !file.open(QIODevice::ReadOnly)) continue;
-      const QByteArray data = file.readAll();
-      if (QImage::fromData(data).isNull()) continue;
-      if (mimetype) *mimetype = Utilities::MimeTypeFromData(data);
-      return data;
+      const QByteArray image_data = file.readAll();
+      if (QImage::fromData(image_data).isNull()) continue;
+      if (mimetype) *mimetype = Utilities::MimeTypeFromData(image_data);
+      return image_data;
     }
   }
 
@@ -808,11 +808,11 @@ QByteArray TagTableEditor::CoverDataFromMimeData(const QMimeData *mime_data, QSt
   if (mime_data->hasImage()) {
     const QImage image = qvariant_cast<QImage>(mime_data->imageData());
     if (!image.isNull()) {
-      QByteArray data;
-      QBuffer buffer(&data);
+      QByteArray image_data;
+      QBuffer buffer(&image_data);
       if (buffer.open(QIODevice::WriteOnly) && image.save(&buffer, "PNG")) {
         if (mimetype) *mimetype = u"image/png"_s;
-        return data;
+        return image_data;
       }
     }
   }
@@ -821,13 +821,13 @@ QByteArray TagTableEditor::CoverDataFromMimeData(const QMimeData *mime_data, QSt
 
 }
 
-void TagTableEditor::EmbedCover(const QByteArray &data, const QString &mimetype) {
+void TagTableEditor::EmbedCover(const QByteArray &image_data, const QString &mimetype) {
 
   const QList<int> rows = SelectedRows();
-  if (rows.isEmpty() || data.isEmpty()) return;
+  if (rows.isEmpty() || image_data.isEmpty()) return;
   if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before changing the cover. Save them now?"))) return;
 
-  const QStringList errors = WriteCover(rows, data, mimetype, true, false);
+  const QStringList errors = WriteCover(rows, image_data, mimetype, true, false);
   SelectionChanged();
   if (!errors.isEmpty()) QMessageBox::warning(this, tr("Cover"), errors.join(u"\n"_s));
 
@@ -847,22 +847,22 @@ void TagTableEditor::LoadCoverFromFile() {
     QMessageBox::warning(this, tr("Cover"), tr("Could not open %1: %2").arg(filename, file.errorString()));
     return;
   }
-  const QByteArray data = file.readAll();
-  if (QImage::fromData(data).isNull()) {
+  const QByteArray image_data = file.readAll();
+  if (QImage::fromData(image_data).isNull()) {
     QMessageBox::warning(this, tr("Cover"), tr("%1 is not an image which can be read.").arg(filename));
     return;
   }
 
-  EmbedCover(data, Utilities::MimeTypeFromData(data));
+  EmbedCover(image_data, Utilities::MimeTypeFromData(image_data));
 
 }
 
 void TagTableEditor::PasteCover() {
 
   QString mimetype;
-  const QByteArray data = CoverDataFromMimeData(QGuiApplication::clipboard()->mimeData(), &mimetype);
-  if (data.isEmpty()) return;
-  EmbedCover(data, mimetype);
+  const QByteArray image_data = CoverDataFromMimeData(QGuiApplication::clipboard()->mimeData(), &mimetype);
+  if (image_data.isEmpty()) return;
+  EmbedCover(image_data, mimetype);
 
 }
 
@@ -883,19 +883,19 @@ void TagTableEditor::SaveCoverToFile() {
   if (rows.isEmpty()) return;
 
   const Song &song = model_->entry(rows.first()).current;
-  QByteArray data;
-  tagreader_client_->LoadCoverDataBlocking(song.url().toLocalFile(), data);
-  if (data.isEmpty()) return;
+  QByteArray image_data;
+  tagreader_client_->LoadCoverDataBlocking(song.url().toLocalFile(), image_data);
+  if (image_data.isEmpty()) return;
 
   // The cover is saved as it is embedded, in its own format.
-  const QString format = ImageUtils::CoverImageFormatFromMimeType(Utilities::MimeTypeFromData(data));
+  const QString format = ImageUtils::CoverImageFormatFromMimeType(Utilities::MimeTypeFromData(image_data));
   const QString extension = format.isEmpty() ? u"jpg"_s : format;
   const QString initial_filename = QFileInfo(song.url().toLocalFile()).dir().filePath(u"cover."_s + extension);
   const QString filename = QFileDialog::getSaveFileName(this, tr("Save cover to file"), initial_filename, tr(kSaveImageFileFilter) + u";;"_s + tr(kAllFilesFilterSpec));
   if (filename.isEmpty()) return;
 
   QSaveFile file(filename);
-  if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
+  if (!file.open(QIODevice::WriteOnly) || file.write(image_data) != image_data.size() || !file.commit()) {
     QMessageBox::warning(this, tr("Cover"), tr("Could not save the cover to %1").arg(filename));
   }
 

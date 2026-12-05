@@ -228,7 +228,11 @@ TEST_F(TagTableEditorTest, CoverCanBeDroppedAndRemoved) {
   dropped_cover.fill(Qt::red);
   QMimeData mime_data;
   mime_data.setImageData(dropped_cover);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+  QDragEnterEvent drag_enter_event(QPointF(1, 1), Qt::CopyAction, &mime_data, Qt::LeftButton, Qt::NoModifier);
+#else
   QDragEnterEvent drag_enter_event(QPoint(1, 1), Qt::CopyAction, &mime_data, Qt::LeftButton, Qt::NoModifier);
+#endif
   QCoreApplication::sendEvent(label_cover, &drag_enter_event);
   ASSERT_TRUE(drag_enter_event.isAccepted());
   QDropEvent drop_event(QPointF(1, 1), Qt::CopyAction, &mime_data, Qt::LeftButton, Qt::NoModifier);

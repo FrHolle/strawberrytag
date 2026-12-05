@@ -22,6 +22,7 @@
 #include <QSettings>
 
 #include "core/settings.h"
+#include "core/song.h"
 #include "constants/coverssettings.h"
 
 using namespace Qt::Literals::StringLiterals;
@@ -58,4 +59,28 @@ AlbumCoverLoaderOptions::Types AlbumCoverLoaderOptions::LoadTypes() {
   s.endGroup();
 
   return cover_types;
+}
+
+std::optional<AlbumCoverLoaderOptions::Type> AlbumCoverLoaderOptions::CoverShownInstead(const Types &types, const Song &song, const Type new_type) {
+
+  for (const Type type : types) {
+    if (type == new_type) return std::nullopt;
+    switch (type) {
+      case Type::Unset:
+        break;
+      case Type::Embedded:
+        if (song.art_embedded()) return type;
+        break;
+      case Type::Manual:
+        if (!song.art_manual().isEmpty()) return type;
+        break;
+      case Type::Automatic:
+        if (!song.art_automatic().isEmpty()) return type;
+        break;
+    }
+  }
+
+  // The new cover isn't one of the types which are shown.
+  return std::nullopt;
+
 }

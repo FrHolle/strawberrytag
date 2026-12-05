@@ -40,6 +40,7 @@
 #include <QByteArray>
 
 #include "includes/shared_ptr.h"
+#include "core/song.h"
 #include "covermanager/albumcoverloader.h"
 #include "covermanager/albumcoverloaderoptions.h"
 
@@ -275,3 +276,35 @@ TEST(AlbumCoverLoaderTest, RedirectLoopIsLimited) {
 }
 
 }  // namespace
+
+// A new cover is hidden by a cover of the song of a type which comes before it in the cover settings, an embedded cover set by the user was hidden by the cover file in the album folder.
+TEST(AlbumCoverLoaderTest, CoverShownInsteadOfNewCover) {
+
+  using Type = AlbumCoverLoaderOptions::Type;
+
+  Song song;
+  song.set_art_embedded(true);
+  song.set_art_automatic(QUrl::fromLocalFile(u"/music/album/cover.jpg"_s));
+
+  // The default order, embedded covers first.
+  const AlbumCoverLoaderOptions::Types default_types = AlbumCoverLoaderOptions::Types() << Type::Unset << Type::Embedded << Type::Manual << Type::Automatic;
+  EXPECT_EQ(std::nullopt, AlbumCoverLoaderOptions::CoverShownInstead(default_types, song, Type::Embedded));
+  EXPECT_EQ(Type::Embedded, AlbumCoverLoaderOptions::CoverShownInstead(default_types, song, Type::Manual));
+
+  // Embedded covers last, the cover file in the album folder is shown instead of a new embedded cover.
+  const AlbumCoverLoaderOptions::Types embedded_last = AlbumCoverLoaderOptions::Types() << Type::Unset << Type::Manual << Type::Automatic << Type::Embedded;
+  EXPECT_EQ(Type::Automatic, AlbumCoverLoaderOptions::CoverShownInstead(embedded_last, song, Type::Embedded));
+  EXPECT_EQ(std::nullopt, AlbumCoverLoaderOptions::CoverShownInstead(embedded_last, song, Type::Manual));
+  song.set_art_manual(QUrl::fromLocalFile(u"/cache/old.jpg"_s));
+  EXPECT_EQ(Type::Manual, AlbumCoverLoaderOptions::CoverShownInstead(embedded_last, song, Type::Embedded));
+
+  // Without other covers the new cover is shown, a new cover clears the unset cover.
+  Song song_without_covers;
+  song_without_covers.set_art_unset(true);
+  EXPECT_EQ(std::nullopt, AlbumCoverLoaderOptions::CoverShownInstead(embedded_last, song_without_covers, Type::Embedded));
+
+  // Embedded covers which aren't shown at all are hidden by the cover which is shown.
+  const AlbumCoverLoaderOptions::Types without_embedded = AlbumCoverLoaderOptions::Types() << Type::Manual;
+  EXPECT_EQ(Type::Manual, AlbumCoverLoaderOptions::CoverShownInstead(without_embedded, song, Type::Embedded));
+
+}

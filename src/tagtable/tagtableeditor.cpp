@@ -54,9 +54,20 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QProgressDialog>
+#include <QMimeData>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QContextMenuEvent>
+#include <QMouseEvent>
+#include <QBuffer>
 
 #include "core/settings.h"
 #include "utilities/imageutils.h"
+#include "utilities/mimeutils.h"
+#include "constants/filefilterconstants.h"
+#include "covermanager/albumcoverloaderoptions.h"
 #include "utilities/coverutils.h"
 #include "core/logging.h"
 #include "core/iconloader.h"
@@ -260,6 +271,12 @@ TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
   label_cover_->setFixedSize(kCoverSize, kCoverSize);
   label_cover_->setAlignment(Qt::AlignCenter);
   label_cover_->setFrameShape(QFrame::StyledPanel);
+  label_cover_->setObjectName(u"label_cover"_s);
+  label_cover_->setAcceptDrops(true);
+  label_cover_->setContextMenuPolicy(Qt::CustomContextMenu);
+  label_cover_->setToolTip(tr("Right click to change the cover, double click to open the cover and details, or drop an image here."));
+  label_cover_->installEventFilter(this);
+  QObject::connect(label_cover_, &QLabel::customContextMenuRequested, this, &TagTableEditor::ShowCoverMenu);
   label_cover_info_->setWordWrap(true);
   label_cover_info_->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
   panel_layout->addSpacing(8);
@@ -378,6 +395,8 @@ bool TagTableEditor::SetSongs(const SongList &songs) {
 Song TagTableEditor::ReloadSong(const Song &song) const {
 
   Song copy(song);
+  // The tagreader only sets the embedded cover when the file has one, so a removed embedded cover would still be shown.
+  copy.set_art_embedded(false);
   const TagReaderResult result = tagreader_client_->ReadFileBlocking(copy.url().toLocalFile(), &copy);
   if (!result.success() || !copy.is_valid()) {
     qLog(Warning) << "Could not reload" << song.url().toLocalFile() << result.error_string();
@@ -618,52 +637,7 @@ void TagTableEditor::TagSources() {
 
   // The cover is written to the files right away, the tags go to the table and are written when saving.
   if (dialog.apply_cover()) {
-    QStringList errors;
-    // The cover is converted once to the image format from the settings, data already in that format is kept.
-    QString cover_format;
-    int cover_quality = -1;
-    CoverUtils::LoadSaveFormat(&cover_format, &cover_quality);
-    QByteArray cover_data = dialog.cover_data();
-    if (ImageUtils::CoverImageFormatFromMimeType(dialog.cover_mimetype()) != cover_format || !QImage().loadFromData(cover_data, cover_format.toLatin1().constData())) {
-      QImage image;
-      cover_data = image.loadFromData(dialog.cover_data()) ? ImageUtils::SaveImageToData(image, cover_format, cover_quality) : QByteArray();
-    }
-    const QString cover_mimetype = ImageUtils::CoverImageFormatMimeType(cover_format);
-    if (cover_data.isEmpty()) {
-      errors << tr("Could not convert the cover to %1").arg(ImageUtils::CoverImageFormatName(cover_format));
-    }
-    else if (dialog.embed_cover()) {
-      QProgressDialog progress(tr("Writing tags..."), QString(), 0, static_cast<int>(rows.count()), this);
-      progress.setWindowModality(Qt::WindowModal);
-      progress.setMinimumDuration(500);
-      for (int i = 0; i < rows.count(); ++i) {
-        progress.setValue(i);
-        const QString filename = model_->entry(rows.at(i)).current.url().toLocalFile();
-        const TagReaderResult result = tagreader_client_->SaveCoverBlocking(filename, SaveTagCoverData(cover_data, cover_mimetype));
-        if (!result.success()) errors << tr("Could not embed the cover in %1: %2").arg(filename, result.error_string());
-      }
-      progress.setValue(static_cast<int>(rows.count()));
-    }
-    if (!cover_data.isEmpty() && dialog.save_cover_file()) {
-      QSet<QString> directories;
-      for (const int row : rows) {
-        directories << QFileInfo(model_->entry(row).current.url().toLocalFile()).path();
-      }
-      for (const QString &directory : std::as_const(directories)) {
-        const QString filename = QDir(directory).filePath(u"cover."_s + cover_format);
-        // QSaveFile discards the file if it is not committed, so an existing cover is not left truncated.
-        QSaveFile file(filename);
-        if (!file.open(QIODevice::WriteOnly) || file.write(cover_data) != cover_data.size() || !file.commit()) {
-          errors << tr("Could not save the cover to %1").arg(filename);
-        }
-      }
-    }
-    ReloadRows(rows);
-    SongList collection_songs;
-    for (const int row : rows) {
-      if (model_->entry(row).current.is_local_collection_song()) collection_songs << model_->entry(row).current;
-    }
-    if (!collection_songs.isEmpty()) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
+    const QStringList errors = WriteCover(rows, dialog.cover_data(), dialog.cover_mimetype(), dialog.embed_cover(), dialog.save_cover_file());
     if (!errors.isEmpty()) QMessageBox::warning(this, tr("Tag sources"), errors.join(u"\n"_s));
   }
 
@@ -672,6 +646,290 @@ void TagTableEditor::TagSources() {
   if (!changes.isEmpty()) {
     label_status_->setText(tr("The tags were applied to the tag table, press Save to write them to the files."));
   }
+
+}
+
+QStringList TagTableEditor::WriteCover(const QList<int> &rows, const QByteArray &image_data, const QString &mimetype, const bool embed, const bool save_cover_file) {
+
+  QStringList errors;
+  // The cover is converted once to the image format from the settings, data already in that format is kept.
+  QString cover_format;
+  int cover_quality = -1;
+  CoverUtils::LoadSaveFormat(&cover_format, &cover_quality);
+  QByteArray cover_data = image_data;
+  if (ImageUtils::CoverImageFormatFromMimeType(mimetype) != cover_format || !QImage().loadFromData(cover_data, cover_format.toLatin1().constData())) {
+    QImage image;
+    cover_data = image.loadFromData(image_data) ? ImageUtils::SaveImageToData(image, cover_format, cover_quality) : QByteArray();
+  }
+  const QString cover_mimetype = ImageUtils::CoverImageFormatMimeType(cover_format);
+  if (cover_data.isEmpty()) {
+    errors << tr("Could not convert the cover to %1").arg(ImageUtils::CoverImageFormatName(cover_format));
+  }
+  else if (embed) {
+    QProgressDialog progress(tr("Writing tags..."), QString(), 0, static_cast<int>(rows.count()), this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(500);
+    for (int i = 0; i < rows.count(); ++i) {
+      progress.setValue(i);
+      const QString filename = model_->entry(rows.at(i)).current.url().toLocalFile();
+      const TagReaderResult result = tagreader_client_->SaveCoverBlocking(filename, SaveTagCoverData(cover_data, cover_mimetype));
+      if (!result.success()) errors << tr("Could not embed the cover in %1: %2").arg(filename, result.error_string());
+    }
+    progress.setValue(static_cast<int>(rows.count()));
+  }
+  if (!cover_data.isEmpty() && save_cover_file) {
+    QSet<QString> directories;
+    for (const int row : rows) {
+      directories << QFileInfo(model_->entry(row).current.url().toLocalFile()).path();
+    }
+    for (const QString &directory : std::as_const(directories)) {
+      const QString filename = QDir(directory).filePath(u"cover."_s + cover_format);
+      // QSaveFile discards the file if it is not committed, so an existing cover is not left truncated.
+      QSaveFile file(filename);
+      if (!file.open(QIODevice::WriteOnly) || file.write(cover_data) != cover_data.size() || !file.commit()) {
+        errors << tr("Could not save the cover to %1").arg(filename);
+      }
+    }
+  }
+  ReloadRows(rows);
+  const bool cover_embedded = !cover_data.isEmpty() && embed;
+  const AlbumCoverLoaderOptions::Types cover_types = AlbumCoverLoaderOptions::LoadTypes();
+  SongList collection_songs;
+  QStringList hidden_by_files;
+  for (const int row : rows) {
+    Song song = model_->entry(row).current;
+    if (!song.is_local_collection_song()) continue;
+    if (cover_embedded) {
+      // The new embedded cover replaces the manual cover, like in the tag editor, otherwise the previous manual cover would be shown before it.
+      song.clear_art_manual();
+      song.set_art_unset(false);
+      // A cover file in the album folder can't be replaced, so it's shown in its place when it comes first in the cover settings.
+      if (AlbumCoverLoaderOptions::CoverShownInstead(cover_types, song, AlbumCoverLoaderOptions::Type::Embedded) == AlbumCoverLoaderOptions::Type::Automatic) {
+        const QString filename = song.art_automatic().toLocalFile();
+        if (!hidden_by_files.contains(filename)) hidden_by_files << filename;
+      }
+    }
+    collection_songs << song;
+  }
+  if (!collection_songs.isEmpty() && collection_backend_) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
+  if (!hidden_by_files.isEmpty()) {
+    errors << tr("The cover was embedded, but these cover files in the album folder are shown before embedded covers, the order of the covers is set in the cover settings:") + u"\n"_s + hidden_by_files.join(u"\n"_s);
+  }
+  return errors;
+
+}
+
+bool TagTableEditor::eventFilter(QObject *o, QEvent *e) {
+
+  if (o == label_cover_) {
+    switch (e->type()) {
+      case QEvent::MouseButtonDblClick:
+        if (static_cast<QMouseEvent*>(e)->button() == Qt::LeftButton) {
+          EditCoverAndDetails();
+          return true;
+        }
+        break;
+      case QEvent::DragEnter:{
+        QDragEnterEvent *drag_enter_event = static_cast<QDragEnterEvent*>(e);
+        QString mimetype;
+        if (!SelectedRows().isEmpty() && !CoverDataFromMimeData(drag_enter_event->mimeData(), &mimetype).isEmpty()) {
+          drag_enter_event->acceptProposedAction();
+          return true;
+        }
+        break;
+      }
+      case QEvent::Drop:{
+        QDropEvent *drop_event = static_cast<QDropEvent*>(e);
+        QString mimetype;
+        const QByteArray image_data = CoverDataFromMimeData(drop_event->mimeData(), &mimetype);
+        if (!image_data.isEmpty()) {
+          drop_event->acceptProposedAction();
+          EmbedCover(image_data, mimetype);
+          return true;
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  return QDialog::eventFilter(o, e);
+
+}
+
+void TagTableEditor::ShowCoverMenu(const QPoint &pos) {
+
+  const QList<int> rows = SelectedRows();
+  bool has_cover = false;
+  for (const int row : rows) {
+    if (model_->entry(row).current.art_embedded()) {
+      has_cover = true;
+      break;
+    }
+  }
+  QString mimetype;
+  const bool can_paste = !CoverDataFromMimeData(QGuiApplication::clipboard()->mimeData(), &mimetype).isEmpty();
+  const bool first_has_cover = !rows.isEmpty() && model_->entry(rows.first()).current.art_embedded();
+
+  QMenu menu(this);
+  menu.addAction(IconLoader::Load(u"document-open"_s), tr("Load cover from file..."), this, &TagTableEditor::LoadCoverFromFile)->setEnabled(!rows.isEmpty());
+  menu.addAction(IconLoader::Load(u"edit-paste"_s), tr("Paste cover"), this, &TagTableEditor::PasteCover)->setEnabled(!rows.isEmpty() && can_paste);
+  menu.addAction(IconLoader::Load(u"edit-copy"_s), tr("Copy cover"), this, &TagTableEditor::CopyCover)->setEnabled(first_has_cover);
+  menu.addAction(IconLoader::Load(u"document-save"_s), tr("Save cover to file..."), this, &TagTableEditor::SaveCoverToFile)->setEnabled(first_has_cover);
+  menu.addAction(IconLoader::Load(u"list-remove"_s), tr("Remove embedded cover"), this, &TagTableEditor::RemoveCover)->setEnabled(has_cover);
+  menu.addSeparator();
+  menu.addAction(IconLoader::Load(u"search"_s), tr("Search cover online..."), this, &TagTableEditor::TagSources)->setEnabled(!rows.isEmpty() && network_);
+  menu.addAction(IconLoader::Load(u"edit-rename"_s), tr("Cover and details..."), this, &TagTableEditor::EditCoverAndDetails)->setEnabled(!rows.isEmpty());
+  menu.exec(label_cover_->mapToGlobal(pos));
+
+}
+
+QByteArray TagTableEditor::CoverDataFromMimeData(const QMimeData *mime_data, QString *mimetype) {
+
+  if (!mime_data) return QByteArray();
+
+  // A local image file, like one dropped from the file manager, is used as it is.
+  if (mime_data->hasUrls()) {
+    const QList<QUrl> urls = mime_data->urls();
+    for (const QUrl &url : urls) {
+      if (!url.isLocalFile()) continue;
+      QFile file(url.toLocalFile());
+      // Covers are small, a large file is not an image to use as cover.
+      if (file.size() > 64LL * 1024 * 1024 || !file.open(QIODevice::ReadOnly)) continue;
+      const QByteArray image_data = file.readAll();
+      if (QImage::fromData(image_data).isNull()) continue;
+      if (mimetype) *mimetype = Utilities::MimeTypeFromData(image_data);
+      return image_data;
+    }
+  }
+
+  // An image without its data, like one dropped from a browser or copied, is encoded without loss, it's converted to the format from the settings when it's written.
+  if (mime_data->hasImage()) {
+    const QImage image = qvariant_cast<QImage>(mime_data->imageData());
+    if (!image.isNull()) {
+      QByteArray image_data;
+      QBuffer buffer(&image_data);
+      if (buffer.open(QIODevice::WriteOnly) && image.save(&buffer, "PNG")) {
+        if (mimetype) *mimetype = u"image/png"_s;
+        return image_data;
+      }
+    }
+  }
+
+  return QByteArray();
+
+}
+
+void TagTableEditor::EmbedCover(const QByteArray &image_data, const QString &mimetype) {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty() || image_data.isEmpty()) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before changing the cover. Save them now?"))) return;
+
+  const QStringList errors = WriteCover(rows, image_data, mimetype, true, false);
+  SelectionChanged();
+  if (!errors.isEmpty()) QMessageBox::warning(this, tr("Cover"), errors.join(u"\n"_s));
+
+}
+
+void TagTableEditor::LoadCoverFromFile() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) return;
+
+  const QString directory = QFileInfo(model_->entry(rows.first()).current.url().toLocalFile()).path();
+  const QString filename = QFileDialog::getOpenFileName(this, tr("Load cover from file"), directory, tr(kLoadImageFileFilter) + u";;"_s + tr(kAllFilesFilterSpec));
+  if (filename.isEmpty()) return;
+
+  QFile file(filename);
+  if (!file.open(QIODevice::ReadOnly)) {
+    QMessageBox::warning(this, tr("Cover"), tr("Could not open %1: %2").arg(filename, file.errorString()));
+    return;
+  }
+  const QByteArray image_data = file.readAll();
+  if (QImage::fromData(image_data).isNull()) {
+    QMessageBox::warning(this, tr("Cover"), tr("%1 is not an image which can be read.").arg(filename));
+    return;
+  }
+
+  EmbedCover(image_data, Utilities::MimeTypeFromData(image_data));
+
+}
+
+void TagTableEditor::PasteCover() {
+
+  QString mimetype;
+  const QByteArray image_data = CoverDataFromMimeData(QGuiApplication::clipboard()->mimeData(), &mimetype);
+  if (image_data.isEmpty()) return;
+  EmbedCover(image_data, mimetype);
+
+}
+
+void TagTableEditor::CopyCover() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) return;
+
+  QImage image;
+  tagreader_client_->LoadCoverImageBlocking(model_->entry(rows.first()).current.url().toLocalFile(), image);
+  if (!image.isNull()) QGuiApplication::clipboard()->setImage(image);
+
+}
+
+void TagTableEditor::SaveCoverToFile() {
+
+  const QList<int> rows = SelectedRows();
+  if (rows.isEmpty()) return;
+
+  const Song &song = model_->entry(rows.first()).current;
+  QByteArray image_data;
+  tagreader_client_->LoadCoverDataBlocking(song.url().toLocalFile(), image_data);
+  if (image_data.isEmpty()) return;
+
+  // The cover is saved as it is embedded, in its own format.
+  const QString format = ImageUtils::CoverImageFormatFromMimeType(Utilities::MimeTypeFromData(image_data));
+  const QString extension = format.isEmpty() ? u"jpg"_s : format;
+  const QString initial_filename = QFileInfo(song.url().toLocalFile()).dir().filePath(u"cover."_s + extension);
+  const QString filename = QFileDialog::getSaveFileName(this, tr("Save cover to file"), initial_filename, tr(kSaveImageFileFilter) + u";;"_s + tr(kAllFilesFilterSpec));
+  if (filename.isEmpty()) return;
+
+  QSaveFile file(filename);
+  if (!file.open(QIODevice::WriteOnly) || file.write(image_data) != image_data.size() || !file.commit()) {
+    QMessageBox::warning(this, tr("Cover"), tr("Could not save the cover to %1").arg(filename));
+  }
+
+}
+
+void TagTableEditor::RemoveCover() {
+
+  QList<int> rows;
+  const QList<int> selected_rows = SelectedRows();
+  for (const int row : selected_rows) {
+    if (model_->entry(row).current.art_embedded()) rows << row;
+  }
+  if (rows.isEmpty()) return;
+
+  if (QMessageBox::question(this, tr("Remove embedded cover"), tr("Remove the embedded cover from %n file(s)? Cover files in the album folders are kept.", "", static_cast<int>(rows.count())), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+  if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before changing the cover. Save them now?"))) return;
+
+  QStringList errors;
+  for (const int row : std::as_const(rows)) {
+    const QString filename = model_->entry(row).current.url().toLocalFile();
+    // Empty cover data removes the embedded cover.
+    const TagReaderResult result = tagreader_client_->SaveCoverBlocking(filename, SaveTagCoverData());
+    if (!result.success()) errors << tr("Could not remove the cover from %1: %2").arg(filename, result.error_string());
+  }
+  ReloadRows(rows);
+
+  SongList collection_songs;
+  for (const int row : std::as_const(rows)) {
+    const Song &song = model_->entry(row).current;
+    if (song.is_local_collection_song()) collection_songs << song;
+  }
+  if (!collection_songs.isEmpty() && collection_backend_) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
+  SelectionChanged();
+  if (!errors.isEmpty()) QMessageBox::warning(this, tr("Cover"), errors.join(u"\n"_s));
 
 }
 

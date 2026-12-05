@@ -376,6 +376,128 @@ TEST_F(SongEditorTest, TagEditorEmbedsDroppedCover) {
 
 }
 
+// Regression test: a new cover saved to a file was cleared from the collection when other tags were saved too, the song was handled as if the cover was embedded, so the collection went back to the previous cover.
+TEST_F(SongEditorTest, TagEditorKeepsCoverFileWhenSavingTags) {
+
+  // The cover file is saved in the image cache, which is only redirected for the tests on Linux and BSD, keep it out of the users own cache on Windows and macOS.
+  QStandardPaths::setTestModeEnabled(true);
+  const auto test_mode_guard = qScopeGuard([]() { QStandardPaths::setTestModeEnabled(false); });
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  Song song = CreateSong(temp_dir);
+  ASSERT_TRUE(song.IsEditable());
+  ASSERT_TRUE(song.save_embedded_cover_supported());
+  ASSERT_FALSE(song.effective_albumartist().isEmpty());
+  ASSERT_FALSE(song.album().isEmpty());
+  ASSERT_FALSE(song.art_embedded());
+
+  // The previous cover of the album.
+  const QUrl previous_art_manual = QUrl::fromLocalFile(temp_dir.filePath(u"previous.jpg"_s));
+  song.set_art_manual(previous_art_manual);
+
+  collection_backend_->AddDirectory(temp_dir.path());
+  song.set_source(Song::Source::Collection);
+  song.set_directory_id(1);
+  collection_backend_->AddOrUpdateSongs(SongList() << song);
+  const SongList collection_songs = collection_backend_->GetAllSongs();
+  ASSERT_EQ(1, collection_songs.count());
+  song = collection_songs.first();
+  ASSERT_EQ(previous_art_manual, song.art_manual());
+
+  SharedPtr<AlbumCoverLoader> albumcover_loader = make_shared<AlbumCoverLoader>(tagreader_client_);
+  TagEditor editor(make_shared<NetworkAccessManager>(), tagreader_client_, collection_backend_, albumcover_loader, make_shared<CurrentAlbumCoverLoader>(albumcover_loader), make_shared<CoverProviders>(), lyrics_providers_, make_shared<StreamingServices>());
+  ASSERT_TRUE(editor.SetSongs(SongList() << song));
+  ASSERT_TRUE(WaitFor([&editor]() { return editor.songs().count() == 1; }));
+
+  QImage new_cover(37, 23, QImage::Format_RGB32);
+  new_cover.fill(Qt::red);
+  ASSERT_NO_FATAL_FAILURE(DropImageOnCover(&editor, new_cover));
+
+  // Changing the cover sets the checkbox from the song, so it's set after dropping the image.
+  QCheckBox *checkbox_embedded_cover = editor.findChild<QCheckBox*>(u"checkbox_embedded_cover"_s);
+  ASSERT_NE(nullptr, checkbox_embedded_cover);
+  checkbox_embedded_cover->setChecked(false);
+
+  // Another tag is changed too, so the tags are written.
+  LineEdit *title = editor.findChild<LineEdit*>(u"title"_s);
+  ASSERT_NE(nullptr, title);
+  title->setText(u"New title"_s);
+
+  QSignalSpy spy_accepted(&editor, &QDialog::accepted);
+  QSignalSpy spy_error(&editor, &SongEditor::Error);
+  editor.accept();
+  ASSERT_TRUE(WaitFor([&spy_accepted]() { return spy_accepted.count() > 0; }));
+  EXPECT_EQ(0, spy_error.count());
+
+  const Song collection_song = collection_backend_->GetSongById(song.id());
+  EXPECT_EQ(u"New title"_s, collection_song.title());
+  EXPECT_FALSE(collection_song.art_embedded());
+  ASSERT_TRUE(collection_song.art_manual().isLocalFile());
+  EXPECT_NE(previous_art_manual, collection_song.art_manual());
+  const QImage saved_cover(collection_song.art_manual().toLocalFile());
+  EXPECT_EQ(new_cover.size(), saved_cover.size());
+
+  // The songs of the editor update the playlist.
+  const Song editor_song = editor.songs().first();
+  EXPECT_FALSE(editor_song.art_embedded());
+  EXPECT_EQ(collection_song.art_manual(), editor_song.art_manual());
+
+  // The cover was not embedded.
+  QImage embedded_cover;
+  tagreader_client_->LoadCoverImageBlocking(song.url().toLocalFile(), embedded_cover);
+  EXPECT_TRUE(embedded_cover.isNull());
+
+  if (collection_song.art_manual().isLocalFile()) QFile::remove(collection_song.art_manual().toLocalFile());
+
+  QThreadPool::globalInstance()->waitForDone();
+
+}
+
+// A new cover which isn't embedded is hidden by the embedded cover, which comes first in the default order of the covers, the tag editor says so.
+TEST_F(SongEditorTest, TagEditorShowsHintWhenNewCoverIsHidden) {
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  Song song = CreateSong(temp_dir);
+  ASSERT_TRUE(song.save_embedded_cover_supported());
+  QImage original_cover(11, 13, QImage::Format_RGB32);
+  original_cover.fill(Qt::blue);
+  ASSERT_TRUE(tagreader_client_->SaveCoverBlocking(song.url().toLocalFile(), SaveTagCoverData(QString(), ImageUtils::SaveImageToJpegData(original_cover), u"image/jpeg"_s)).success());
+  ASSERT_TRUE(tagreader_client_->ReadFileBlocking(song.url().toLocalFile(), &song).success());
+  ASSERT_TRUE(song.art_embedded());
+
+  SharedPtr<AlbumCoverLoader> albumcover_loader = make_shared<AlbumCoverLoader>(tagreader_client_);
+  TagEditor editor(make_shared<NetworkAccessManager>(), tagreader_client_, collection_backend_, albumcover_loader, make_shared<CurrentAlbumCoverLoader>(albumcover_loader), make_shared<CoverProviders>(), lyrics_providers_, make_shared<StreamingServices>());
+  // The order of the covers is loaded from the settings when the editor is shown, the hint is on the tags tab, which may not be the current tab, so only whether it is hidden is checked.
+  editor.show();
+  ASSERT_TRUE(editor.SetSongs(SongList() << song));
+  ASSERT_TRUE(WaitFor([&editor]() { return editor.songs().count() == 1; }));
+
+  QLabel *label_cover_hint = editor.findChild<QLabel*>(u"label_cover_hint"_s);
+  ASSERT_NE(nullptr, label_cover_hint);
+  QCheckBox *checkbox_embedded_cover = editor.findChild<QCheckBox*>(u"checkbox_embedded_cover"_s);
+  ASSERT_NE(nullptr, checkbox_embedded_cover);
+
+  // No hint without a new cover.
+  EXPECT_TRUE(label_cover_hint->isHidden());
+
+  QImage new_cover(37, 23, QImage::Format_RGB32);
+  new_cover.fill(Qt::red);
+  ASSERT_NO_FATAL_FAILURE(DropImageOnCover(&editor, new_cover));
+
+  checkbox_embedded_cover->setChecked(false);
+  EXPECT_FALSE(label_cover_hint->isHidden());
+  EXPECT_FALSE(label_cover_hint->text().isEmpty());
+
+  // The embedded cover is replaced, so the new cover is shown.
+  checkbox_embedded_cover->setChecked(true);
+  EXPECT_TRUE(label_cover_hint->isHidden());
+
+  QThreadPool::globalInstance()->waitForDone();
+
+}
+
 // A dropped image which can't be saved keeps the existing cover, the cover chosen in the editor was cleared when the image was dropped, and was saved like that.
 // The image is embedded, or saved to a file when the cover isn't embedded.
 // The cover is cleared first, which also clears the embedded and automatic cover in the editor.

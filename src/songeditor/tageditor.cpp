@@ -229,6 +229,7 @@ TagEditor::TagEditor(const SharedPtr<NetworkAccessManager> network,
   QObject::connect(album_cover_choice_controller_->delete_cover_action(), &QAction::triggered, this, &TagEditor::DeleteCover);
   QObject::connect(album_cover_choice_controller_->show_cover_action(), &QAction::triggered, this, &TagEditor::ShowCover);
   QObject::connect(ui_->checkbox_embedded_cover, &QCheckBox::toggled, album_cover_choice_controller_, &AlbumCoverChoiceController::set_save_embedded_cover_override);
+  QObject::connect(ui_->checkbox_embedded_cover, &QCheckBox::toggled, this, &TagEditor::UpdateCoverHint);
 
   cover_menu_->addActions(actions);
 
@@ -516,6 +517,7 @@ void TagEditor::UpdateSelection(const QModelIndexList &indexes) {
   const bool embedded_cover = first_song.save_embedded_cover_supported() && (first_song.art_embedded() || album_cover_choice_controller_->get_collection_save_album_cover_type() == CoverOptions::CoverType::Embedded);
   ui_->checkbox_embedded_cover->setChecked(embedded_cover);
   album_cover_choice_controller_->set_save_embedded_cover_override(embedded_cover);
+  UpdateCoverHint();
 
   ui_->albumartist->setEnabled(albumartist_enabled);
   ui_->albumartistsort->setEnabled(albumartistsort_enabled);
@@ -916,6 +918,45 @@ void TagEditor::UpdateCover(const QList<int> &rows, const UpdateCoverAction cove
 
 }
 
+void TagEditor::UpdateCoverHint() {
+
+  QString hint;
+
+  const QModelIndexList indexes = ui_->song_list->selectionModel() ? ui_->song_list->selectionModel()->selectedIndexes() : QModelIndexList();
+  if (!indexes.isEmpty() && indexes.first().row() < data_.count()) {
+    const Data &tag_data = data_.value(indexes.first().row());
+    // Only a new cover is saved, the hint tells where it goes and if it's shown.
+    if (tag_data.cover_action_ == UpdateCoverAction::New) {
+      const Song &song = tag_data.current_;
+      const bool embedded = ui_->checkbox_embedded_cover->isChecked() && tag_data.original_.save_embedded_cover_supported();
+      if (ui_->checkbox_embedded_cover->isChecked() && !tag_data.original_.save_embedded_cover_supported()) {
+        hint = tr("This file type can't have an embedded cover, the cover is saved to a file.");
+      }
+      // The song already has the new cover, only the type is chosen when saving, a new cover clears the manual cover.
+      const std::optional<AlbumCoverLoaderOptions::Type> shown_instead = AlbumCoverLoaderOptions::CoverShownInstead(cover_types_, song, embedded ? AlbumCoverLoaderOptions::Type::Embedded : AlbumCoverLoaderOptions::Type::Manual);
+      if (shown_instead) {
+        if (!hint.isEmpty()) hint.append(u' ');
+        switch (*shown_instead) {
+          case AlbumCoverLoaderOptions::Type::Embedded:
+            hint.append(tr("The embedded cover is shown before this cover, check \"%1\" to replace it.").arg(ui_->checkbox_embedded_cover->text()));
+            break;
+          case AlbumCoverLoaderOptions::Type::Automatic:
+            hint.append(tr("The cover file %1 in the album folder is shown before this cover, the order of the covers is set in the cover settings.").arg(QFileInfo(song.art_automatic().toLocalFile()).fileName()));
+            break;
+          case AlbumCoverLoaderOptions::Type::Manual:
+          case AlbumCoverLoaderOptions::Type::Unset:
+            hint.append(tr("Another cover is shown before this cover, the order of the covers is set in the cover settings."));
+            break;
+        }
+      }
+    }
+  }
+
+  ui_->label_cover_hint->setText(hint);
+  ui_->label_cover_hint->setVisible(!hint.isEmpty());
+
+}
+
 void TagEditor::RestoreOriginalCover(Data *tag_data) {
 
   // UpdateCover() changed the cover when it was chosen, also a cover cleared or unset before choosing the new cover, so all of the cover is restored.
@@ -1200,12 +1241,12 @@ void TagEditor::Save() {
 
       TagReaderReplyPtr reply = tagreader_client_->WriteFileAsync(ref.current_.url().toLocalFile(), ref.current_, save_tags_options, save_tag_cover_data, tag_id3v2_version);
       SharedPtr<QMetaObject::Connection> connection = make_shared<QMetaObject::Connection>();
-      *connection = QObject::connect(&*reply, &TagReaderReply::Finished, this, [this, reply, i, ref, save_lyrics_tags, save_synced_lyrics_tags, song_lyrics_not_in_tags, connection]() {
+      *connection = QObject::connect(&*reply, &TagReaderReply::Finished, this, [this, reply, i, ref, write_embedded_cover, save_lyrics_tags, save_synced_lyrics_tags, song_lyrics_not_in_tags, connection]() {
         // The lyrics stored in the tags were not saved when writing the tags failed.
         if (!reply->success()) {
           RevertLyrics(i, save_lyrics_tags, save_synced_lyrics_tags);
         }
-        SongSaveTagsComplete(reply, ref.current_.url().toLocalFile(), ref.current_, ref.cover_action_, song_lyrics_not_in_tags);
+        SongSaveTagsComplete(reply, ref.current_.url().toLocalFile(), ref.current_, ref.cover_action_, write_embedded_cover, song_lyrics_not_in_tags);
         QObject::disconnect(*connection);
       }, Qt::QueuedConnection);
     }
@@ -1335,13 +1376,13 @@ void TagEditor::FetchTagSongChosen(const Song &original_song, const Song &new_me
 
 }
 
-void TagEditor::SongSaveTagsComplete(TagReaderReplyPtr reply, const QString &filename, Song song, const UpdateCoverAction cover_action, const Song &song_lyrics_not_in_tags) {
+void TagEditor::SongSaveTagsComplete(TagReaderReplyPtr reply, const QString &filename, Song song, const UpdateCoverAction cover_action, const bool cover_embedded, const Song &song_lyrics_not_in_tags) {
 
-  SongSaveTagsFinished(reply->success(), reply->error(), filename, song, cover_action, song_lyrics_not_in_tags);
+  SongSaveTagsFinished(reply->success(), reply->error(), filename, song, cover_action, cover_embedded, song_lyrics_not_in_tags);
 
 }
 
-void TagEditor::SongSaveTagsFinished(const bool success, const QString &error, const QString &filename, Song song, const UpdateCoverAction cover_action, const Song &song_lyrics_not_in_tags) {
+void TagEditor::SongSaveTagsFinished(const bool success, const QString &error, const QString &filename, Song song, const UpdateCoverAction cover_action, const bool cover_embedded, const Song &song_lyrics_not_in_tags) {
 
   if (success) {
     if (song.is_local_collection_song()) {
@@ -1354,8 +1395,11 @@ void TagEditor::SongSaveTagsFinished(const bool success, const QString &error, c
         case UpdateCoverAction::None:
           break;
         case UpdateCoverAction::New:
-          song.clear_art_manual();
-          song.set_art_embedded(true);
+          // A new cover which was saved to a file instead of embedded is the manual cover set when saving, the tags were written for the other changes, keep it, otherwise the collection goes back to the previous cover.
+          if (cover_embedded) {
+            song.clear_art_manual();
+            song.set_art_embedded(true);
+          }
           break;
         case UpdateCoverAction::Clear:
         case UpdateCoverAction::Delete:

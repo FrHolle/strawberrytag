@@ -150,7 +150,7 @@ void CoversSettingsPage::Load() {
     }
   }
 
-  const CoverOptions::CoverType save_cover_type = static_cast<CoverOptions::CoverType>(s.value(kSaveType, static_cast<int>(CoverOptions::CoverType::Cache)).toInt());
+  const CoverOptions::CoverType save_cover_type = static_cast<CoverOptions::CoverType>(s.value(kSaveType, static_cast<int>(CoverOptions::CoverType::Embedded)).toInt());
   switch (save_cover_type) {
     case CoverOptions::CoverType::Cache:
       ui_->radiobutton_save_albumcover_cache->setChecked(true);

@@ -43,6 +43,7 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QSettings>
+#include <QSaveFile>
 
 #include "includes/shared_ptr.h"
 #include "includes/scoped_ptr.h"
@@ -52,6 +53,9 @@
 #include "core/settings.h"
 #include "constants/transcodersettings.h"
 #include "engine/gstpadutils.h"
+#include "tagreader/tagreadertaglib.h"
+#include "tagreader/tagreaderresult.h"
+#include "utilities/lrcutils.h"
 #include "transcoder.h"
 
 using std::make_shared;
@@ -713,7 +717,14 @@ bool Transcoder::event(QEvent *e) {
     current_jobs_.erase(it);
     ReleaseOutput(output_key);
 
-    if (!finished_event->success_) {
+    if (finished_event->success_) {
+      // GStreamer copies only some of the tags, and no synchronized lyrics.
+      const QStringList lyrics_messages = CopyLyrics(input, output);
+      for (const QString &message : lyrics_messages) {
+        Q_EMIT LogLine(message);
+      }
+    }
+    else {
       RemovePartialOutput(output, output_existed);
     }
 
@@ -767,6 +778,64 @@ void Transcoder::Cancel() {
       RemovePartialOutput(state->job_.output, state->output_existed_);
     }
   }
+
+}
+
+QStringList Transcoder::CopyLyrics(const QString &input, const QString &output) {
+
+  QStringList messages;
+  const TagReaderTagLib tagreader;
+
+  Song input_song;
+  const TagReaderResult input_result = tagreader.ReadFile(input, &input_song);
+  if (!input_result.success()) {
+    messages << tr("Could not read the lyrics of %1: %2").arg(QDir::toNativeSeparators(input), input_result.error_string());
+    return messages;
+  }
+
+  // Like in the collection, synchronized lyrics in the tags take precedence over an LRC file next to the input.
+  const QString lyrics = input_song.lyrics();
+  QString synced_lyrics = input_song.synced_lyrics();
+  if (synced_lyrics.isEmpty()) {
+    const QString input_lrc_filename = Utilities::LRCFilename(input);
+    if (QFileInfo::exists(input_lrc_filename)) {
+      synced_lyrics = Utilities::ReadLRCFile(input_lrc_filename);
+    }
+  }
+
+  if (lyrics.isEmpty() && synced_lyrics.isEmpty()) return messages;
+
+  Song output_song;
+  const TagReaderResult output_result = tagreader.ReadFile(output, &output_song);
+  if (!output_result.success()) {
+    messages << tr("Could not read the tags of %1 to save the lyrics: %2").arg(QDir::toNativeSeparators(output), output_result.error_string());
+    return messages;
+  }
+
+  // Lyrics are only saved when they differ, GStreamer copies plain lyrics for some formats, and it can copy synchronized lyrics as plain lyrics, which are cleared then.
+  if (output_song.lyrics() != lyrics) {
+    const TagReaderResult result = tagreader.SaveSongLyrics(output, lyrics);
+    if (!result.success()) {
+      messages << tr("Could not save the lyrics to %1: %2").arg(QDir::toNativeSeparators(output), result.error_string());
+    }
+  }
+
+  if (!synced_lyrics.isEmpty() && output_song.synced_lyrics() != synced_lyrics) {
+    const TagReaderResult result = tagreader.SaveSongSyncedLyrics(output, synced_lyrics);
+    if (result.error_code == TagReaderResult::ErrorCode::Unsupported) {
+      // The format can't store synchronized lyrics in its tags, like MP4 and ASF, so they are kept in an LRC file next to the output, which the collection reads too.
+      const QString output_lrc_filename = Utilities::LRCFilename(output);
+      QSaveFile file(output_lrc_filename);
+      if (!file.open(QIODevice::WriteOnly) || file.write(synced_lyrics.toUtf8()) == -1 || !file.commit()) {
+        messages << tr("Could not save the synchronized lyrics to %1: %2").arg(QDir::toNativeSeparators(output_lrc_filename), file.errorString());
+      }
+    }
+    else if (!result.success()) {
+      messages << tr("Could not save the synchronized lyrics to %1: %2").arg(QDir::toNativeSeparators(output), result.error_string());
+    }
+  }
+
+  return messages;
 
 }
 

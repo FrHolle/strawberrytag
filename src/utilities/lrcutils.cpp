@@ -30,8 +30,12 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
+#include <QByteArray>
 
+#include "core/logging.h"
 #include "lrcutils.h"
+#include "textencodingutils.h"
 
 namespace Utilities {
 
@@ -148,6 +152,34 @@ QString LRCFilename(const QString &media_filename) {
   }
 
   return fileinfo.path() + u'/' + complete_base_name + u".lrc"_s;
+
+}
+
+QString ReadLRCFile(const QString &lrc_filename) {
+
+  QFile file(lrc_filename);
+  if (!file.open(QIODevice::ReadOnly)) {
+    qLog(Error) << "Could not open LRC file" << lrc_filename << "for reading:" << file.errorString();
+    return QString();
+  }
+
+  // Read at most one byte more than the limit, so the limit holds even if the file grows after its size was checked.
+  const QByteArray data = file.read(kMaxLRCFileSize + 1);
+  file.close();
+  if (data.size() > kMaxLRCFileSize) {
+    qLog(Warning) << "Ignoring LRC file" << lrc_filename << "which is larger than" << kMaxLRCFileSize << "bytes";
+    return QString();
+  }
+
+  // LRC files are not always UTF-8, detect the encoding like for other text files.
+  const QString synced_lyrics = TextFromData(data);
+  const std::optional<LRCLines> lrc_lines = ParseLRC(synced_lyrics);
+  if (!lrc_lines.has_value() || lrc_lines->isEmpty()) {
+    qLog(Debug) << "Ignoring LRC file" << lrc_filename << "which is not valid LRC";
+    return QString();
+  }
+
+  return synced_lyrics;
 
 }
 

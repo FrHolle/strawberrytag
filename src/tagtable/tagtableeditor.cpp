@@ -57,6 +57,7 @@
 
 #include "core/settings.h"
 #include "utilities/imageutils.h"
+#include "covermanager/albumcoverloaderoptions.h"
 #include "utilities/coverutils.h"
 #include "core/logging.h"
 #include "core/iconloader.h"
@@ -659,11 +660,29 @@ void TagTableEditor::TagSources() {
       }
     }
     ReloadRows(rows);
+    const bool cover_embedded = !cover_data.isEmpty() && dialog.embed_cover();
+    const AlbumCoverLoaderOptions::Types cover_types = AlbumCoverLoaderOptions::LoadTypes();
     SongList collection_songs;
+    QStringList hidden_by_files;
     for (const int row : rows) {
-      if (model_->entry(row).current.is_local_collection_song()) collection_songs << model_->entry(row).current;
+      Song song = model_->entry(row).current;
+      if (!song.is_local_collection_song()) continue;
+      if (cover_embedded) {
+        // The new embedded cover replaces the manual cover, like in the tag editor, otherwise the previous manual cover would be shown before it.
+        song.clear_art_manual();
+        song.set_art_unset(false);
+        // A cover file in the album folder can't be replaced, so it's shown in its place when it comes first in the cover settings.
+        if (AlbumCoverLoaderOptions::CoverShownInstead(cover_types, song, AlbumCoverLoaderOptions::Type::Embedded) == AlbumCoverLoaderOptions::Type::Automatic) {
+          const QString filename = song.art_automatic().toLocalFile();
+          if (!hidden_by_files.contains(filename)) hidden_by_files << filename;
+        }
+      }
+      collection_songs << song;
     }
     if (!collection_songs.isEmpty()) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
+    if (!hidden_by_files.isEmpty()) {
+      errors << tr("The cover was embedded, but these cover files in the album folder are shown before embedded covers, the order of the covers is set in the cover settings:") + u"\n"_s + hidden_by_files.join(u"\n"_s);
+    }
     if (!errors.isEmpty()) QMessageBox::warning(this, tr("Tag sources"), errors.join(u"\n"_s));
   }
 

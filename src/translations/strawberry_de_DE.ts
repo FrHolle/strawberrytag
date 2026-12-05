@@ -2326,6 +2326,22 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
   <context>
     <name>TagEditor</name>
     <message>
+      <source>This file type can&apos;t have an embedded cover, the cover is saved to a file.</source>
+      <translation>Dieser Dateityp kann kein eingebettetes Titelbild enthalten, das Titelbild wird als Datei gespeichert.</translation>
+    </message>
+    <message>
+      <source>The embedded cover is shown before this cover, check &quot;%1&quot; to replace it.</source>
+      <translation>Das eingebettete Titelbild wird vor diesem Titelbild angezeigt, aktiviere „%1“, um es zu ersetzen.</translation>
+    </message>
+    <message>
+      <source>The cover file %1 in the album folder is shown before this cover, the order of the covers is set in the cover settings.</source>
+      <translation>Die Titelbild-Datei %1 im Albumordner wird vor diesem Titelbild angezeigt, die Reihenfolge wird in den Titelbild-Einstellungen festgelegt.</translation>
+    </message>
+    <message>
+      <source>Another cover is shown before this cover, the order of the covers is set in the cover settings.</source>
+      <translation>Ein anderes Titelbild wird vor diesem Titelbild angezeigt, die Reihenfolge wird in den Titelbild-Einstellungen festgelegt.</translation>
+    </message>
+    <message>
       <source>Edit track information</source>
       <translation>Metadaten bearbeiten</translation>
     </message>
@@ -8445,6 +8461,10 @@ Möchten Sie wirklich fortfahren?</translation>
   </context>
   <context>
     <name>TagTableEditor</name>
+    <message>
+      <source>The cover was embedded, but these cover files in the album folder are shown before embedded covers, the order of the covers is set in the cover settings:</source>
+      <translation>Das Titelbild wurde eingebettet, aber diese Titelbild-Dateien im Albumordner werden vor eingebetteten Titelbildern angezeigt, die Reihenfolge wird in den Titelbild-Einstellungen festgelegt:</translation>
+    </message>
     <message>
       <source>Could not convert the cover to %1</source>
       <translation>Das Titelbild konnte nicht in %1 umgewandelt werden</translation>

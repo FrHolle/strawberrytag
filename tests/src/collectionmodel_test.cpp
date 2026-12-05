@@ -1450,6 +1450,52 @@ TEST_F(CollectionModelTest, AlbumThumbnailKeepsAspectRatioAndUsesDevicePixelRati
 
 }
 
+// Regression test: replacing the embedded cover only changes the modification time of the file, the album icon in the cache was kept, so the collection kept showing the previous cover.
+TEST_F(CollectionModelTest, ReplacedEmbeddedCoverClearsAlbumIcon) {
+
+  QPixmapCache::clear();
+
+  Song song;
+  song.Init(u"Title"_s, u"Embedded artist"_s, u"Embedded album"_s, 123);
+  song.set_mtime(1000);
+  song.set_ctime(0);
+  song.set_art_embedded(true);
+  AddSong(song);
+
+  QModelIndex artist_index;
+  for (int i = 0; i < model_->rowCount(QModelIndex()); ++i) {
+    const QModelIndex idx = model_->index(i, 0, QModelIndex());
+    if (!idx.data(CollectionModel::Role_IsDivider).toBool()) artist_index = idx;
+  }
+  ASSERT_TRUE(artist_index.isValid());
+  const QModelIndex album_index = model_->index(0, 0, artist_index);
+  ASSERT_TRUE(album_index.isValid());
+  const QString cache_key = Song::TextForSource(Song::Source::Collection) + u'/' + album_index.data(CollectionModel::Role_ContainerKey).toString();
+
+  const SongList songs = backend_->GetAllSongs();
+  ASSERT_EQ(1, songs.count());
+  Song saved_song = songs.first();
+  ASSERT_TRUE(saved_song.art_embedded());
+
+  QPixmap pixmap(CollectionModel::kPrettyCoverSize, CollectionModel::kPrettyCoverSize);
+  QPixmap cached_pixmap;
+
+  // Changes which don't change the cover keep the album icon.
+  QPixmapCache::insert(cache_key, pixmap);
+  saved_song.set_playcount(saved_song.playcount() + 1);
+  backend_->AddOrUpdateSongs(SongList() << saved_song);
+  Drain();
+  EXPECT_TRUE(QPixmapCache::find(cache_key, &cached_pixmap));
+
+  // The embedded cover was replaced, the tags were written, so the file changed.
+  QPixmapCache::insert(cache_key, pixmap);
+  saved_song.set_mtime(2000);
+  backend_->AddOrUpdateSongs(SongList() << saved_song);
+  Drain();
+  EXPECT_FALSE(QPixmapCache::find(cache_key, &cached_pixmap));
+
+}
+
 TEST_F(CollectionModelTest, NoCoverThumbnailUsesDevicePixelRatio) {
 
   AddSong(u"Title"_s, u"No cover artist"_s, u"No cover album"_s, 123);

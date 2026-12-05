@@ -730,7 +730,8 @@ void CollectionModel::UpdateSongsInternal(const SongList &songs) {
     CollectionItem *item = song_nodes_.value(new_song.id());
     const Song &old_song = item->metadata;
     const bool song_title_data_changed = IsSongTitleDataChanged(old_song, new_song);
-    const bool art_changed = !old_song.IsArtEqual(new_song);
+    // A replaced embedded cover leaves the cover fields as they are, only the modification time of the file changes, so the cached album icon would keep showing the previous cover.
+    const bool art_changed = !old_song.IsArtEqual(new_song) || (new_song.art_embedded() && old_song.mtime() != new_song.mtime());
     // The filter decides again if the song is shown when it's informed of the change.
     const bool filter_data_changed = old_song.rating() != new_song.rating() || old_song.ctime() != new_song.ctime() || old_song.artist() != new_song.artist() || old_song.album() != new_song.album() || old_song.title() != new_song.title() || old_song.unavailable() != new_song.unavailable();
     if (filter_data_changed) filter_update_pending_ = true;

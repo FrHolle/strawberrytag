@@ -104,7 +104,7 @@ class TagEditor : public SongEditor {
   void DeleteCover();
   void ShowCover();
 
-  void SongSaveTagsComplete(TagReaderReplyPtr reply, const QString &filename, Song song, const SongEditor::UpdateCoverAction cover_action, const Song &song_lyrics_not_in_tags);
+  void SongSaveTagsComplete(TagReaderReplyPtr reply, const QString &filename, Song song, const SongEditor::UpdateCoverAction cover_action, const bool cover_embedded, const Song &song_lyrics_not_in_tags);
 
  private:
   Song *GetFirstSelected();
@@ -114,6 +114,8 @@ class TagEditor : public SongEditor {
   void UpdateCover(const QList<int> &rows, const UpdateCoverAction cover_action, const AlbumCoverImageResult &cover_result = AlbumCoverImageResult());
   // Restores the cover of the song when saving the new cover failed, or a cover file to delete changed, the cover is not changed.
   static void RestoreOriginalCover(Data *tag_data);
+  // Shows where a new cover of the first selected song is saved, and when another cover is shown before it.
+  void UpdateCoverHint();
 
   void UpdateSummaryTab(const Song &song);
   void UpdateStatisticsTab(const Song &song);
@@ -122,7 +124,8 @@ class TagEditor : public SongEditor {
   QString GetArtSummary(const UpdateCoverAction cover_action);
 
   // Updates the cover of the saved song, then the collection is updated when all songs are saved.
-  void SongSaveTagsFinished(const bool success, const QString &error, const QString &filename, Song song, const UpdateCoverAction cover_action, const Song &song_lyrics_not_in_tags);
+  // cover_embedded is true when the cover was written to the tags, a new cover saved to a file is already the manual cover of the song.
+  void SongSaveTagsFinished(const bool success, const QString &error, const QString &filename, Song song, const UpdateCoverAction cover_action, const bool cover_embedded, const Song &song_lyrics_not_in_tags);
 
   static void SetText(QLabel *label, const int value, const QString &suffix, const QString &def = QString());
   static void SetDate(QLabel *label, const qint64 time);

@@ -20,9 +20,13 @@
 #ifndef ALBUMCOVERLOADEROPTIONS_H
 #define ALBUMCOVERLOADEROPTIONS_H
 
+#include <optional>
+
 #include <QList>
 #include <QImage>
 #include <QSize>
+
+class Song;
 
 class AlbumCoverLoaderOptions {
  public:
@@ -52,6 +56,10 @@ class AlbumCoverLoaderOptions {
   QString default_cover;
 
   static Types LoadTypes();
+
+  // Returns the type of the cover which is shown instead of a new cover of the type, from the order of the types, when the song has a cover of that type, or nothing when the new cover is shown.
+  // The song is the song as it is after saving the new cover, a new cover clears the unset cover.
+  static std::optional<Type> CoverShownInstead(const Types &types, const Song &song, const Type new_type);
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(AlbumCoverLoaderOptions::Options)

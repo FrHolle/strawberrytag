@@ -21,6 +21,11 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QMetaObject>
+#include <QNetworkAccessManager>
+#include <QPushButton>
+#include <QComboBox>
+#include <QTreeWidget>
 
 #include "tagtable/tagsourcesearch.h"
 #include "tagtable/tagsourcedialog.h"
@@ -191,10 +196,12 @@ TEST(TagSourceSearchTest, ChangesForRelease) {
   ASSERT_TRUE(TagSourceSearch::ParseMusicBrainzRelease(kMusicBrainzRelease, &release));
 
   // By length, file 1 (431 s) is the first track, file 0 (298 s) the second, file 2 has no track.
-  const QList<int> by_length = TagSourceDialog::OrderByDuration(&model, rows, release);
-  EXPECT_EQ(by_length, QList<int>({1, 0, 2}));
+  const TagSourceDialog::Assignment by_length = TagSourceDialog::AssignByDuration(&model, rows, release, 0);
+  EXPECT_EQ(by_length.track_rows, QList<int>({1, 0}));
+  EXPECT_EQ(by_length.unassigned, QList<int>({2}));
+  EXPECT_EQ(by_length.assigned_count(), 2);
 
-  const QList<TagTableModel::Change> changes = TagSourceDialog::ChangesForRelease(release, by_length, QStringList() << u"title"_s << u"track"_s << u"disc"_s << u"year"_s);
+  const QList<TagTableModel::Change> changes = TagSourceDialog::ChangesForRelease(release, by_length.track_rows, QStringList() << u"title"_s << u"track"_s << u"disc"_s << u"year"_s);
   // Title, track and year for two files, no disc for a release with one disc.
   ASSERT_EQ(changes.count(), 6);
   EXPECT_EQ(changes.at(0).row, 1);
@@ -204,5 +211,208 @@ TEST(TagSourceSearchTest, ChangesForRelease) {
   EXPECT_EQ(changes.at(2).value, u"1998"_s);
   EXPECT_EQ(changes.at(3).row, 0);
   EXPECT_EQ(changes.at(3).value, u"Sexy Boy"_s);
+
+}
+
+namespace {
+
+// A release with two discs of four tracks, the tracks of disc 2 are 2:00, 3:00, 4:00 and 5:00 long.
+TagSourceSearch::Release TwoDiscRelease() {
+
+  TagSourceSearch::Release release;
+  release.title = u"Future Sounds"_s;
+  release.disc_count = 2;
+  for (int disc = 1; disc <= 2; ++disc) {
+    for (int track = 1; track <= 4; ++track) {
+      TagSourceSearch::Track t;
+      t.disc = disc;
+      t.track = track;
+      t.title = u"Title %1-%2"_s.arg(disc).arg(track);
+      t.length_msec = (disc == 1 ? 60 : 60 + track * 60) * 1000LL;
+      release.tracks << t;
+    }
+  }
+  return release;
+
+}
+
+// The four files of disc 2, in the order 3, 1, 4, 2, with or without disc tag.
+void SetDisc2Files(TagTableModel *model, const bool disc_tag) {
+
+  SongList songs;
+  for (const int track : {3, 1, 4, 2}) {
+    Song song;
+    song.set_url(QUrl::fromLocalFile(u"/music/Future Sounds/Artist - Future Sounds CD 2 - %1 - Title.mp3"_s.arg(track, 2, 10, QLatin1Char('0'))));
+    song.set_track(track);
+    if (disc_tag) song.set_disc(2);
+    song.set_length_nanosec((60 + track * 60) * 1000000000LL);
+    song.set_valid(true);
+    songs << song;
+  }
+  model->SetSongs(songs);
+
+}
+
+}  // namespace
+
+TEST(TagSourceSearchTest, DiscFromPath) {
+
+  EXPECT_EQ(TagSourceDialog::DiscFromPath(u"/music/Future Trance Vol. 59 CD 2 - 16 - Title.mp3"_s), 2);
+  EXPECT_EQ(TagSourceDialog::DiscFromPath(u"/music/Album CD2/01 - Title.mp3"_s), 2);
+  EXPECT_EQ(TagSourceDialog::DiscFromPath(u"/music/Album/Disc 3/01 - Title.mp3"_s), 3);
+  EXPECT_EQ(TagSourceDialog::DiscFromPath(u"/music/Album/cd-02/01.flac"_s), 2);
+  EXPECT_EQ(TagSourceDialog::DiscFromPath(u"/music/Disco 2000/01 - Title.mp3"_s), 0);
+  EXPECT_EQ(TagSourceDialog::DiscFromPath(u"/music/Album/01 - Title.mp3"_s), 0);
+
+}
+
+TEST(TagSourceSearchTest, TwoDiscsOnlySecondDiscWithDiscTag) {
+
+  TagTableModel model;
+  SetDisc2Files(&model, true);
+  const QList<int> rows = {0, 1, 2, 3};
+  const TagSourceSearch::Release release = TwoDiscRelease();
+
+  EXPECT_EQ(TagSourceDialog::TrackIndices(release, 2), QList<int>({4, 5, 6, 7}));
+  EXPECT_EQ(TagSourceDialog::TrackIndices(release, 0).count(), 8);
+  EXPECT_EQ(TagSourceDialog::DetectDisc(&model, rows, release), 2);
+
+  // With all discs, the disc tags put the files on disc 2: track 2-1 is file 1, 2-2 file 3, 2-3 file 0, 2-4 file 2.
+  const TagSourceDialog::Assignment all = TagSourceDialog::AssignByTrackNumber(&model, rows, release, 0);
+  EXPECT_EQ(all.track_rows, QList<int>({-1, -1, -1, -1, 1, 3, 0, 2}));
+  EXPECT_TRUE(all.unassigned.isEmpty());
+
+  const TagSourceDialog::Assignment disc2 = TagSourceDialog::AssignByTrackNumber(&model, rows, release, 2);
+  EXPECT_EQ(disc2.track_rows, all.track_rows);
+
+  // Only the tracks of disc 2 get tags, with disc number 2.
+  const QList<TagTableModel::Change> changes = TagSourceDialog::ChangesForRelease(release, disc2.track_rows, QStringList() << u"title"_s << u"disc"_s);
+  ASSERT_EQ(changes.count(), 8);
+  EXPECT_EQ(changes.at(0).row, 1);
+  EXPECT_EQ(changes.at(0).value, u"Title 2-1"_s);
+  EXPECT_EQ(changes.at(1).field, u"disc"_s);
+  EXPECT_EQ(changes.at(1).value, u"2"_s);
+
+}
+
+TEST(TagSourceSearchTest, TwoDiscsOnlySecondDiscWithoutDiscTag) {
+
+  TagTableModel model;
+  SetDisc2Files(&model, false);
+  const QList<int> rows = {0, 1, 2, 3};
+  const TagSourceSearch::Release release = TwoDiscRelease();
+
+  // Without disc tags the disc is taken from "CD 2" in the file names.
+  EXPECT_EQ(TagSourceDialog::DetectDisc(&model, rows, release), 2);
+
+  // With all discs, files without disc tag are on disc 1.
+  const TagSourceDialog::Assignment all = TagSourceDialog::AssignByTrackNumber(&model, rows, release, 0);
+  EXPECT_EQ(all.track_rows, QList<int>({1, 3, 0, 2, -1, -1, -1, -1}));
+
+  // With disc 2, the files get the tracks of disc 2.
+  const TagSourceDialog::Assignment by_track = TagSourceDialog::AssignByTrackNumber(&model, rows, release, 2);
+  EXPECT_EQ(by_track.track_rows, QList<int>({-1, -1, -1, -1, 1, 3, 0, 2}));
+  EXPECT_EQ(by_track.assigned_count(), 4);
+
+  // In order of the file names, which have the track numbers.
+  const TagSourceDialog::Assignment in_order = TagSourceDialog::AssignInOrder(&model, rows, release, 2);
+  EXPECT_EQ(in_order.track_rows, by_track.track_rows);
+
+  // By length, globally: the lengths of the files match the tracks of disc 2 exactly.
+  const TagSourceDialog::Assignment by_length = TagSourceDialog::AssignByDuration(&model, rows, release, 2);
+  EXPECT_EQ(by_length.track_rows, by_track.track_rows);
+
+  // By length over all discs, the tracks of disc 1 (1:00) are worse than those of disc 2.
+  const TagSourceDialog::Assignment by_length_all = TagSourceDialog::AssignByDuration(&model, rows, release, 0);
+  EXPECT_EQ(by_length_all.track_rows, by_track.track_rows);
+
+}
+
+TEST(TagSourceSearchTest, DetectDiscUnclear) {
+
+  TagTableModel model;
+  SongList songs;
+  for (int i = 0; i < 6; ++i) {
+    Song song;
+    song.set_url(QUrl::fromLocalFile(u"/music/Album/%1.mp3"_s.arg(i)));
+    song.set_track(i + 1);
+    song.set_disc(1);
+    song.set_valid(true);
+    songs << song;
+  }
+  model.SetSongs(songs);
+  const TagSourceSearch::Release release = TwoDiscRelease();
+
+  // Disc 1 has only four tracks for six files.
+  EXPECT_EQ(TagSourceDialog::DetectDisc(&model, {0, 1, 2, 3, 4, 5}, release), 0);
+  // Four files with disc tag 1 fit on disc 1.
+  EXPECT_EQ(TagSourceDialog::DetectDisc(&model, {0, 1, 2, 3}, release), 1);
+
+  // Files without a matching track get the free tracks of the disc in order, the rest gets no track.
+  const TagSourceDialog::Assignment assignment = TagSourceDialog::AssignByTrackNumber(&model, {0, 1, 2, 3, 4, 5}, release, 2);
+  EXPECT_EQ(assignment.track_rows, QList<int>({-1, -1, -1, -1, 0, 1, 2, 3}));
+  EXPECT_EQ(assignment.unassigned, QList<int>({4, 5}));
+
+}
+
+TEST(TagSourceSearchTest, DialogAssignsSecondDisc) {
+
+  TagTableModel model;
+  SetDisc2Files(&model, false);
+  QNetworkAccessManager network;
+  TagSourceDialog dialog(&network, &model, {0, 1, 2, 3});
+
+  TagSourceSearch::Release release = TwoDiscRelease();
+  ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "ReleaseLoaded", Qt::DirectConnection, Q_ARG(TagSourceSearch::Release, release), Q_ARG(QString, QString())));
+
+  // Disc 2 is chosen from the file names, only its four tracks are shown, with the files by track number.
+  QComboBox *combobox_disc = nullptr;
+  for (QComboBox *combobox : dialog.findChildren<QComboBox*>()) {
+    if (combobox->findData(2) >= 0) combobox_disc = combobox;
+  }
+  ASSERT_NE(combobox_disc, nullptr);
+  EXPECT_EQ(combobox_disc->currentData().toInt(), 2);
+  QTreeWidget *tree = nullptr;
+  for (QTreeWidget *t : dialog.findChildren<QTreeWidget*>()) {
+    if (t->dragEnabled()) tree = t;
+  }
+  ASSERT_NE(tree, nullptr);
+  ASSERT_EQ(tree->topLevelItemCount(), 4);
+  EXPECT_EQ(tree->topLevelItem(0)->text(1), u"2-1"_s);
+
+  QList<TagTableModel::Change> changes = dialog.Changes();
+  const auto title_of = [&changes](const int row) {
+    for (const TagTableModel::Change &change : std::as_const(changes)) {
+      if (change.row == row && change.field == u"title"_s) return change.value;
+    }
+    return QString();
+  };
+  EXPECT_EQ(title_of(1), u"Title 2-1"_s);
+  EXPECT_EQ(title_of(0), u"Title 2-3"_s);
+
+  // Moving the last file down is not possible, moving the first file down swaps it with the second.
+  tree->setCurrentItem(tree->topLevelItem(0));
+  ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "MoveDown", Qt::DirectConnection));
+  changes = dialog.Changes();
+  EXPECT_EQ(title_of(1), u"Title 2-2"_s);
+  EXPECT_EQ(title_of(3), u"Title 2-1"_s);
+
+  // With all discs, a file can be moved into an empty track.
+  combobox_disc->setCurrentIndex(combobox_disc->findData(0));
+  ASSERT_EQ(tree->topLevelItemCount(), 8);
+  // Without disc tags the files get the tracks of disc 1 by track number.
+  changes = dialog.Changes();
+  EXPECT_EQ(title_of(1), u"Title 1-1"_s);
+  tree->setCurrentItem(tree->topLevelItem(3));
+  ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "MoveDown", Qt::DirectConnection));
+  changes = dialog.Changes();
+  EXPECT_EQ(title_of(2), u"Title 2-1"_s);
+  EXPECT_TRUE(dialog.Changes().count() > 0);
+
+  // Matching by length puts all files on disc 2.
+  ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "MatchByDuration", Qt::DirectConnection));
+  changes = dialog.Changes();
+  EXPECT_EQ(title_of(1), u"Title 2-1"_s);
+  EXPECT_EQ(title_of(2), u"Title 2-4"_s);
 
 }

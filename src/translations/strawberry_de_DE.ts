@@ -9067,20 +9067,76 @@ Möchten Sie wirklich fortfahren?</translation>
       <translation>Kein Cover</translation>
     </message>
     <message>
-      <source>%1 files, %2 tracks.</source>
-      <translation>%1 Dateien, %2 Titel.</translation>
-    </message>
-    <message>
-      <source>The release has fewer tracks than files are selected, the files without a track are not changed.</source>
-      <translation>Die Veröffentlichung hat weniger Titel als Dateien ausgewählt sind, Dateien ohne Titel werden nicht geändert.</translation>
-    </message>
-    <message>
       <source>Match by length</source>
       <translation>Nach Länge zuordnen</translation>
     </message>
     <message>
-      <source>Drag the files to change which track they get.</source>
-      <translation>Dateien ziehen, um zu ändern, welchen Titel sie bekommen.</translation>
+      <source>Tracks of:</source>
+      <translation>Titel von:</translation>
+    </message>
+    <message>
+      <source>Swaps the file of the selected line with the line above, also with a track without a file.</source>
+      <translation>Tauscht die Datei der ausgewählten Zeile mit der Zeile darüber, auch mit einem Titel ohne Datei.</translation>
+    </message>
+    <message>
+      <source>Swaps the file of the selected line with the line below, also with a track without a file.</source>
+      <translation>Tauscht die Datei der ausgewählten Zeile mit der Zeile darunter, auch mit einem Titel ohne Datei.</translation>
+    </message>
+    <message>
+      <source>Assigns each file the track with the same disc and track number.</source>
+      <translation>Ordnet jeder Datei den Titel mit derselben CD- und Titelnummer zu.</translation>
+    </message>
+    <message>
+      <source>Assigns the files sorted by file name to the shown tracks in order.</source>
+      <translation>Ordnet die nach Dateinamen sortierten Dateien der Reihe nach den angezeigten Titeln zu.</translation>
+    </message>
+    <message>
+      <source>Assigns the files to the shown tracks with the closest lengths.</source>
+      <translation>Ordnet die Dateien den angezeigten Titeln mit der ähnlichsten Länge zu.</translation>
+    </message>
+    <message>
+      <source>Only the tracks of this disc are shown and assigned, for example when only the files of the second disc are selected.</source>
+      <translation>Nur die Titel dieser CD werden angezeigt und zugeordnet, zum Beispiel wenn nur die Dateien der zweiten CD ausgewählt sind.</translation>
+    </message>
+    <message>
+      <source>Drag a file onto another track to swap their files.</source>
+      <translation>Eine Datei auf einen anderen Titel ziehen, um ihre Dateien zu tauschen.</translation>
+    </message>
+    <message>
+      <source>The selected files belong to disc %1, only its tracks are shown.</source>
+      <translation>Die ausgewählten Dateien gehören zu CD %1, nur deren Titel werden angezeigt.</translation>
+    </message>
+    <message>
+      <source>All discs</source>
+      <translation>Alle CDs</translation>
+    </message>
+    <message>
+      <source>Disc %1</source>
+      <translation>CD %1</translation>
+    </message>
+    <message>
+      <source>Select a release first.</source>
+      <translation>Bitte zuerst eine Veröffentlichung auswählen.</translation>
+    </message>
+    <message>
+      <source>Matched by track number:</source>
+      <translation>Nach Titelnummer zugeordnet:</translation>
+    </message>
+    <message>
+      <source>Matched in order:</source>
+      <translation>Der Reihe nach zugeordnet:</translation>
+    </message>
+    <message>
+      <source>Matched by length:</source>
+      <translation>Nach Länge zugeordnet:</translation>
+    </message>
+    <message>
+      <source>%1 of %2 files have a track.</source>
+      <translation>%1 von %2 Dateien haben einen Titel.</translation>
+    </message>
+    <message>
+      <source>The files without a track are not changed.</source>
+      <translation>Dateien ohne Titel werden nicht geändert.</translation>
     </message>
   </context>
   <context>

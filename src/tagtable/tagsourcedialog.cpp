@@ -40,6 +40,11 @@
 #include <QSet>
 #include <QTime>
 #include <QDropEvent>
+#include <QFileInfo>
+#include <QDir>
+#include <QRegularExpression>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <functional>
 #include <limits>
 
@@ -51,6 +56,10 @@ namespace {
 
 constexpr char kSettingsGroup[] = "TagTableSources";
 constexpr int kCoverSize = 140;
+// The data of the items of the assignment: the row of the file, the index of the track, the index in the files without a track.
+constexpr int kRowRole = Qt::UserRole;
+constexpr int kTrackRole = Qt::UserRole + 1;
+constexpr int kUnassignedRole = Qt::UserRole + 2;
 
 QString PrettyLength(const qint64 msec) {
   if (msec <= 0) return QString();
@@ -58,7 +67,7 @@ QString PrettyLength(const qint64 msec) {
   return u"%1:%2"_s.arg(static_cast<int>(seconds / 60)).arg(static_cast<int>(seconds % 60), 2, 10, QLatin1Char('0'));
 }
 
-// A tree where the files can be reordered with drag and drop, after a drop the files are read again in their new order.
+// A tree where a file can be dragged onto another track or file, their files are swapped.
 class AssignmentTree : public QTreeWidget {
  public:
   explicit AssignmentTree(QWidget *parent) : QTreeWidget(parent) {
@@ -68,19 +77,36 @@ class AssignmentTree : public QTreeWidget {
     setAcceptDrops(true);
     setDropIndicatorShown(true);
   }
-  std::function<void()> dropped;
+  std::function<void(QTreeWidgetItem *source, QTreeWidgetItem *target)> dropped;
 
  protected:
   void dropEvent(QDropEvent *e) override {
-    // Only moving between items is allowed, not dropping onto an item, which would make it a child.
-    if (dropIndicatorPosition() == QAbstractItemView::OnItem) {
-      e->ignore();
-      return;
-    }
-    QTreeWidget::dropEvent(e);
-    if (dropped) dropped();
+    // The items are not moved by the tree, the files of the dragged item and the item below the mouse are swapped instead.
+    QTreeWidgetItem *source = currentItem();
+    QTreeWidgetItem *target = itemAt(e->position().toPoint());
+    e->ignore();
+    stopAutoScroll();
+    if (source && target && source != target && dropped) dropped(source, target);
   }
 };
+
+QString FilePath(const TagTableModel *model, const int row) {
+  return model->entry(row).current.url().toLocalFile();
+}
+
+// Puts the rows into the free slots of the tracks in order, the rows without a free track are not assigned.
+void FillFreeTracks(TagSourceDialog::Assignment *assignment, const QList<int> &track_indices, const QList<int> &rows) {
+  qsizetype next = 0;
+  for (const int row : rows) {
+    while (next < track_indices.count() && assignment->track_rows.at(track_indices.at(next)) >= 0) ++next;
+    if (next < track_indices.count()) {
+      assignment->track_rows[track_indices.at(next)] = row;
+    }
+    else {
+      assignment->unassigned << row;
+    }
+  }
+}
 
 }  // namespace
 
@@ -89,7 +115,8 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
       search_(new TagSourceSearch(network, this)),
       model_(model),
       rows_(rows),
-      ordered_rows_(DefaultOrder(model, rows)),
+      disc_(0),
+      match_method_(MatchMethod::TrackNumber),
       release_loaded_(false),
       combobox_source_(new QComboBox(this)),
       lineedit_artist_(new QLineEdit(this)),
@@ -99,6 +126,8 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
       lineedit_discogs_token_(new QLineEdit(this)),
       label_discogs_hint_(new QLabel(tr("A Discogs personal access token is needed, it can be created on discogs.com under Settings - Developers."), this)),
       tree_releases_(new QTreeWidget(this)),
+      label_disc_(new QLabel(tr("Tracks of:"), this)),
+      combobox_disc_(new QComboBox(this)),
       tree_assignment_(new AssignmentTree(this)),
       checkbox_cover_(new QCheckBox(tr("Apply the cover"), this)),
       checkbox_embed_cover_(new QCheckBox(tr("Embed the cover in the files"), this)),
@@ -158,9 +187,17 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   QPushButton *button_match_track = new QPushButton(tr("Match by track number"), this);
   QPushButton *button_match_order = new QPushButton(tr("Match in order"), this);
   QPushButton *button_match_duration = new QPushButton(tr("Match by length"), this);
+  button_up->setToolTip(tr("Swaps the file of the selected line with the line above, also with a track without a file."));
+  button_down->setToolTip(tr("Swaps the file of the selected line with the line below, also with a track without a file."));
+  button_match_track->setToolTip(tr("Assigns each file the track with the same disc and track number."));
+  button_match_order->setToolTip(tr("Assigns the files sorted by file name to the shown tracks in order."));
+  button_match_duration->setToolTip(tr("Assigns the files to the shown tracks with the closest lengths."));
+  combobox_disc_->setToolTip(tr("Only the tracks of this disc are shown and assigned, for example when only the files of the second disc are selected."));
   order_layout->addWidget(button_up);
   order_layout->addWidget(button_down);
   order_layout->addStretch();
+  order_layout->addWidget(label_disc_);
+  order_layout->addWidget(combobox_disc_);
   order_layout->addWidget(button_match_track);
   order_layout->addWidget(button_match_order);
   order_layout->addWidget(button_match_duration);
@@ -227,8 +264,18 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   QObject::connect(button_match_track, &QPushButton::clicked, this, &TagSourceDialog::MatchByTrackNumber);
   QObject::connect(button_match_order, &QPushButton::clicked, this, &TagSourceDialog::MatchInOrder);
   QObject::connect(button_match_duration, &QPushButton::clicked, this, &TagSourceDialog::MatchByDuration);
-  static_cast<AssignmentTree*>(tree_assignment_)->dropped = [this]() { AssignmentDropped(); };
-  tree_assignment_->setToolTip(tr("Drag the files to change which track they get."));
+  QObject::connect(combobox_disc_, &QComboBox::currentIndexChanged, this, &TagSourceDialog::DiscChanged);
+  static_cast<AssignmentTree*>(tree_assignment_)->dropped = [this](QTreeWidgetItem *source, QTreeWidgetItem *target) {
+    // The items are rebuilt after the drop event, not while the tree still handles it.
+    const int source_index = tree_assignment_->indexOfTopLevelItem(source);
+    const int target_index = tree_assignment_->indexOfTopLevelItem(target);
+    QTimer::singleShot(0, this, [this, source_index, target_index]() {
+      SwapItems(tree_assignment_->topLevelItem(source_index), tree_assignment_->topLevelItem(target_index));
+      UpdateAssignment();
+      tree_assignment_->setCurrentItem(tree_assignment_->topLevelItem(target_index));
+    });
+  };
+  tree_assignment_->setToolTip(tr("Drag a file onto another track to swap their files."));
   QObject::connect(checkbox_cover_, &QCheckBox::toggled, checkbox_embed_cover_, &QCheckBox::setEnabled);
   QObject::connect(checkbox_cover_, &QCheckBox::toggled, checkbox_cover_file_, &QCheckBox::setEnabled);
   QObject::connect(button_box_, &QDialogButtonBox::accepted, this, &TagSourceDialog::accept);
@@ -236,6 +283,7 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
 
   LoadSettings();
   SourceChanged();
+  UpdateDiscs();
   UpdateAssignment();
 
 }
@@ -328,6 +376,7 @@ void TagSourceDialog::Search() {
   release_loaded_ = false;
   cover_data_.clear();
   label_cover_->clear();
+  UpdateDiscs();
   UpdateAssignment();
   button_search_->setEnabled(false);
   label_status_->setText(tr("Searching..."));
@@ -379,6 +428,7 @@ void TagSourceDialog::ReleaseSelected() {
   cover_data_.clear();
   cover_mimetype_.clear();
   label_cover_->clear();
+  UpdateDiscs();
   UpdateAssignment();
   label_status_->setText(tr("Loading the tracks..."));
   search_->LoadRelease(release_);
@@ -394,7 +444,17 @@ void TagSourceDialog::ReleaseLoaded(const TagSourceSearch::Release &release, con
 
   release_ = release;
   release_loaded_ = true;
-  UpdateAssignment();
+  UpdateDiscs();
+  // With only the files of one disc of a release with several discs selected, only the tracks of that disc are shown.
+  QString message;
+  const int disc = DetectDisc(model_, rows_, release_);
+  if (disc > 0) {
+    const QSignalBlocker blocker(combobox_disc_);
+    combobox_disc_->setCurrentIndex(std::max(0, combobox_disc_->findData(disc)));
+    disc_ = combobox_disc_->currentData().toInt();
+    message = tr("The selected files belong to disc %1, only its tracks are shown.").arg(disc_);
+  }
+  ApplyMatch(MatchMethod::TrackNumber, message);
 
   if (release.cover_url.isValid() && !release.cover_url.isEmpty()) {
     label_cover_->setText(tr("Loading the cover..."));
@@ -458,11 +518,158 @@ QList<int> TagSourceDialog::DefaultOrder(const TagTableModel *model, const QList
 
 }
 
-QList<TagTableModel::Change> TagSourceDialog::ChangesForRelease(const TagSourceSearch::Release &release, const QList<int> &ordered_rows, const QStringList &fields) {
+int TagSourceDialog::Assignment::assigned_count() const {
+  return static_cast<int>(std::count_if(track_rows.begin(), track_rows.end(), [](const int row) { return row >= 0; }));
+}
+
+QList<int> TagSourceDialog::TrackIndices(const TagSourceSearch::Release &release, const int disc) {
+
+  QList<int> indices;
+  for (int i = 0; i < release.tracks.count(); ++i) {
+    if (disc <= 0 || release.tracks.at(i).disc == disc) indices << i;
+  }
+  return indices;
+
+}
+
+int TagSourceDialog::DiscFromPath(const QString &path) {
+
+  // "CD 2", "CD2", "cd-02", "Disc 2", "Disk 2", but not "Disco 2" or "MCD 2".
+  static const QRegularExpression regex(u"(?<![\\p{L}\\d])(?:cd|disc|disk)\\s*[-_.]?\\s*(\\d{1,2})(?!\\d)"_s, QRegularExpression::CaseInsensitiveOption);
+
+  // The file name first, then the directory and its parent.
+  const QFileInfo fileinfo(path);
+  QStringList names = QStringList() << fileinfo.completeBaseName();
+  QDir dir = fileinfo.dir();
+  for (int i = 0; i < 2 && !dir.dirName().isEmpty(); ++i) {
+    names << dir.dirName();
+    if (!dir.cdUp()) break;
+  }
+  for (const QString &name : std::as_const(names)) {
+    const QRegularExpressionMatch match = regex.match(name);
+    if (match.hasMatch()) return match.captured(1).toInt();
+  }
+  return 0;
+
+}
+
+int TagSourceDialog::DetectDisc(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release) {
+
+  if (release.disc_count <= 1 || rows.isEmpty()) return 0;
+
+  // The disc must exist in the release and have enough tracks for the files.
+  const auto fits = [&release, &rows](const int disc) {
+    return disc > 0 && TrackIndices(release, disc).count() >= rows.count();
+  };
+  // The value when it is the same for all files, or 0.
+  const auto same = [model, &rows](const std::function<int(int row)> &value) {
+    const int first = value(rows.first());
+    for (const int row : rows) {
+      if (value(row) != first) return 0;
+    }
+    return std::max(first, 0);
+  };
+
+  const int tag_disc = same([model](const int row) { return model->entry(row).current.disc(); });
+  // A disc tag 1 is often set for the files of all discs, so the file names are checked before.
+  if (tag_disc > 1 && fits(tag_disc)) return tag_disc;
+  const int path_disc = same([model](const int row) { return DiscFromPath(FilePath(model, row)); });
+  if (fits(path_disc)) return path_disc;
+  if (fits(tag_disc)) return tag_disc;
+  return 0;
+
+}
+
+TagSourceDialog::Assignment TagSourceDialog::AssignByTrackNumber(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc) {
+
+  Assignment assignment;
+  assignment.track_rows = QList<int>(release.tracks.count(), -1);
+  const QList<int> track_indices = TrackIndices(release, disc);
+
+  QList<int> unmatched;
+  for (const int row : DefaultOrder(model, rows)) {
+    const Song &song = model->entry(row).current;
+    bool matched = false;
+    if (song.track() > 0) {
+      for (const int i : track_indices) {
+        const TagSourceSearch::Track &track = release.tracks.at(i);
+        if (assignment.track_rows.at(i) >= 0 || track.track != song.track()) continue;
+        // With one disc shown, or a release with one disc, only the track numbers are compared, files without disc tag are on disc 1.
+        if (disc <= 0 && release.disc_count > 1 && track.disc != std::max(song.disc(), 1)) continue;
+        assignment.track_rows[i] = row;
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) unmatched << row;
+  }
+  FillFreeTracks(&assignment, track_indices, unmatched);
+  return assignment;
+
+}
+
+TagSourceDialog::Assignment TagSourceDialog::AssignInOrder(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc) {
+
+  QList<int> ordered = rows;
+  std::stable_sort(ordered.begin(), ordered.end(), [model](const int a, const int b) {
+    return FilePath(model, a).compare(FilePath(model, b), Qt::CaseInsensitive) < 0;
+  });
+
+  Assignment assignment;
+  assignment.track_rows = QList<int>(release.tracks.count(), -1);
+  FillFreeTracks(&assignment, TrackIndices(release, disc), ordered);
+  return assignment;
+
+}
+
+TagSourceDialog::Assignment TagSourceDialog::AssignByDuration(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc) {
+
+  Assignment assignment;
+  assignment.track_rows = QList<int>(release.tracks.count(), -1);
+  const QList<int> track_indices = TrackIndices(release, disc);
+  const QList<int> ordered = DefaultOrder(model, rows);
+
+  // All pairs of a file and a track with a length, the pairs with the smallest differences are taken first.
+  struct Pair {
+    qint64 difference;
+    int file;
+    int track;
+  };
+  QList<Pair> pairs;
+  for (int f = 0; f < ordered.count(); ++f) {
+    const qint64 length_msec = model->entry(ordered.at(f)).current.length_nanosec() / 1000000;
+    if (length_msec <= 0) continue;
+    for (const int i : track_indices) {
+      const qint64 track_length_msec = release.tracks.at(i).length_msec;
+      if (track_length_msec <= 0) continue;
+      pairs << Pair{std::abs(length_msec - track_length_msec), f, i};
+    }
+  }
+  std::stable_sort(pairs.begin(), pairs.end(), [](const Pair &a, const Pair &b) { return a.difference < b.difference; });
+
+  QList<bool> file_assigned(ordered.count(), false);
+  for (const Pair &pair : std::as_const(pairs)) {
+    if (file_assigned.at(pair.file) || assignment.track_rows.at(pair.track) >= 0) continue;
+    assignment.track_rows[pair.track] = ordered.at(pair.file);
+    file_assigned[pair.file] = true;
+  }
+
+  // The files without a length get the remaining tracks.
+  QList<int> remaining;
+  for (int f = 0; f < ordered.count(); ++f) {
+    if (!file_assigned.at(f)) remaining << ordered.at(f);
+  }
+  FillFreeTracks(&assignment, track_indices, remaining);
+  return assignment;
+
+}
+
+QList<TagTableModel::Change> TagSourceDialog::ChangesForRelease(const TagSourceSearch::Release &release, const QList<int> &track_rows, const QStringList &fields) {
 
   QList<TagTableModel::Change> changes;
-  for (int i = 0; i < ordered_rows.count() && i < release.tracks.count(); ++i) {
-    const int row = ordered_rows.at(i);
+  for (int i = 0; i < track_rows.count() && i < release.tracks.count(); ++i) {
+    const int row = track_rows.at(i);
+    if (row < 0) continue;
     const TagSourceSearch::Track &track = release.tracks.at(i);
     const auto add = [&](const QString &field, const QString &value) {
       if (fields.contains(field)) changes << TagTableModel::Change{row, field, value};
@@ -484,7 +691,86 @@ QList<TagTableModel::Change> TagSourceDialog::ChangesForRelease(const TagSourceS
 QList<TagTableModel::Change> TagSourceDialog::Changes() const {
 
   if (!release_loaded_) return QList<TagTableModel::Change>();
-  return ChangesForRelease(release_, ordered_rows_, SelectedFields());
+  return ChangesForRelease(release_, assignment_.track_rows, SelectedFields());
+
+}
+
+void TagSourceDialog::UpdateDiscs() {
+
+  // The disc selection is only shown for releases with several discs.
+  const QSignalBlocker blocker(combobox_disc_);
+  combobox_disc_->clear();
+  disc_ = 0;
+  QList<int> discs;
+  if (release_loaded_ && release_.disc_count > 1) {
+    for (const TagSourceSearch::Track &track : std::as_const(release_.tracks)) {
+      if (track.disc > 0 && !discs.contains(track.disc)) discs << track.disc;
+    }
+    std::sort(discs.begin(), discs.end());
+  }
+  combobox_disc_->addItem(tr("All discs"), 0);
+  for (const int disc : std::as_const(discs)) {
+    combobox_disc_->addItem(tr("Disc %1").arg(disc), disc);
+  }
+  label_disc_->setVisible(discs.count() > 1);
+  combobox_disc_->setVisible(discs.count() > 1);
+
+}
+
+void TagSourceDialog::DiscChanged() {
+
+  disc_ = combobox_disc_->currentData().toInt();
+  if (!release_loaded_) return;
+  // The files are assigned again with the last method, only to the tracks of the disc.
+  ApplyMatch(match_method_);
+
+}
+
+void TagSourceDialog::ApplyMatch(const MatchMethod method, const QString &message) {
+
+  if (!release_loaded_) {
+    label_status_->setText(tr("Select a release first."));
+    return;
+  }
+
+  match_method_ = method;
+  QString prefix;
+  switch (method) {
+    case MatchMethod::TrackNumber:
+      assignment_ = AssignByTrackNumber(model_, rows_, release_, disc_);
+      prefix = tr("Matched by track number:");
+      break;
+    case MatchMethod::Order:
+      assignment_ = AssignInOrder(model_, rows_, release_, disc_);
+      prefix = tr("Matched in order:");
+      break;
+    case MatchMethod::Duration:
+      assignment_ = AssignByDuration(model_, rows_, release_, disc_);
+      prefix = tr("Matched by length:");
+      break;
+  }
+  UpdateAssignment();
+  // The first assigned track is shown.
+  for (int i = 0; i < tree_assignment_->topLevelItemCount(); ++i) {
+    if (tree_assignment_->topLevelItem(i)->data(0, kRowRole).toInt() >= 0) {
+      tree_assignment_->scrollToItem(tree_assignment_->topLevelItem(i), QAbstractItemView::PositionAtTop);
+      break;
+    }
+  }
+
+  QString status = prefix + u' ' + AssignmentStatus();
+  if (!message.isEmpty()) status = message + u' ' + status;
+  label_status_->setText(status);
+
+}
+
+QString TagSourceDialog::AssignmentStatus() const {
+
+  QString status = tr("%1 of %2 files have a track.").arg(assignment_.assigned_count()).arg(rows_.count());
+  if (!assignment_.unassigned.isEmpty()) {
+    status += u' ' + tr("The files without a track are not changed.");
+  }
+  return status;
 
 }
 
@@ -493,134 +779,121 @@ void TagSourceDialog::UpdateAssignment() {
   const int current = tree_assignment_->currentItem() ? tree_assignment_->indexOfTopLevelItem(tree_assignment_->currentItem()) : -1;
   tree_assignment_->clear();
 
-  const int count = std::max(static_cast<int>(ordered_rows_.count()), release_loaded_ ? static_cast<int>(release_.tracks.count()) : 0);
-  for (int i = 0; i < count; ++i) {
+  if (!release_loaded_) {
+    assignment_ = Assignment();
+    assignment_.unassigned = DefaultOrder(model_, rows_);
+  }
+
+  const auto add_item = [this](const int row, const int track_index, const int unassigned_index) {
     QTreeWidgetItem *item = new QTreeWidgetItem(tree_assignment_);
-    item->setData(0, Qt::UserRole, -1);
+    item->setData(0, kRowRole, row);
+    item->setData(0, kTrackRole, track_index);
+    item->setData(0, kUnassignedRole, unassigned_index);
     item->setFlags((item->flags() | Qt::ItemIsDropEnabled) & ~Qt::ItemIsDragEnabled);
-    if (i < ordered_rows_.count()) {
-      const int row = ordered_rows_.at(i);
+    if (row >= 0) {
       item->setText(0, model_->Value(row, u"filename"_s) + u'.' + TagTableModel::Extension(model_->entry(row).current));
-      item->setData(0, Qt::UserRole, row);
+      item->setToolTip(0, FilePath(model_, row));
       item->setFlags(item->flags() | Qt::ItemIsDragEnabled);
     }
-    if (release_loaded_ && i < release_.tracks.count()) {
-      const TagSourceSearch::Track &track = release_.tracks.at(i);
+    if (track_index >= 0) {
+      const TagSourceSearch::Track &track = release_.tracks.at(track_index);
       item->setText(1, release_.disc_count > 1 ? u"%1-%2"_s.arg(track.disc).arg(track.track) : QString::number(track.track));
       item->setText(2, track.title);
       item->setText(3, track.artist);
       item->setText(4, PrettyLength(track.length_msec));
     }
+  };
+
+  // The tracks of the shown disc with their files, then the files without a track.
+  if (release_loaded_) {
+    for (const int i : TrackIndices(release_, disc_)) {
+      add_item(assignment_.track_rows.value(i, -1), i, -1);
+    }
   }
+  for (int i = 0; i < assignment_.unassigned.count(); ++i) {
+    add_item(assignment_.unassigned.at(i), -1, i);
+  }
+
   if (current >= 0 && current < tree_assignment_->topLevelItemCount()) {
     tree_assignment_->setCurrentItem(tree_assignment_->topLevelItem(current));
   }
 
-  if (release_loaded_) {
-    QString status = tr("%1 files, %2 tracks.").arg(ordered_rows_.count()).arg(release_.tracks.count());
-    if (release_.tracks.count() < ordered_rows_.count()) {
-      status += u' ' + tr("The release has fewer tracks than files are selected, the files without a track are not changed.");
-    }
-    label_status_->setText(status);
-  }
+  if (release_loaded_) label_status_->setText(AssignmentStatus());
   button_box_->button(QDialogButtonBox::Ok)->setEnabled(release_loaded_);
 
 }
 
-void TagSourceDialog::MoveUp() {
+void TagSourceDialog::SwapItems(QTreeWidgetItem *item1, QTreeWidgetItem *item2) {
+
+  if (!release_loaded_ || !item1 || !item2 || item1 == item2) return;
+
+  const int row1 = item1->data(0, kRowRole).toInt();
+  const int row2 = item2->data(0, kRowRole).toInt();
+  if (row1 < 0 && row2 < 0) return;
+
+  int track1 = item1->data(0, kTrackRole).toInt();
+  int track2 = item2->data(0, kTrackRole).toInt();
+  int unassigned1 = item1->data(0, kUnassignedRole).toInt();
+  int unassigned2 = item2->data(0, kUnassignedRole).toInt();
+
+  if (track1 >= 0 && track2 >= 0) {
+    assignment_.track_rows.swapItemsAt(track1, track2);
+  }
+  else if (unassigned1 >= 0 && unassigned2 >= 0) {
+    assignment_.unassigned.swapItemsAt(unassigned1, unassigned2);
+  }
+  else {
+    // A track and a file without a track, the file of the track becomes a file without a track.
+    if (track1 < 0) {
+      std::swap(track1, track2);
+      std::swap(unassigned1, unassigned2);
+    }
+    const int track_row = assignment_.track_rows.at(track1);
+    assignment_.track_rows[track1] = assignment_.unassigned.at(unassigned2);
+    if (track_row >= 0) {
+      assignment_.unassigned[unassigned2] = track_row;
+    }
+    else {
+      assignment_.unassigned.removeAt(unassigned2);
+    }
+  }
+
+}
+
+void TagSourceDialog::MoveCurrent(const int offset) {
 
   QTreeWidgetItem *item = tree_assignment_->currentItem();
   if (!item) return;
   const int i = tree_assignment_->indexOfTopLevelItem(item);
-  if (i <= 0 || i >= ordered_rows_.count()) return;
-  ordered_rows_.swapItemsAt(i, i - 1);
+  const int j = i + offset;
+  if (i < 0 || j < 0 || j >= tree_assignment_->topLevelItemCount()) return;
+  SwapItems(item, tree_assignment_->topLevelItem(j));
   UpdateAssignment();
-  tree_assignment_->setCurrentItem(tree_assignment_->topLevelItem(i - 1));
+  if (j < tree_assignment_->topLevelItemCount()) {
+    tree_assignment_->setCurrentItem(tree_assignment_->topLevelItem(j));
+    tree_assignment_->scrollToItem(tree_assignment_->topLevelItem(j));
+  }
 
+}
+
+void TagSourceDialog::MoveUp() {
+  MoveCurrent(-1);
 }
 
 void TagSourceDialog::MoveDown() {
-
-  QTreeWidgetItem *item = tree_assignment_->currentItem();
-  if (!item) return;
-  const int i = tree_assignment_->indexOfTopLevelItem(item);
-  if (i < 0 || i + 1 >= ordered_rows_.count()) return;
-  ordered_rows_.swapItemsAt(i, i + 1);
-  UpdateAssignment();
-  tree_assignment_->setCurrentItem(tree_assignment_->topLevelItem(i + 1));
-
+  MoveCurrent(1);
 }
 
 void TagSourceDialog::MatchByTrackNumber() {
-
-  ordered_rows_ = rows_;
-  std::stable_sort(ordered_rows_.begin(), ordered_rows_.end(), [this](const int a, const int b) {
-    const Song &song_a = model_->entry(a).current;
-    const Song &song_b = model_->entry(b).current;
-    const int track_a = song_a.track() > 0 ? song_a.track() : std::numeric_limits<int>::max();
-    const int track_b = song_b.track() > 0 ? song_b.track() : std::numeric_limits<int>::max();
-    return std::make_pair(std::max(song_a.disc(), 1), track_a) < std::make_pair(std::max(song_b.disc(), 1), track_b);
-  });
-  UpdateAssignment();
-
+  ApplyMatch(MatchMethod::TrackNumber);
 }
 
 void TagSourceDialog::MatchInOrder() {
-
-  ordered_rows_ = rows_;
-  std::stable_sort(ordered_rows_.begin(), ordered_rows_.end(), [this](const int a, const int b) {
-    return model_->entry(a).current.url().toLocalFile().compare(model_->entry(b).current.url().toLocalFile(), Qt::CaseInsensitive) < 0;
-  });
-  UpdateAssignment();
-
-}
-
-void TagSourceDialog::AssignmentDropped() {
-
-  // The items were moved, the files are taken in their new order, the tracks stay in the order of the release.
-  QList<int> ordered;
-  for (int i = 0; i < tree_assignment_->topLevelItemCount(); ++i) {
-    const int row = tree_assignment_->topLevelItem(i)->data(0, Qt::UserRole).toInt();
-    if (row >= 0 && !ordered.contains(row)) ordered << row;
-  }
-  // A dropped item could end up as a child, its row is not lost.
-  for (const int row : std::as_const(ordered_rows_)) {
-    if (!ordered.contains(row)) ordered << row;
-  }
-  ordered_rows_ = ordered;
-  UpdateAssignment();
-
-}
-
-QList<int> TagSourceDialog::OrderByDuration(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release) {
-
-  QList<int> remaining = rows;
-  QList<int> ordered;
-  for (const TagSourceSearch::Track &track : release.tracks) {
-    if (remaining.isEmpty()) break;
-    qsizetype best = 0;
-    qint64 best_difference = std::numeric_limits<qint64>::max();
-    for (qsizetype i = 0; i < remaining.count(); ++i) {
-      const qint64 length_msec = model->entry(remaining.at(i)).current.length_nanosec() / 1000000;
-      const qint64 difference = track.length_msec > 0 && length_msec > 0 ? std::abs(length_msec - track.length_msec) : std::numeric_limits<qint64>::max() - 1;
-      if (difference < best_difference) {
-        best_difference = difference;
-        best = i;
-      }
-    }
-    ordered << remaining.takeAt(best);
-  }
-  ordered << remaining;
-  return ordered;
-
+  ApplyMatch(MatchMethod::Order);
 }
 
 void TagSourceDialog::MatchByDuration() {
-
-  if (!release_loaded_) return;
-  ordered_rows_ = OrderByDuration(model_, rows_, release_);
-  UpdateAssignment();
-
+  ApplyMatch(MatchMethod::Duration);
 }
 
 bool TagSourceDialog::apply_cover() const {

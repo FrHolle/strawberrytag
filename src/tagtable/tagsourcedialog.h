@@ -35,6 +35,7 @@ class QLineEdit;
 class QLabel;
 class QPushButton;
 class QTreeWidget;
+class QTreeWidgetItem;
 class QCheckBox;
 class QDialogButtonBox;
 
@@ -56,12 +57,32 @@ class TagSourceDialog : public QDialog {
   QByteArray cover_data() const { return cover_data_; }
   QString cover_mimetype() const { return cover_mimetype_; }
 
+  // Which file gets which track of the release.
+  struct Assignment {
+    // One slot per track of the release, with the row of the file, or -1 when the track has no file.
+    QList<int> track_rows;
+    // The rows of the files without a track, they are not changed.
+    QList<int> unassigned;
+    int assigned_count() const;
+  };
+
   // Sorts the rows by disc and track number of the files, or by file name when they have no unique track numbers.
   static QList<int> DefaultOrder(const TagTableModel *model, const QList<int> &rows);
-  // Assigns each track the file with the closest length, the files are returned in the order of the tracks, the files without a track at the end.
-  static QList<int> OrderByDuration(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release);
-  // The tags for the rows in the given order, the first row gets the first track of the release, and so on.
-  static QList<TagTableModel::Change> ChangesForRelease(const TagSourceSearch::Release &release, const QList<int> &ordered_rows, const QStringList &fields);
+  // The indexes of the tracks of the release on the given disc, or of all tracks for disc 0.
+  static QList<int> TrackIndices(const TagSourceSearch::Release &release, const int disc);
+  // The disc number in a file name or its directory, like "CD 2", "CD2" or "Disc 2", or 0.
+  static int DiscFromPath(const QString &path);
+  // The disc of a release with several discs the selected files belong to, from their disc tags or their file names, or 0 when it is unclear.
+  static int DetectDisc(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release);
+  // Assigns each file the track with the same track number on the given disc, or with the same disc and track number for disc 0.
+  // The files without a matching track get the free tracks in order.
+  static Assignment AssignByTrackNumber(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc);
+  // Assigns the files sorted by file name to the tracks of the given disc in order.
+  static Assignment AssignInOrder(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc);
+  // Assigns the files to the tracks of the given disc by the smallest differences of the lengths.
+  static Assignment AssignByDuration(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc);
+  // The tags for the files in track_rows, the file at an index gets the track of the release with the same index.
+  static QList<TagTableModel::Change> ChangesForRelease(const TagSourceSearch::Release &release, const QList<int> &track_rows, const QStringList &fields);
 
   void accept() override;
 
@@ -77,10 +98,22 @@ class TagSourceDialog : public QDialog {
   void MatchByTrackNumber();
   void MatchInOrder();
   void MatchByDuration();
+  void DiscChanged();
   void UpdateAssignment();
-  void AssignmentDropped();
 
  private:
+  enum class MatchMethod {
+    TrackNumber,
+    Order,
+    Duration
+  };
+
+  void ApplyMatch(const MatchMethod method, const QString &message = QString());
+  QString AssignmentStatus() const;
+  void UpdateDiscs();
+  void MoveCurrent(const int offset);
+  // Swaps the files of two items of the assignment, an item is a track or a file without a track.
+  void SwapItems(QTreeWidgetItem *item1, QTreeWidgetItem *item2);
   TagSourceSearch::Source CurrentSource() const;
   QStringList SelectedFields() const;
   void LoadSettings();
@@ -89,7 +122,10 @@ class TagSourceDialog : public QDialog {
   TagSourceSearch *search_;
   TagTableModel *model_;
   const QList<int> rows_;
-  QList<int> ordered_rows_;
+  Assignment assignment_;
+  // The disc whose tracks are shown and assigned, 0 for all discs.
+  int disc_;
+  MatchMethod match_method_;
   TagSourceSearch::ReleaseList releases_;
   TagSourceSearch::Release release_;
   bool release_loaded_;
@@ -104,6 +140,8 @@ class TagSourceDialog : public QDialog {
   QLineEdit *lineedit_discogs_token_;
   QLabel *label_discogs_hint_;
   QTreeWidget *tree_releases_;
+  QLabel *label_disc_;
+  QComboBox *combobox_disc_;
   QTreeWidget *tree_assignment_;
   QMap<QString, QCheckBox*> field_checkboxes_;
   QCheckBox *checkbox_cover_;

@@ -281,6 +281,13 @@
            </property>
           </widget>
          </item>
+         <item>
+          <widget class="QCheckBox" name="checkbox_ask_embed_automatic_cover">
+           <property name="text">
+            <string>Ask before embedding a cover found automatically</string>
+           </property>
+          </widget>
+         </item>
         </layout>
        </widget>
       </item>
@@ -461,6 +468,7 @@
   <tabstop>radiobutton_save_albumcover_albumdir</tabstop>
   <tabstop>radiobutton_save_albumcover_cache</tabstop>
   <tabstop>radiobutton_save_albumcover_embedded</tabstop>
+  <tabstop>checkbox_ask_embed_automatic_cover</tabstop>
   <tabstop>radiobutton_cover_pattern</tabstop>
   <tabstop>radiobutton_cover_hash</tabstop>
   <tabstop>lineedit_cover_pattern</tabstop>

@@ -22,6 +22,7 @@
 #include "config.h"
 
 #include <utility>
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -53,6 +54,9 @@
 #include <QRect>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QAbstractButton>
+#include <QCheckBox>
 #include <QLabel>
 #include <QAction>
 #include <QActionGroup>
@@ -107,7 +111,8 @@ AlbumCoverChoiceController::AlbumCoverChoiceController(QWidget *parent)
       separator2_(nullptr),
       show_cover_(nullptr),
       search_cover_auto_(nullptr),
-      save_embedded_cover_override_(false) {
+      save_embedded_cover_override_(false),
+      embed_automatic_cover_question_id_(0) {
 
   cover_from_file_ = new QAction(IconLoader::Load(u"document-open"_s), tr("Load cover from disk..."), this);
   cover_to_file_ = new QAction(IconLoader::Load(u"document-save"_s), tr("Save cover to disk..."), this);
@@ -670,36 +675,174 @@ void AlbumCoverChoiceController::AlbumCoverFetched(const quint64 id, const Album
 
   Q_UNUSED(statistics);
 
-  SongList songs = cover_fetching_tasks_.take(id);
+  const SongList songs = cover_fetching_tasks_.take(id);
 
   if (result.is_valid()) {
-    // The cover is saved once for each destination, and set for the other songs with the same destination, songs of the album in another directory get their own cover file when the cover is saved in the album directory.
-    // The cover of collection songs is embedded in all files of the album at once, the cover of other songs is embedded in each file.
-    QMap<QString, QUrl> cover_urls;
-    QSet<QUrl> embedded_urls;
-    bool collection_embedded = false;
-    for (Song &song : songs) {
-      if (get_save_album_cover_type() == CoverOptions::CoverType::Embedded && song.save_embedded_cover_supported()) {
-        if (song.source() == Song::Source::Collection ? collection_embedded : embedded_urls.contains(song.url())) continue;
-        if (song.source() == Song::Source::Collection) {
-          collection_embedded = true;
-        }
-        else {
-          embedded_urls.insert(song.url());
-        }
-        SaveCoverEmbeddedToCollectionSongs(song, result);
-        continue;
-      }
-      const QString cover_filepath = CoverUtils::CoverFilePath(cover_options_, song.source(), song.effective_albumartist(), song.effective_album(), song.album_id(), QFileInfo(song.url().toLocalFile()).path(), result.cover_url, cover_options_.cover_format);
-      if (!cover_urls.contains(cover_filepath)) {
-        cover_urls.insert(cover_filepath, SaveCoverToFileAutomatic(&song, result));
-      }
-      const QUrl cover_url = cover_urls.value(cover_filepath);
-      if (!cover_url.isEmpty()) SaveArtManualToSong(&song, cover_url);
+    // The cover is found by artist and album, which can be the wrong cover, so the user is asked before it's embedded in the files.
+    if (AutomaticCoverEmbeds(songs) && AskBeforeEmbeddingAutomaticCover()) {
+      ConfirmEmbeddingAutomaticCover(songs, result);
+    }
+    else {
+      SaveAutomaticCover(songs, result, AutomaticCoverSave::Embed);
     }
   }
 
   Q_EMIT AutomaticCoverSearchDone();
+
+}
+
+bool AlbumCoverChoiceController::AutomaticCoverEmbeds(const SongList &songs) const {
+
+  if (get_save_album_cover_type() != CoverOptions::CoverType::Embedded) return false;
+
+  return std::any_of(songs.begin(), songs.end(), [](const Song &song) { return song.save_embedded_cover_supported(); });
+
+}
+
+bool AlbumCoverChoiceController::AskBeforeEmbeddingAutomaticCover() {
+
+  Settings s;
+  s.beginGroup(CoversSettings::kSettingsGroup);
+  const bool ask = s.value(CoversSettings::kAskEmbedAutomaticCover, CoversSettings::kDefaultAskEmbedAutomaticCover).toBool();
+  s.endGroup();
+
+  return ask;
+
+}
+
+void AlbumCoverChoiceController::SaveAutomaticCover(SongList songs, const AlbumCoverImageResult &result, const AutomaticCoverSave save) {
+
+  if (save == AutomaticCoverSave::None || !result.is_valid()) return;
+
+  // The cover is saved once for each destination, and set for the other songs with the same destination, songs of the album in another directory get their own cover file when the cover is saved in the album directory.
+  // The cover of collection songs is embedded in all files of the album at once, the cover of other songs is embedded in each file.
+  // Without embedding, the cover is saved in the cache directory when the save type is embedded, like for songs which can't have an embedded cover.
+  QMap<QString, QUrl> cover_urls;
+  QSet<QUrl> embedded_urls;
+  bool collection_embedded = false;
+  for (Song &song : songs) {
+    if (save == AutomaticCoverSave::Embed && get_save_album_cover_type() == CoverOptions::CoverType::Embedded && song.save_embedded_cover_supported()) {
+      if (song.source() == Song::Source::Collection ? collection_embedded : embedded_urls.contains(song.url())) continue;
+      if (song.source() == Song::Source::Collection) {
+        collection_embedded = true;
+      }
+      else {
+        embedded_urls.insert(song.url());
+      }
+      SaveCoverEmbeddedToCollectionSongs(song, result);
+      continue;
+    }
+    const QString cover_filepath = CoverUtils::CoverFilePath(cover_options_, song.source(), song.effective_albumartist(), song.effective_album(), song.album_id(), QFileInfo(song.url().toLocalFile()).path(), result.cover_url, cover_options_.cover_format);
+    if (!cover_urls.contains(cover_filepath)) {
+      cover_urls.insert(cover_filepath, SaveCoverToFileAutomatic(&song, result));
+    }
+    const QUrl cover_url = cover_urls.value(cover_filepath);
+    if (!cover_url.isEmpty()) SaveArtManualToSong(&song, cover_url);
+  }
+
+}
+
+void AlbumCoverChoiceController::ConfirmEmbeddingAutomaticCover(const SongList &songs, const AlbumCoverImageResult &result) {
+
+  const quint64 question_id = ++embed_automatic_cover_question_id_;
+
+  // A question which is still open is for a song which was played before, it's dropped without saving the cover, the cover is searched for again when a song of that album is played.
+  if (embed_automatic_cover_question_) {
+    QObject::disconnect(embed_automatic_cover_question_, nullptr, this, nullptr);
+    embed_automatic_cover_question_->close();
+    embed_automatic_cover_question_ = nullptr;
+  }
+
+  // The cover of collection songs is embedded in all files of the album, which are counted first, other songs only get the cover embedded in their own file.
+  QSet<QUrl> urls;
+  const Song *collection_song = nullptr;
+  for (const Song &song : songs) {
+    if (!song.save_embedded_cover_supported()) continue;
+    if (song.source() == Song::Source::Collection) {
+      collection_song = &song;
+    }
+    else {
+      urls.insert(song.url());
+    }
+  }
+
+  if (!collection_song || !collection_backend_) {
+    ShowEmbedAutomaticCoverQuestion(songs, result, urls.count());
+    return;
+  }
+
+  QFuture<SongList> future = QtConcurrent::run([collection_backend = collection_backend_, effective_albumartist = collection_song->effective_albumartist(), effective_album = collection_song->effective_album()]() {
+    const SongList album_songs = collection_backend->GetAlbumSongs(effective_albumartist, effective_album);
+    // This is done in a concurrent thread so close the unique DB connection.
+    collection_backend->Close();
+    return album_songs;
+  });
+  QFutureWatcher<SongList> *watcher = new QFutureWatcher<SongList>(this);
+  QObject::connect(watcher, &QFutureWatcher<SongList>::finished, this, [this, watcher, question_id, songs, result, urls]() mutable {
+    const SongList album_songs = watcher->result();
+    watcher->deleteLater();
+    // Another cover was found while the files were counted, the question is only asked for the newest cover.
+    if (question_id != embed_automatic_cover_question_id_) return;
+    for (const Song &album_song : album_songs) {
+      urls.insert(album_song.url());
+    }
+    ShowEmbedAutomaticCoverQuestion(songs, result, urls.count());
+  });
+  watcher->setFuture(future);
+
+}
+
+void AlbumCoverChoiceController::ShowEmbedAutomaticCoverQuestion(const SongList &songs, const AlbumCoverImageResult &result, const qsizetype file_count) {
+
+  if (songs.isEmpty()) return;
+
+  const Song &song = songs.first();
+  const QString album = song.effective_album().isEmpty() ? song.title() : song.effective_album();
+
+  // The question is not modal, so playback can be controlled while it's open, and the text is plain text, since the album and the artist come from the tags.
+  QMessageBox *question = new QMessageBox(QMessageBox::Question, tr("Embed cover found automatically"), QString(), QMessageBox::NoButton, this);
+  question->setObjectName(u"embed_automatic_cover_question"_s);
+  question->setAttribute(Qt::WA_DeleteOnClose);
+  question->setWindowModality(Qt::NonModal);
+  question->setTextFormat(Qt::PlainText);
+  question->setText(tr("A cover was found automatically for the album \"%1\" by %2, it can be the wrong cover.\n\nEmbed it in %n file(s)?", nullptr, static_cast<int>(file_count)).arg(album, song.effective_albumartist()));
+
+  const QImage image = result.image.isNull() ? QImage::fromData(result.image_data) : result.image;
+  if (!image.isNull()) {
+    QPixmap pixmap = QPixmap::fromImage(image.scaled(QSize(200, 200) * question->devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    pixmap.setDevicePixelRatio(question->devicePixelRatioF());
+    question->setIconPixmap(pixmap);
+  }
+
+  QPushButton *button_embed = question->addButton(tr("Embed"), QMessageBox::AcceptRole);
+  QPushButton *button_file = question->addButton(tr("Save without embedding"), QMessageBox::ActionRole);
+  button_file->setToolTip(tr("Saves the cover in the cover cache and uses it for the album, without changing the files."));
+  QPushButton *button_none = question->addButton(tr("Don't save"), QMessageBox::RejectRole);
+  // Not saving is the default, so pressing Enter while typing elsewhere doesn't change the files.
+  question->setDefaultButton(button_none);
+  question->setEscapeButton(button_none);
+  question->setCheckBox(new QCheckBox(tr("Always embed covers found automatically without asking"), question));
+
+  QObject::connect(question, &QMessageBox::finished, this, [this, question, button_embed, button_file, songs, result]() {
+    const QAbstractButton *clicked_button = question->clickedButton();
+    AutomaticCoverSave save = AutomaticCoverSave::None;
+    if (clicked_button == button_embed) {
+      save = AutomaticCoverSave::Embed;
+      if (question->checkBox() && question->checkBox()->isChecked()) {
+        Settings s;
+        s.beginGroup(CoversSettings::kSettingsGroup);
+        s.setValue(CoversSettings::kAskEmbedAutomaticCover, false);
+        s.endGroup();
+      }
+    }
+    else if (clicked_button == button_file) {
+      save = AutomaticCoverSave::File;
+    }
+    SaveAutomaticCover(songs, result, save);
+  });
+
+  embed_automatic_cover_question_ = question;
+  question->show();
 
 }
 

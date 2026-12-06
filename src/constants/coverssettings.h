@@ -33,6 +33,7 @@ constexpr char kSaveLowercase[] = "save_lowercase";
 constexpr char kSaveReplaceSpaces[] = "save_replace_spaces";
 constexpr char kSaveFormat[] = "save_format";
 constexpr char kSaveQuality[] = "save_quality";
+constexpr char kAskEmbedAutomaticCover[] = "ask_embed_automatic_cover";
 
 constexpr char kDefaultSavePattern[] = "%albumartist-%album";
 constexpr bool kDefaultSaveOverwrite = false;
@@ -40,6 +41,8 @@ constexpr bool kDefaultSaveLowercase = false;
 constexpr bool kDefaultSaveReplaceSpaces = false;
 constexpr char kDefaultSaveFormat[] = "jpg";
 constexpr int kDefaultSaveQuality = 90;
+// A cover found automatically by artist and album can be the wrong cover, so the user is asked before it's embedded in the files.
+constexpr bool kDefaultAskEmbedAutomaticCover = true;
 
 }  // namespace CoversSettings
 

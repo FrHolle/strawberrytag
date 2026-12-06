@@ -83,6 +83,7 @@ CoversSettingsPage::CoversSettingsPage(SettingsDialog *dialog, const SharedPtr<C
   QObject::connect(ui_->radiobutton_save_albumcover_albumdir, &QRadioButton::toggled, this, &CoversSettingsPage::CoverSaveInAlbumDirChanged);
   QObject::connect(ui_->radiobutton_cover_hash, &QRadioButton::toggled, this, &CoversSettingsPage::CoverSaveInAlbumDirChanged);
   QObject::connect(ui_->radiobutton_cover_pattern, &QRadioButton::toggled, this, &CoversSettingsPage::CoverSaveInAlbumDirChanged);
+  QObject::connect(ui_->radiobutton_save_albumcover_embedded, &QRadioButton::toggled, ui_->checkbox_ask_embed_automatic_cover, &QCheckBox::setEnabled);
   QObject::connect(ui_->combobox_cover_format, &QComboBox::currentIndexChanged, this, &CoversSettingsPage::CoverFormatChanged);
 
   ui_->login_state->AddCredentialGroup(ui_->widget_authenticate);
@@ -162,6 +163,8 @@ void CoversSettingsPage::Load() {
       ui_->radiobutton_save_albumcover_embedded->setChecked(true);
       break;
   }
+  ui_->checkbox_ask_embed_automatic_cover->setChecked(s.value(kAskEmbedAutomaticCover, kDefaultAskEmbedAutomaticCover).toBool());
+  ui_->checkbox_ask_embed_automatic_cover->setEnabled(ui_->radiobutton_save_albumcover_embedded->isChecked());
 
   const CoverOptions::CoverFilename save_cover_filename = static_cast<CoverOptions::CoverFilename>(s.value(kSaveFilename, static_cast<int>(CoverOptions::CoverFilename::Pattern)).toInt());
   switch (save_cover_filename) {
@@ -223,6 +226,7 @@ void CoversSettingsPage::Save() {
   else if (ui_->radiobutton_save_albumcover_albumdir->isChecked()) save_cover_type = CoverOptions::CoverType::Album;
   else if (ui_->radiobutton_save_albumcover_embedded->isChecked()) save_cover_type = CoverOptions::CoverType::Embedded;
   s.setValue(kSaveType, static_cast<int>(save_cover_type));
+  s.setValue(kAskEmbedAutomaticCover, ui_->checkbox_ask_embed_automatic_cover->isChecked());
 
   CoverOptions::CoverFilename save_cover_filename = CoverOptions::CoverFilename::Hash;
   if (ui_->radiobutton_cover_hash->isChecked()) save_cover_filename = CoverOptions::CoverFilename::Hash;

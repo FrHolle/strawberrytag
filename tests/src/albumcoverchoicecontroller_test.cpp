@@ -26,6 +26,7 @@
 #include <optional>
 
 #include <utility>
+#include <algorithm>
 
 #include "gtest_include.h"
 
@@ -54,6 +55,8 @@
 #include <QAbstractButton>
 #include <QBuffer>
 #include <QImageReader>
+#include <QCheckBox>
+#include <QPushButton>
 
 #include "includes/shared_ptr.h"
 #include "core/song.h"
@@ -231,6 +234,8 @@ TEST_F(AlbumCoverChoiceControllerTest, AutomaticSearchForSameAlbumEmbedsCoverInE
     Settings s;
     s.beginGroup(CoversSettings::kSettingsGroup);
     s.setValue(CoversSettings::kSaveType, static_cast<int>(CoverOptions::CoverType::Embedded));
+    // Without asking, like after the user chose to always embed covers found automatically.
+    s.setValue(CoversSettings::kAskEmbedAutomaticCover, false);
     s.endGroup();
   }
   const auto restore_settings = qScopeGuard([]() { Settings().remove(QLatin1String(CoversSettings::kSettingsGroup)); });
@@ -266,6 +271,344 @@ TEST_F(AlbumCoverChoiceControllerTest, AutomaticSearchForSameAlbumEmbedsCoverInE
     const QString filename = song.url().toLocalFile();
     EXPECT_TRUE(WaitFor([this, &filename]() { return HasEmbeddedCoverColor(filename, Qt::red); })) << filename.toStdString();
   }
+
+}
+
+// Returns local file songs of the album, copies of an MP3 file which can have an embedded cover.
+SongList CopyAlbumSongs(const SharedPtr<TagReaderClient> &tagreader_client, const QTemporaryDir &temp_dir, const QString &album, const int count) {
+
+  SongList songs;
+  for (int track = 1; track <= count; ++track) {
+    const QString filename = temp_dir.filePath(u"%1 %2.mp3"_s.arg(album).arg(track));
+    if (!QFile::copy(u":/audio/strawberry.mp3"_s, filename)) return SongList();
+    QFile::setPermissions(filename, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+    Song song(Song::Source::LocalFile);
+    if (!tagreader_client->ReadFileBlocking(filename, &song).success() || !song.save_embedded_cover_supported()) return SongList();
+    song.set_artist(u"Artist"_s);
+    song.set_album(album);
+    songs << song;
+  }
+
+  return songs;
+
+}
+
+// Returns the visible question whether to embed a cover found automatically, or nullptr when there is none.
+QMessageBox *EmbedAutomaticCoverQuestion(const AlbumCoverChoiceController &controller) {
+
+  const QList<QMessageBox*> questions = controller.findChildren<QMessageBox*>(u"embed_automatic_cover_question"_s);
+  QMessageBox *visible_question = nullptr;
+  for (QMessageBox *question : questions) {
+    if (question->isVisible()) {
+      if (visible_question) return nullptr;
+      visible_question = question;
+    }
+  }
+
+  return visible_question;
+
+}
+
+// Returns the visible questions, there should be only one at a time.
+qsizetype VisibleEmbedAutomaticCoverQuestions(const AlbumCoverChoiceController &controller) {
+
+  const QList<QMessageBox*> questions = controller.findChildren<QMessageBox*>(u"embed_automatic_cover_question"_s);
+  return std::count_if(questions.begin(), questions.end(), [](const QMessageBox *question) { return question->isVisible(); });
+
+}
+
+// Clicks the button of the question with the role.
+void AnswerQuestion(QMessageBox *question, const QMessageBox::ButtonRole role) {
+
+  const QList<QAbstractButton*> buttons = question->buttons();
+  for (QAbstractButton *button : buttons) {
+    if (question->buttonRole(button) == role) {
+      button->click();
+      return;
+    }
+  }
+  ADD_FAILURE() << "The question has no button with the role " << role;
+
+}
+
+// Sets the save type to embedded, with the default to ask before embedding a cover found automatically, and removes the settings when it's destroyed.
+class EmbeddedSaveTypeSettings {
+ public:
+  EmbeddedSaveTypeSettings() {
+    Settings s;
+    s.remove(QLatin1String(CoversSettings::kSettingsGroup));
+    s.beginGroup(CoversSettings::kSettingsGroup);
+    s.setValue(CoversSettings::kSaveType, static_cast<int>(CoverOptions::CoverType::Embedded));
+    s.endGroup();
+  }
+  ~EmbeddedSaveTypeSettings() {
+    Settings().remove(QLatin1String(CoversSettings::kSettingsGroup));
+  }
+  Q_DISABLE_COPY_MOVE(EmbeddedSaveTypeSettings)
+};
+
+// A cover found automatically by artist and album can be the wrong cover, so with the default settings the user is asked before it's embedded in the files.
+// Not saving it leaves the files unchanged.
+TEST_F(AlbumCoverChoiceControllerTest, AutomaticCoverAsksBeforeEmbedding) {
+
+  const EmbeddedSaveTypeSettings settings;
+  ASSERT_TRUE(AlbumCoverChoiceController::AskBeforeEmbeddingAutomaticCover());
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const SongList songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"Album"_s, 2);
+  ASSERT_EQ(2, songs.count());
+
+  AlbumCoverChoiceController controller;
+  controller.Init(make_shared<NetworkAccessManager>(), tagreader_client_, collection_backend_, albumcover_loader_, make_shared<CurrentAlbumCoverLoader>(albumcover_loader_), make_shared<CoverProviders>(), make_shared<StreamingServices>());
+  AlbumCoverFetcher *cover_fetcher = controller.findChild<AlbumCoverFetcher*>();
+  ASSERT_NE(nullptr, cover_fetcher);
+  EXPECT_TRUE(controller.AutomaticCoverEmbeds(songs));
+  QSignalSpy spy_embedded_cover_saved(&controller, &AlbumCoverChoiceController::EmbeddedCoverSaved);
+  QSignalSpy spy_search_done(&controller, &AlbumCoverChoiceController::AutomaticCoverSearchDone);
+
+  const quint64 id = controller.SearchCoverAutomatically(songs.at(0));
+  ASSERT_EQ(id, controller.SearchCoverAutomatically(songs.at(1)));
+  Q_EMIT cover_fetcher->AlbumCoverFetched(id, AlbumCoverImageResult(QUrl(), u"image/jpeg"_s, ImageUtils::SaveImageToJpegData(CreateImage(Qt::red))), CoverSearchStatistics());
+  // The search is done while the question is open, so the progress of the search isn't shown while waiting for the answer.
+  EXPECT_EQ(1, spy_search_done.count());
+
+  ASSERT_TRUE(WaitFor([&controller]() { return EmbedAutomaticCoverQuestion(controller) != nullptr; }));
+  QMessageBox *question = EmbedAutomaticCoverQuestion(controller);
+  EXPECT_TRUE(question->text().contains(u"Album"_s));
+  // The album artist the cover was searched for.
+  EXPECT_TRUE(question->text().contains(songs.at(0).effective_albumartist())) << question->text().toStdString();
+  EXPECT_TRUE(question->text().contains(u"2 file"_s)) << question->text().toStdString();
+  EXPECT_FALSE(question->iconPixmap().isNull());
+  EXPECT_FALSE(question->isModal());
+  // Pressing Enter doesn't embed the cover.
+  EXPECT_EQ(QMessageBox::RejectRole, question->buttonRole(question->defaultButton()));
+  EXPECT_EQ(0, spy_embedded_cover_saved.count());
+
+  AnswerQuestion(question, QMessageBox::RejectRole);
+  ASSERT_TRUE(WaitFor([&controller]() { return controller.findChildren<QMessageBox*>(u"embed_automatic_cover_question"_s).isEmpty(); }));
+
+  // Give a save the time to finish, nothing is saved.
+  QElapsedTimer timer;
+  timer.start();
+  WaitFor([&timer]() { return timer.elapsed() > 500; });
+  EXPECT_EQ(0, spy_embedded_cover_saved.count());
+  for (const Song &song : songs) {
+    Song read_song(Song::Source::LocalFile);
+    ASSERT_TRUE(tagreader_client_->ReadFileBlocking(song.url().toLocalFile(), &read_song).success());
+    EXPECT_FALSE(read_song.art_embedded()) << song.url().toLocalFile().toStdString();
+  }
+  EXPECT_TRUE(AlbumCoverChoiceController::AskBeforeEmbeddingAutomaticCover());
+
+}
+
+// Embedding the cover found automatically after the user confirmed it, with the option to always embed covers found automatically, then the next cover is embedded without asking.
+TEST_F(AlbumCoverChoiceControllerTest, AutomaticCoverIsEmbeddedWhenConfirmed) {
+
+  const EmbeddedSaveTypeSettings settings;
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const SongList songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"Album"_s, 2);
+  ASSERT_EQ(2, songs.count());
+  const SongList other_songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"Other Album"_s, 1);
+  ASSERT_EQ(1, other_songs.count());
+
+  AlbumCoverChoiceController controller;
+  controller.Init(make_shared<NetworkAccessManager>(), tagreader_client_, collection_backend_, albumcover_loader_, make_shared<CurrentAlbumCoverLoader>(albumcover_loader_), make_shared<CoverProviders>(), make_shared<StreamingServices>());
+  AlbumCoverFetcher *cover_fetcher = controller.findChild<AlbumCoverFetcher*>();
+  ASSERT_NE(nullptr, cover_fetcher);
+
+  const quint64 id = controller.SearchCoverAutomatically(songs.at(0));
+  ASSERT_EQ(id, controller.SearchCoverAutomatically(songs.at(1)));
+  Q_EMIT cover_fetcher->AlbumCoverFetched(id, AlbumCoverImageResult(QUrl(), u"image/jpeg"_s, ImageUtils::SaveImageToJpegData(CreateImage(Qt::red))), CoverSearchStatistics());
+
+  ASSERT_TRUE(WaitFor([&controller]() { return EmbedAutomaticCoverQuestion(controller) != nullptr; }));
+  QMessageBox *question = EmbedAutomaticCoverQuestion(controller);
+  ASSERT_NE(nullptr, question->checkBox());
+  question->checkBox()->setChecked(true);
+  AnswerQuestion(question, QMessageBox::AcceptRole);
+
+  for (const Song &song : songs) {
+    const QString filename = song.url().toLocalFile();
+    EXPECT_TRUE(WaitFor([this, &filename]() { return HasEmbeddedCoverColor(filename, Qt::red); })) << filename.toStdString();
+  }
+  EXPECT_FALSE(AlbumCoverChoiceController::AskBeforeEmbeddingAutomaticCover());
+
+  // The next cover is embedded without asking.
+  const quint64 other_id = controller.SearchCoverAutomatically(other_songs.at(0));
+  Q_EMIT cover_fetcher->AlbumCoverFetched(other_id, AlbumCoverImageResult(QUrl(), u"image/jpeg"_s, ImageUtils::SaveImageToJpegData(CreateImage(Qt::green))), CoverSearchStatistics());
+  EXPECT_EQ(0, VisibleEmbedAutomaticCoverQuestions(controller));
+  const QString other_filename = other_songs.at(0).url().toLocalFile();
+  EXPECT_TRUE(WaitFor([this, &other_filename]() { return HasEmbeddedCoverColor(other_filename, Qt::green); })) << other_filename.toStdString();
+
+}
+
+// Saving the cover found automatically without embedding it saves it in the cover cache directory and leaves the files unchanged.
+TEST_F(AlbumCoverChoiceControllerTest, AutomaticCoverCanBeSavedWithoutEmbedding) {
+
+  QStandardPaths::setTestModeEnabled(true);
+  const auto disable_test_mode = qScopeGuard([]() { QStandardPaths::setTestModeEnabled(false); });
+
+  const EmbeddedSaveTypeSettings settings;
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const SongList songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"Album"_s, 2);
+  ASSERT_EQ(2, songs.count());
+
+  const QDir cache_dir(Song::ImageCacheDir(Song::Source::LocalFile));
+  const QStringList cache_files_before = cache_dir.entryList(QDir::Files);
+
+  AlbumCoverChoiceController controller;
+  controller.Init(make_shared<NetworkAccessManager>(), tagreader_client_, collection_backend_, albumcover_loader_, make_shared<CurrentAlbumCoverLoader>(albumcover_loader_), make_shared<CoverProviders>(), make_shared<StreamingServices>());
+  AlbumCoverFetcher *cover_fetcher = controller.findChild<AlbumCoverFetcher*>();
+  ASSERT_NE(nullptr, cover_fetcher);
+  QSignalSpy spy_embedded_cover_saved(&controller, &AlbumCoverChoiceController::EmbeddedCoverSaved);
+
+  const quint64 id = controller.SearchCoverAutomatically(songs.at(0));
+  ASSERT_EQ(id, controller.SearchCoverAutomatically(songs.at(1)));
+  Q_EMIT cover_fetcher->AlbumCoverFetched(id, AlbumCoverImageResult(QUrl(), u"image/jpeg"_s, ImageUtils::SaveImageToJpegData(CreateImage(Qt::red))), CoverSearchStatistics());
+
+  ASSERT_TRUE(WaitFor([&controller]() { return EmbedAutomaticCoverQuestion(controller) != nullptr; }));
+  AnswerQuestion(EmbedAutomaticCoverQuestion(controller), QMessageBox::ActionRole);
+
+  // The cover is saved once in the cache directory for the songs of the album.
+  const QDir cache_dir_after(cache_dir.path());
+  QStringList new_cache_files = cache_dir_after.entryList(QDir::Files);
+  for (const QString &cache_file : cache_files_before) new_cache_files.removeAll(cache_file);
+  ASSERT_EQ(1, new_cache_files.count());
+  EXPECT_FALSE(QImage(cache_dir.filePath(new_cache_files.first())).isNull());
+  QFile::remove(cache_dir.filePath(new_cache_files.first()));
+
+  QElapsedTimer timer;
+  timer.start();
+  WaitFor([&timer]() { return timer.elapsed() > 500; });
+  EXPECT_EQ(0, spy_embedded_cover_saved.count());
+  for (const Song &song : songs) {
+    Song read_song(Song::Source::LocalFile);
+    ASSERT_TRUE(tagreader_client_->ReadFileBlocking(song.url().toLocalFile(), &read_song).success());
+    EXPECT_FALSE(read_song.art_embedded()) << song.url().toLocalFile().toStdString();
+  }
+
+}
+
+// When songs change quickly, a cover found for another album replaces the question which is still open, so the questions don't pile up.
+// The replaced question is dropped without saving its cover.
+TEST_F(AlbumCoverChoiceControllerTest, AutomaticCoverQuestionReplacesOpenQuestion) {
+
+  const EmbeddedSaveTypeSettings settings;
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const SongList first_songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"First Album"_s, 1);
+  ASSERT_EQ(1, first_songs.count());
+  const SongList second_songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"Second Album"_s, 1);
+  ASSERT_EQ(1, second_songs.count());
+
+  AlbumCoverChoiceController controller;
+  controller.Init(make_shared<NetworkAccessManager>(), tagreader_client_, collection_backend_, albumcover_loader_, make_shared<CurrentAlbumCoverLoader>(albumcover_loader_), make_shared<CoverProviders>(), make_shared<StreamingServices>());
+  AlbumCoverFetcher *cover_fetcher = controller.findChild<AlbumCoverFetcher*>();
+  ASSERT_NE(nullptr, cover_fetcher);
+
+  const quint64 first_id = controller.SearchCoverAutomatically(first_songs.at(0));
+  const quint64 second_id = controller.SearchCoverAutomatically(second_songs.at(0));
+  ASSERT_NE(first_id, second_id);
+
+  Q_EMIT cover_fetcher->AlbumCoverFetched(first_id, AlbumCoverImageResult(QUrl(), u"image/jpeg"_s, ImageUtils::SaveImageToJpegData(CreateImage(Qt::red))), CoverSearchStatistics());
+  ASSERT_TRUE(WaitFor([&controller]() { return EmbedAutomaticCoverQuestion(controller) != nullptr; }));
+  EXPECT_TRUE(EmbedAutomaticCoverQuestion(controller)->text().contains(u"First Album"_s));
+
+  Q_EMIT cover_fetcher->AlbumCoverFetched(second_id, AlbumCoverImageResult(QUrl(), u"image/jpeg"_s, ImageUtils::SaveImageToJpegData(CreateImage(Qt::green))), CoverSearchStatistics());
+  ASSERT_TRUE(WaitFor([&controller]() { return controller.findChildren<QMessageBox*>(u"embed_automatic_cover_question"_s).count() == 1; }));
+  ASSERT_EQ(1, VisibleEmbedAutomaticCoverQuestions(controller));
+  QMessageBox *question = EmbedAutomaticCoverQuestion(controller);
+  EXPECT_TRUE(question->text().contains(u"Second Album"_s));
+
+  AnswerQuestion(question, QMessageBox::AcceptRole);
+  const QString second_filename = second_songs.at(0).url().toLocalFile();
+  EXPECT_TRUE(WaitFor([this, &second_filename]() { return HasEmbeddedCoverColor(second_filename, Qt::green); })) << second_filename.toStdString();
+
+  Song first_song(Song::Source::LocalFile);
+  ASSERT_TRUE(tagreader_client_->ReadFileBlocking(first_songs.at(0).url().toLocalFile(), &first_song).success());
+  EXPECT_FALSE(first_song.art_embedded());
+
+}
+
+// The cover of collection songs is embedded in all files of the album, the question says in how many.
+TEST_F(AlbumCoverChoiceControllerTest, AutomaticCoverQuestionCountsCollectionAlbumFiles) {
+
+  const EmbeddedSaveTypeSettings settings;
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  // The songs of the album are read in another thread, which has its own database with the in-memory database, so the database is in a file.
+  collection_backend_.reset();
+  database_.reset();
+  database_ = make_shared<Database>(task_manager_, nullptr, temp_dir.filePath(u"strawberry.db"_s));
+  const QScopeGuard close_database([this]() { database_->Close(); });
+  collection_backend_ = make_shared<CollectionBackend>();
+  collection_backend_->Init(database_, task_manager_, Song::Source::Collection, QLatin1String(CollectionManager::kSongsTable), QLatin1String(CollectionManager::kDirsTable), QLatin1String(CollectionManager::kSubdirsTable));
+  collection_backend_->AddDirectory(temp_dir.path());
+
+  SongList songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"Album"_s, 3);
+  ASSERT_EQ(3, songs.count());
+  for (int i = 0; i < songs.count(); ++i) {
+    songs[i].set_source(Song::Source::Collection);
+    songs[i].set_directory_id(1);
+    songs[i].set_title(u"Title %1"_s.arg(i));
+    songs[i].set_art_embedded(false);
+  }
+  collection_backend_->AddOrUpdateSongs(songs);
+  ASSERT_EQ(3, collection_backend_->GetAllSongs().count());
+
+  AlbumCoverChoiceController controller;
+  controller.Init(make_shared<NetworkAccessManager>(), tagreader_client_, collection_backend_, albumcover_loader_, make_shared<CurrentAlbumCoverLoader>(albumcover_loader_), make_shared<CoverProviders>(), make_shared<StreamingServices>());
+  AlbumCoverFetcher *cover_fetcher = controller.findChild<AlbumCoverFetcher*>();
+  ASSERT_NE(nullptr, cover_fetcher);
+
+  const quint64 id = controller.SearchCoverAutomatically(songs.at(0));
+  Q_EMIT cover_fetcher->AlbumCoverFetched(id, AlbumCoverImageResult(QUrl(), u"image/jpeg"_s, ImageUtils::SaveImageToJpegData(CreateImage(Qt::red))), CoverSearchStatistics());
+
+  ASSERT_TRUE(WaitFor([&controller]() { return EmbedAutomaticCoverQuestion(controller) != nullptr; }));
+  QMessageBox *question = EmbedAutomaticCoverQuestion(controller);
+  EXPECT_TRUE(question->text().contains(u"3 file"_s)) << question->text().toStdString();
+  AnswerQuestion(question, QMessageBox::RejectRole);
+
+}
+
+// Without embedding, like with the save type cache, nothing is asked, the cover is saved as before.
+TEST_F(AlbumCoverChoiceControllerTest, AutomaticCoverWithoutEmbeddingDoesNotAsk) {
+
+  {
+    Settings s;
+    s.beginGroup(CoversSettings::kSettingsGroup);
+    s.setValue(CoversSettings::kSaveType, static_cast<int>(CoverOptions::CoverType::Cache));
+    s.endGroup();
+  }
+  const auto restore_settings = qScopeGuard([]() { Settings().remove(QLatin1String(CoversSettings::kSettingsGroup)); });
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  const SongList songs = CopyAlbumSongs(tagreader_client_, temp_dir, u"Album"_s, 1);
+  ASSERT_EQ(1, songs.count());
+
+  AlbumCoverChoiceController controller;
+  EXPECT_FALSE(controller.AutomaticCoverEmbeds(songs));
+
+  // Songs which can't have an embedded cover don't need a question either.
+  {
+    Settings s;
+    s.beginGroup(CoversSettings::kSettingsGroup);
+    s.setValue(CoversSettings::kSaveType, static_cast<int>(CoverOptions::CoverType::Embedded));
+    s.endGroup();
+  }
+  controller.ReloadSettings();
+  EXPECT_TRUE(controller.AutomaticCoverEmbeds(songs));
+  Song stream(Song::Source::Stream);
+  stream.set_url(QUrl(u"https://example.com/stream"_s));
+  EXPECT_FALSE(controller.AutomaticCoverEmbeds(SongList() << stream));
 
 }
 

@@ -19,6 +19,11 @@
 
 #include "gtest_include.h"
 
+#include <chrono>
+#include <future>
+#include <memory>
+#include <utility>
+
 #include <QFile>
 #include <QDir>
 #include <QTemporaryDir>
@@ -40,6 +45,15 @@
 #include <QPushButton>
 #include <QApplication>
 #include <QCoreApplication>
+#include <QFileInfo>
+#include <QBuffer>
+
+#ifdef Q_OS_UNIX
+#  include <sys/types.h>
+#  include <sys/stat.h>
+#  include <fcntl.h>
+#  include <unistd.h>
+#endif
 
 #include "includes/shared_ptr.h"
 #include "core/song.h"
@@ -259,6 +273,98 @@ TEST_F(TagTableEditorTest, CoverCanBeDroppedAndRemoved) {
   tagreader_client_->LoadCoverImageBlocking(file, removed_cover);
   EXPECT_TRUE(removed_cover.isNull());
   EXPECT_FALSE(Model(&editor)->entry(0).current.art_embedded());
+
+}
+
+// Returns mime data with the local file, like a file dropped from the file manager or copied in it.
+QMimeData *MimeDataWithFile(const QString &filename) {
+  QMimeData *mime_data = new QMimeData();
+  mime_data->setUrls(QList<QUrl>() << QUrl::fromLocalFile(filename));
+  return mime_data;
+}
+
+// Returns whether the mime data has a cover and the cover data of it, from another thread with a timeout, so the test fails instead of hanging when the file blocks.
+// When it blocks, the unblock function is called so the thread can end.
+template <typename Unblock>
+void CheckNoCover(const QString &filename, Unblock unblock) {
+
+  std::future<std::pair<bool, QByteArray>> future = std::async(std::launch::async, [filename]() {
+    std::unique_ptr<QMimeData> mime_data(MimeDataWithFile(filename));
+    QString mimetype;
+    const bool has_cover = TagTableEditor::MimeDataHasCover(mime_data.get());
+    return std::make_pair(has_cover, TagTableEditor::CoverDataFromMimeData(mime_data.get(), &mimetype));
+  });
+  if (future.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+    ADD_FAILURE() << "Reading " << filename.toStdString() << " as cover blocked.";
+    unblock();
+  }
+  const std::pair<bool, QByteArray> result = future.get();
+  EXPECT_FALSE(result.first) << filename.toStdString();
+  EXPECT_TRUE(result.second.isEmpty()) << filename.toStdString();
+
+}
+
+// Regression test: a dropped or copied file was read completely, also a named pipe which blocked and /dev/zero which never ends, already when right-clicking the cover, since the context menu checks the clipboard.
+TEST_F(TagTableEditorTest, CoverFromMimeDataOnlyReadsRegularFilesUpToTheLimit) {
+
+  // An image file is used as cover.
+  const QString image_filename = dir_.filePath(u"cover.png"_s);
+  {
+    QImage image(16, 16, QImage::Format_RGB32);
+    image.fill(Qt::blue);
+    ASSERT_TRUE(image.save(image_filename, "PNG"));
+  }
+  {
+    std::unique_ptr<QMimeData> mime_data(MimeDataWithFile(image_filename));
+    EXPECT_TRUE(TagTableEditor::MimeDataHasCover(mime_data.get()));
+    QString mimetype;
+    const QByteArray image_data = TagTableEditor::CoverDataFromMimeData(mime_data.get(), &mimetype);
+    EXPECT_FALSE(image_data.isEmpty());
+    EXPECT_EQ(u"image/png"_s, mimetype);
+  }
+
+  // A file which is not an image is not a cover.
+  const QString text_filename = dir_.filePath(u"text.png"_s);
+  {
+    QFile file(text_filename);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("Not an image");
+  }
+  CheckNoCover(text_filename, []() {});
+
+  // A file larger than the limit is not read, the file is sparse, so it doesn't use the disk space.
+  const QString large_filename = dir_.filePath(u"large.png"_s);
+  {
+    QFile file(large_filename);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    ASSERT_TRUE(file.resize(TagTableEditor::kMaxCoverFileSize + 1));
+  }
+  CheckNoCover(large_filename, []() {});
+
+  // A directory is not a cover.
+  CheckNoCover(dir_.path(), []() {});
+
+#ifdef Q_OS_UNIX
+  // A device like /dev/zero never ends.
+  if (QFileInfo::exists(u"/dev/zero"_s)) {
+    CheckNoCover(u"/dev/zero"_s, []() {});
+  }
+
+  // Opening a named pipe for reading blocks until it's opened for writing.
+  const QString fifo_filename = dir_.filePath(u"fifo.png"_s);
+  if (mkfifo(QFile::encodeName(fifo_filename).constData(), 0600) != 0) {
+    GTEST_SKIP() << "Could not create a named pipe.";
+  }
+  CheckNoCover(fifo_filename, [&fifo_filename]() {
+    // Opening the pipe for writing and closing it again ends the blocked read, the reader gets the end of the file.
+    // Each check of the file opens it once, so it's opened a few times.
+    for (int i = 0; i < 3; ++i) {
+      const int fd = open(QFile::encodeName(fifo_filename).constData(), O_WRONLY | O_NONBLOCK);
+      if (fd >= 0) close(fd);
+      QThread::msleep(100);
+    }
+  });
+#endif
 
 }
 

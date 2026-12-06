@@ -157,6 +157,13 @@ QString LRCFilename(const QString &media_filename) {
 
 QString ReadLRCFile(const QString &lrc_filename) {
 
+  // Only regular files are read, opening a named pipe blocks until something writes to it, and a device like /dev/zero never ends.
+  // QFileInfo follows symbolic links, so a link to a regular file is still read.
+  if (!QFileInfo(lrc_filename).isFile()) {
+    qLog(Debug) << "Ignoring LRC file" << lrc_filename << "which is not a regular file";
+    return QString();
+  }
+
   QFile file(lrc_filename);
   if (!file.open(QIODevice::ReadOnly)) {
     qLog(Error) << "Could not open LRC file" << lrc_filename << "for reading:" << file.errorString();

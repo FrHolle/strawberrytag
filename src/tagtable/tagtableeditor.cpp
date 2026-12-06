@@ -62,6 +62,7 @@
 #include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QBuffer>
+#include <QImageReader>
 
 #include "core/settings.h"
 #include "utilities/imageutils.h"
@@ -731,8 +732,8 @@ bool TagTableEditor::eventFilter(QObject *o, QEvent *e) {
         break;
       case QEvent::DragEnter:{
         QDragEnterEvent *drag_enter_event = static_cast<QDragEnterEvent*>(e);
-        QString mimetype;
-        if (!SelectedRows().isEmpty() && !CoverDataFromMimeData(drag_enter_event->mimeData(), &mimetype).isEmpty()) {
+        // The image is only read and decoded when it's dropped.
+        if (!SelectedRows().isEmpty() && MimeDataHasCover(drag_enter_event->mimeData())) {
           drag_enter_event->acceptProposedAction();
           return true;
         }
@@ -768,8 +769,7 @@ void TagTableEditor::ShowCoverMenu(const QPoint &pos) {
       break;
     }
   }
-  QString mimetype;
-  const bool can_paste = !CoverDataFromMimeData(QGuiApplication::clipboard()->mimeData(), &mimetype).isEmpty();
+  const bool can_paste = MimeDataHasCover(QGuiApplication::clipboard()->mimeData());
   const bool first_has_cover = !rows.isEmpty() && model_->entry(rows.first()).current.art_embedded();
 
   QMenu menu(this);
@@ -785,6 +785,36 @@ void TagTableEditor::ShowCoverMenu(const QPoint &pos) {
 
 }
 
+namespace {
+
+// Returns whether the file can be a cover file: only regular files are read, a named pipe blocks when it's opened, and a device like /dev/zero never ends.
+// QFileInfo follows symbolic links, so a link to an image file can be used.
+bool IsCoverFileCandidate(const QString &filename) {
+
+  const QFileInfo fileinfo(filename);
+  return fileinfo.isFile() && fileinfo.size() > 0 && fileinfo.size() <= TagTableEditor::kMaxCoverFileSize;
+
+}
+
+}  // namespace
+
+bool TagTableEditor::MimeDataHasCover(const QMimeData *mime_data) {
+
+  if (!mime_data) return false;
+
+  if (mime_data->hasUrls()) {
+    const QList<QUrl> urls = mime_data->urls();
+    for (const QUrl &url : urls) {
+      if (!url.isLocalFile()) continue;
+      const QString filename = url.toLocalFile();
+      if (IsCoverFileCandidate(filename) && QImageReader(filename).canRead()) return true;
+    }
+  }
+
+  return mime_data->hasImage();
+
+}
+
 QByteArray TagTableEditor::CoverDataFromMimeData(const QMimeData *mime_data, QString *mimetype) {
 
   if (!mime_data) return QByteArray();
@@ -794,11 +824,14 @@ QByteArray TagTableEditor::CoverDataFromMimeData(const QMimeData *mime_data, QSt
     const QList<QUrl> urls = mime_data->urls();
     for (const QUrl &url : urls) {
       if (!url.isLocalFile()) continue;
-      QFile file(url.toLocalFile());
-      // Covers are small, a large file is not an image to use as cover.
-      if (file.size() > 64LL * 1024 * 1024 || !file.open(QIODevice::ReadOnly)) continue;
-      const QByteArray image_data = file.readAll();
-      if (QImage::fromData(image_data).isNull()) continue;
+      const QString filename = url.toLocalFile();
+      if (!IsCoverFileCandidate(filename)) continue;
+      QFile file(filename);
+      if (!file.open(QIODevice::ReadOnly)) continue;
+      // Read at most one byte more than the limit, so the limit holds even if the file grows after its size was checked.
+      const QByteArray image_data = file.read(kMaxCoverFileSize + 1);
+      file.close();
+      if (image_data.size() > kMaxCoverFileSize || QImage::fromData(image_data).isNull()) continue;
       if (mimetype) *mimetype = Utilities::MimeTypeFromData(image_data);
       return image_data;
     }

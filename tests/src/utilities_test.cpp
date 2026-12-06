@@ -23,6 +23,9 @@
 
 #include <glib.h>
 
+#include <chrono>
+#include <future>
+
 #include <QByteArray>
 #include <QString>
 #include <QStringList>
@@ -35,6 +38,13 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QtDebug>
+
+#ifdef Q_OS_UNIX
+#  include <sys/types.h>
+#  include <sys/stat.h>
+#  include <fcntl.h>
+#  include <unistd.h>
+#endif
 
 #include "test_utils.h"
 #include "environmentvariablerestorer.h"
@@ -708,5 +718,50 @@ TEST(UtilitiesTest, CDDADeviceFromTrackUrl) {
     EXPECT_EQ(u"3"_s, path.takeLast());
     EXPECT_EQ(Utilities::CDDADeviceFromUrlPath(device_url.path()), Utilities::CDDADeviceFromUrlPath(path.join(u'/')));
   }
+
+}
+
+// Only regular files are read as LRC file, opening a named pipe blocked the transcoder in the GUI thread and the collection watcher until something wrote to it.
+TEST(UtilitiesTest, ReadLRCFileOnlyReadsRegularFiles) {
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+
+  // A regular LRC file is still read.
+  const QString lrc_filename = temp_dir.filePath(u"song.lrc"_s);
+  {
+    QFile lrc_file(lrc_filename);
+    ASSERT_TRUE(lrc_file.open(QIODevice::WriteOnly));
+    lrc_file.write("[00:01.00]Line one\n");
+    lrc_file.close();
+  }
+  EXPECT_EQ(u"[00:01.00]Line one\n"_s, Utilities::ReadLRCFile(lrc_filename));
+
+  // A directory is not an LRC file.
+  EXPECT_TRUE(Utilities::ReadLRCFile(temp_dir.path()).isEmpty());
+
+#ifdef Q_OS_UNIX
+  // A device like /dev/zero is not read at all.
+  if (QFileInfo::exists(u"/dev/zero"_s)) {
+    std::future<QString> zero = std::async(std::launch::async, []() { return Utilities::ReadLRCFile(u"/dev/zero"_s); });
+    ASSERT_EQ(std::future_status::ready, zero.wait_for(std::chrono::seconds(5)));
+    EXPECT_TRUE(zero.get().isEmpty());
+  }
+
+  // Opening a named pipe for reading blocks until it's opened for writing, ReadLRCFile must return without opening it.
+  const QString fifo_filename = temp_dir.filePath(u"fifo.lrc"_s);
+  if (mkfifo(QFile::encodeName(fifo_filename).constData(), 0600) != 0) {
+    GTEST_SKIP() << "Could not create a named pipe.";
+  }
+  std::future<QString> fifo = std::async(std::launch::async, [&fifo_filename]() { return Utilities::ReadLRCFile(fifo_filename); });
+  const std::future_status status = fifo.wait_for(std::chrono::seconds(5));
+  if (status != std::future_status::ready) {
+    ADD_FAILURE() << "ReadLRCFile blocked on a named pipe.";
+    // Open the pipe for writing, so the blocked read returns and the test can end.
+    const int fd = open(QFile::encodeName(fifo_filename).constData(), O_WRONLY);
+    if (fd >= 0) close(fd);
+  }
+  EXPECT_TRUE(fifo.get().isEmpty());
+#endif
 
 }

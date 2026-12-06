@@ -81,6 +81,17 @@ class TagTableEditor : public QDialog {
 
   void reject() override;
 
+  // Covers are small, a larger file is not an image to use as cover.
+  static constexpr qint64 kMaxCoverFileSize = 64LL * 1024 * 1024;
+
+  // Returns whether the mime data has an image, or a local image file which can be used as cover, like a dragged or copied image.
+  // Only the header of the file is read, so it can be used for every drag entering the cover and for the context menu.
+  static bool MimeDataHasCover(const QMimeData *mime_data);
+
+  // Returns the image data of an image or a local image file in the mime data, like a dropped or pasted image.
+  // Only regular files up to kMaxCoverFileSize are read, so a named pipe or a device like /dev/zero doesn't block or fill the memory.
+  static QByteArray CoverDataFromMimeData(const QMimeData *mime_data, QString *mimetype);
+
  Q_SIGNALS:
   void Error(const QString &message);
   // Emitted after saving, with the URLs the songs had before saving and the saved songs, which can have a new URL when the file was renamed.
@@ -136,8 +147,6 @@ class TagTableEditor : public QDialog {
   QStringList WriteCover(const QList<int> &rows, const QByteArray &image_data, const QString &mimetype, const bool embed, const bool save_cover_file);
   // Embeds the cover in the selected files, after asking to save unsaved changes, and shows the errors.
   void EmbedCover(const QByteArray &image_data, const QString &mimetype);
-  // Returns the image data of an image or a local image file in the mime data, like a dropped or pasted image.
-  static QByteArray CoverDataFromMimeData(const QMimeData *mime_data, QString *mimetype);
   void LoadSettings();
   void SaveSettings();
 

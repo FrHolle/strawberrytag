@@ -41,6 +41,7 @@
 #include <QUrl>
 #include <QImage>
 #include <QMutex>
+#include <QPointer>
 
 #include "core/song.h"
 #include "tagreader/tagreaderclient.h"
@@ -55,6 +56,7 @@ class QActionGroup;
 class QMenu;
 class QDragEnterEvent;
 class QDropEvent;
+class QMessageBox;
 
 class NetworkAccessManager;
 class CollectionBackend;
@@ -73,6 +75,13 @@ class AlbumCoverChoiceController : public QWidget {
 
  public:
   explicit AlbumCoverChoiceController(QWidget *parent = nullptr);
+
+  // What is saved of a cover found by the automatic search.
+  enum class AutomaticCoverSave {
+    Embed,  // Saved with the save type from the settings, embedded in the files when that's the save type.
+    File,   // Saved as cover file and set as manual cover, without embedding it.
+    None    // Not saved.
+  };
   ~AlbumCoverChoiceController() override;
 
   void Init(const SharedPtr<NetworkAccessManager> network,
@@ -172,6 +181,15 @@ class AlbumCoverChoiceController : public QWidget {
   // Search for covers automatically
   quint64 SearchCoverAutomatically(const Song &song);
 
+  // Returns whether saving a cover found automatically for the songs embeds it in any of their files, with the save type from the settings.
+  bool AutomaticCoverEmbeds(const SongList &songs) const;
+
+  // Returns whether the user is asked before a cover found automatically is embedded, from the settings.
+  static bool AskBeforeEmbeddingAutomaticCover();
+
+  // Saves the cover found automatically for the songs, the cover is saved once for each destination.
+  void SaveAutomaticCover(SongList songs, const AlbumCoverImageResult &result, const AutomaticCoverSave save);
+
   // Saves the chosen cover as manual cover path of this song in collection.
   void SaveArtEmbeddedToSong(Song *song, const bool art_embedded, const QList<QUrl> &urls = QList<QUrl>());
   void SaveArtAutomaticToSong(Song *song, const QUrl &art_automatic);
@@ -216,6 +234,12 @@ class AlbumCoverChoiceController : public QWidget {
   static bool IsInCoverCache(const Song::Source source, const QString &filename);
   bool DeleteCoverFile(const Song::Source source, const QUrl &url, const ConfirmedCoverFiles &confirmed_files);
 
+  // Asks the user whether to embed the cover found automatically for the songs, since a cover found by artist and album can be the wrong cover.
+  // The files of the collection album are counted first, outside the main thread.
+  // Only one question is shown at a time, a new one replaces the question which is still open.
+  void ConfirmEmbeddingAutomaticCover(const SongList &songs, const AlbumCoverImageResult &result);
+  void ShowEmbedAutomaticCoverQuestion(const SongList &songs, const AlbumCoverImageResult &result, const qsizetype file_count);
+
   SharedPtr<CurrentAlbumCoverLoader> current_albumcover_loader_;
   SharedPtr<NetworkAccessManager> network_;
   SharedPtr<TagReaderClient> tagreader_client_;
@@ -248,6 +272,10 @@ class AlbumCoverChoiceController : public QWidget {
 
   CoverOptions cover_options_;
   bool save_embedded_cover_override_;
+
+  // The open question whether to embed a cover found automatically, and the ID of the last question, a question for which the files are still counted is dropped when there is a newer one.
+  QPointer<QMessageBox> embed_automatic_cover_question_;
+  quint64 embed_automatic_cover_question_id_;
 
   AlbumCoverLoaderOptions::Types cover_types_;
 };

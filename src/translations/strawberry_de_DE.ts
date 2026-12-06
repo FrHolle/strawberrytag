@@ -123,6 +123,43 @@
       <translation>Das Titelbild konnte nicht als %1 in der Datei %2 gespeichert werden.</translation>
     </message>
     <message>
+      <source>Embed cover found automatically</source>
+      <translation>Automatisch gefundenes Titelbild einbetten</translation>
+    </message>
+    <message numerus="yes">
+      <source>A cover was found automatically for the album "%1" by %2, it can be the wrong cover.
+
+Embed it in %n file(s)?</source>
+      <translation>
+        <numerusform>Für das Album „%1“ von %2 wurde automatisch ein Titelbild gefunden, es kann das falsche Titelbild sein.
+
+Soll es in %n Datei eingebettet werden?</numerusform>
+        <numerusform>Für das Album „%1“ von %2 wurde automatisch ein Titelbild gefunden, es kann das falsche Titelbild sein.
+
+Soll es in %n Dateien eingebettet werden?</numerusform>
+      </translation>
+    </message>
+    <message>
+      <source>Embed</source>
+      <translation>Einbetten</translation>
+    </message>
+    <message>
+      <source>Save without embedding</source>
+      <translation>Ohne Einbetten speichern</translation>
+    </message>
+    <message>
+      <source>Saves the cover in the cover cache and uses it for the album, without changing the files.</source>
+      <translation>Speichert das Titelbild im Titelbild-Zwischenspeicher und verwendet es für das Album, ohne die Dateien zu ändern.</translation>
+    </message>
+    <message>
+      <source>Don&apos;t save</source>
+      <translation>Nicht speichern</translation>
+    </message>
+    <message>
+      <source>Always embed covers found automatically without asking</source>
+      <translation>Automatisch gefundene Titelbilder immer ohne Nachfrage einbetten</translation>
+    </message>
+    <message>
       <source>Load cover from disk...</source>
       <translation>Titelbild von Festplatte laden …</translation>
     </message>
@@ -1907,6 +1944,10 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
     <message>
       <source>Save album covers as embedded cover</source>
       <translation>Speichere Titelbilder als eingebettetes Titelbild</translation>
+    </message>
+    <message>
+      <source>Ask before embedding a cover found automatically</source>
+      <translation>Vor dem Einbetten eines automatisch gefundenen Titelbilds nachfragen</translation>
     </message>
     <message>
       <source>Filename:</source>

@@ -181,7 +181,7 @@ QString TagSourceSearch::ReplyError(QNetworkReply *reply, const QByteArray &data
 
 }
 
-void TagSourceSearch::SearchReleases(const Source source, const QString &artist, const QString &album) {
+void TagSourceSearch::SearchReleases(const Source source, const QString &artist, const QString &album, const QString &title) {
 
   CancelAll();
 
@@ -197,7 +197,9 @@ void TagSourceSearch::SearchReleases(const Source source, const QString &artist,
       QStringList terms;
       if (!artist.isEmpty()) terms << u"artist:"_s + quote(artist);
       if (!album.isEmpty()) terms << u"release:"_s + quote(album);
-      url = QUrl(QLatin1String(kMusicBrainzUrl) + u"/release/"_s);
+      // With a title the recordings are searched, their releases are the result.
+      if (!title.isEmpty()) terms << u"recording:"_s + quote(title);
+      url = QUrl(QLatin1String(kMusicBrainzUrl) + (title.isEmpty() ? u"/release/"_s : u"/recording/"_s));
       query.addQueryItem(u"query"_s, terms.join(u" AND "_s));
       query.addQueryItem(u"fmt"_s, u"json"_s);
       query.addQueryItem(u"limit"_s, QString::number(kSearchLimit));
@@ -208,6 +210,7 @@ void TagSourceSearch::SearchReleases(const Source source, const QString &artist,
       query.addQueryItem(u"type"_s, u"release"_s);
       if (!artist.isEmpty()) query.addQueryItem(u"artist"_s, artist);
       if (!album.isEmpty()) query.addQueryItem(u"release_title"_s, album);
+      if (!title.isEmpty()) query.addQueryItem(u"track"_s, title);
       query.addQueryItem(u"per_page"_s, QString::number(kSearchLimit));
       break;
     }
@@ -216,11 +219,13 @@ void TagSourceSearch::SearchReleases(const Source source, const QString &artist,
 
   qLog(Debug) << "Tag source search" << url;
 
-  Request(url, source, source == Source::MusicBrainz, [this, source](QNetworkReply *reply, const QByteArray &data) {
+  const bool recordings = source == Source::MusicBrainz && !title.isEmpty();
+  Request(url, source, source == Source::MusicBrainz, [this, source, recordings](QNetworkReply *reply, const QByteArray &data) {
     QString error = ReplyError(reply, data);
     ReleaseList releases;
     if (error.isEmpty()) {
-      releases = source == Source::MusicBrainz ? ParseMusicBrainzSearch(data, &error) : ParseDiscogsSearch(data, &error);
+      if (recordings) releases = ParseMusicBrainzRecordingSearch(data, &error);
+      else releases = source == Source::MusicBrainz ? ParseMusicBrainzSearch(data, &error) : ParseDiscogsSearch(data, &error);
     }
     Q_EMIT ReleasesFound(releases, error);
   });
@@ -275,37 +280,111 @@ void TagSourceSearch::LoadCover(const QUrl &url) {
 
 }
 
+namespace {
+
+TagSourceSearch::Release MusicBrainzRelease(const QJsonObject &json_release) {
+
+  TagSourceSearch::Release release;
+  release.source = TagSourceSearch::Source::MusicBrainz;
+  release.id = json_release.value("id"_L1).toString();
+  release.title = json_release.value("title"_L1).toString();
+  release.artist = MusicBrainzArtistCredit(json_release.value("artist-credit"_L1).toArray());
+  release.year = YearFromDate(json_release.value("date"_L1).toString());
+  release.country = json_release.value("country"_L1).toString();
+  release.track_count = json_release.value("track-count"_L1).toInt();
+  QStringList formats;
+  const QJsonArray media = json_release.value("media"_L1).toArray();
+  for (const QJsonValue &medium : media) {
+    const QString format = medium.toObject().value("format"_L1).toString();
+    if (!format.isEmpty() && !formats.contains(format)) formats << format;
+  }
+  release.format = formats.join(u", "_s);
+  release.disc_count = std::max(1, static_cast<int>(media.count()));
+  const QJsonArray label_info = json_release.value("label-info"_L1).toArray();
+  if (!label_info.isEmpty()) {
+    release.label = label_info.first().toObject().value("label"_L1).toObject().value("name"_L1).toString();
+  }
+  release.cover_url = QUrl(QLatin1String(kCoverArtArchiveUrl) + u'/' + release.id + u"/front-500"_s);
+  return release;
+
+}
+
+}  // namespace
+
+QString TagSourceSearch::NormalizedTitle(const QString &title) {
+
+  QString normalized;
+  for (const QChar c : title) {
+    if (c.isLetterOrNumber()) normalized += c.toCaseFolded();
+  }
+  return normalized;
+
+}
+
 TagSourceSearch::ReleaseList TagSourceSearch::ParseMusicBrainzSearch(const QByteArray &data, QString *error) {
 
   ReleaseList releases;
   const QJsonObject object = ParseObject(data, error);
   const QJsonArray array = object.value("releases"_L1).toArray();
   for (const QJsonValue &value : array) {
-    const QJsonObject json_release = value.toObject();
-    Release release;
-    release.source = Source::MusicBrainz;
-    release.id = json_release.value("id"_L1).toString();
-    release.title = json_release.value("title"_L1).toString();
-    release.artist = MusicBrainzArtistCredit(json_release.value("artist-credit"_L1).toArray());
-    release.year = YearFromDate(json_release.value("date"_L1).toString());
-    release.country = json_release.value("country"_L1).toString();
-    release.track_count = json_release.value("track-count"_L1).toInt();
-    QStringList formats;
-    const QJsonArray media = json_release.value("media"_L1).toArray();
-    for (const QJsonValue &medium : media) {
-      const QString format = medium.toObject().value("format"_L1).toString();
-      if (!format.isEmpty() && !formats.contains(format)) formats << format;
-    }
-    release.format = formats.join(u", "_s);
-    release.disc_count = std::max(1, static_cast<int>(media.count()));
-    const QJsonArray label_info = json_release.value("label-info"_L1).toArray();
-    if (!label_info.isEmpty()) {
-      release.label = label_info.first().toObject().value("label"_L1).toObject().value("name"_L1).toString();
-    }
-    release.cover_url = QUrl(QLatin1String(kCoverArtArchiveUrl) + u'/' + release.id + u"/front-500"_s);
+    const Release release = MusicBrainzRelease(value.toObject());
     if (!release.id.isEmpty()) releases << release;
   }
   return releases;
+
+}
+
+TagSourceSearch::ReleaseList TagSourceSearch::ParseMusicBrainzRecordingSearch(const QByteArray &data, QString *error) {
+
+  ReleaseList releases;
+  QStringList ids;
+  const QJsonObject object = ParseObject(data, error);
+  const QJsonArray recordings = object.value("recordings"_L1).toArray();
+  for (const QJsonValue &recording_value : recordings) {
+    const QJsonObject recording = recording_value.toObject();
+    const QString recording_title = recording.value("title"_L1).toString();
+    const QString recording_artist = MusicBrainzArtistCredit(recording.value("artist-credit"_L1).toArray());
+    const QJsonArray json_releases = recording.value("releases"_L1).toArray();
+    for (const QJsonValue &release_value : json_releases) {
+      const QJsonObject json_release = release_value.toObject();
+      Release release = MusicBrainzRelease(json_release);
+      if (release.id.isEmpty() || ids.contains(release.id)) continue;
+      ids << release.id;
+      if (release.artist.isEmpty()) release.artist = recording_artist;
+      // The releases of a recording only have the medium with the track, the number of discs is known when the release is loaded.
+      release.format.clear();
+      release.disc_count = 1;
+      QString position;
+      const QJsonArray media = json_release.value("media"_L1).toArray();
+      if (!media.isEmpty()) {
+        const QJsonObject medium = media.first().toObject();
+        release.format = medium.value("format"_L1).toString();
+        const QJsonArray tracks = medium.value("track"_L1).toArray();
+        const QString number = tracks.isEmpty() ? QString() : tracks.first().toObject().value("number"_L1).toString();
+        const int disc = medium.value("position"_L1).toInt();
+        if (!number.isEmpty()) position = disc > 1 ? u"%1-%2"_s.arg(disc).arg(number) : number;
+      }
+      release.found_track = position.isEmpty() ? recording_title : position + u' ' + recording_title;
+      releases << release;
+    }
+  }
+  return releases;
+
+}
+
+int TagSourceSearch::FindTrackByTitle(const Release &release, const QString &title) {
+
+  const QString normalized = NormalizedTitle(title);
+  if (normalized.isEmpty()) return -1;
+
+  int containing = -1;
+  for (int i = 0; i < release.tracks.count(); ++i) {
+    const QString track_title = NormalizedTitle(release.tracks.at(i).title);
+    if (track_title.isEmpty()) continue;
+    if (track_title == normalized) return i;
+    if (containing < 0 && (track_title.contains(normalized) || normalized.contains(track_title))) containing = i;
+  }
+  return containing;
 
 }
 

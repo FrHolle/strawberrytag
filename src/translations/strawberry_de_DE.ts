@@ -9035,10 +9035,6 @@ Möchten Sie wirklich fortfahren?</translation>
       <translation>Übernehmen</translation>
     </message>
     <message>
-      <source>Enter an artist or an album.</source>
-      <translation>Bitte einen Interpreten oder ein Album eingeben.</translation>
-    </message>
-    <message>
       <source>Searching...</source>
       <translation>Suche läuft...</translation>
     </message>
@@ -9099,10 +9095,6 @@ Möchten Sie wirklich fortfahren?</translation>
       <translation>Nur die Titel dieser CD werden angezeigt und zugeordnet, zum Beispiel wenn nur die Dateien der zweiten CD ausgewählt sind.</translation>
     </message>
     <message>
-      <source>Drag a file onto another track to swap their files.</source>
-      <translation>Eine Datei auf einen anderen Titel ziehen, um ihre Dateien zu tauschen.</translation>
-    </message>
-    <message>
       <source>The selected files belong to disc %1, only its tracks are shown.</source>
       <translation>Die ausgewählten Dateien gehören zu CD %1, nur deren Titel werden angezeigt.</translation>
     </message>
@@ -9137,6 +9129,66 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>The files without a track are not changed.</source>
       <translation>Dateien ohne Titel werden nicht geändert.</translation>
+    </message>
+    <message>
+      <source>Title:</source>
+      <translation>Titel:</translation>
+    </message>
+    <message>
+      <source>optional</source>
+      <translation>optional</translation>
+    </message>
+    <message>
+      <source>Finds the releases containing a track with this title, for example when the release has more tracks than files are selected.</source>
+      <translation>Findet die Veröffentlichungen mit einem Titel dieses Namens, zum Beispiel wenn die Veröffentlichung mehr Titel hat, als Dateien ausgewählt sind.</translation>
+    </message>
+    <message>
+      <source>Found track</source>
+      <translation>Gefundener Titel</translation>
+    </message>
+    <message>
+      <source>Enter an artist, an album or a title.</source>
+      <translation>Bitte einen Interpreten, ein Album oder einen Titel eingeben.</translation>
+    </message>
+    <message>
+      <source>The file got the found track &quot;%1&quot;.</source>
+      <translation>Die Datei hat den gefundenen Titel „%1“ bekommen.</translation>
+    </message>
+    <message>
+      <source>The track with the searched title</source>
+      <translation>Der Titel mit dem gesuchten Namen</translation>
+    </message>
+    <message>
+      <source>Match by title</source>
+      <translation>Nach Titel zuordnen</translation>
+    </message>
+    <message>
+      <source>Assigns each file the track whose title is the title of the file or is contained in its file name, the other files get no track.</source>
+      <translation>Ordnet jeder Datei den Titel zu, der ihrem Titel-Tag entspricht oder in ihrem Dateinamen vorkommt, die anderen Dateien bekommen keinen Titel.</translation>
+    </message>
+    <message>
+      <source>Double click or right click a line to choose its file or track, or drag a file onto another track to swap their files.</source>
+      <translation>Doppelklick oder Rechtsklick auf eine Zeile, um ihre Datei oder ihren Titel zu wählen, oder eine Datei auf einen anderen Titel ziehen, um die Dateien zu tauschen.</translation>
+    </message>
+    <message>
+      <source>Matched by title:</source>
+      <translation>Nach Titel zugeordnet:</translation>
+    </message>
+    <message>
+      <source>File for this track</source>
+      <translation>Datei für diesen Titel</translation>
+    </message>
+    <message>
+      <source>No file</source>
+      <translation>Keine Datei</translation>
+    </message>
+    <message>
+      <source>Track for this file</source>
+      <translation>Titel für diese Datei</translation>
+    </message>
+    <message>
+      <source>No track</source>
+      <translation>Kein Titel</translation>
     </message>
   </context>
   <context>

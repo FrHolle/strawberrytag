@@ -26,6 +26,8 @@
 #include <QPushButton>
 #include <QComboBox>
 #include <QTreeWidget>
+#include <QLineEdit>
+#include <QNetworkProxy>
 
 #include "tagtable/tagsourcesearch.h"
 #include "tagtable/tagsourcedialog.h"
@@ -414,5 +416,138 @@ TEST(TagSourceSearchTest, DialogAssignsSecondDisc) {
   changes = dialog.Changes();
   EXPECT_EQ(title_of(1), u"Title 2-1"_s);
   EXPECT_EQ(title_of(2), u"Title 2-4"_s);
+
+}
+
+TEST(TagSourceSearchTest, ParseMusicBrainzRecordingSearch) {
+
+  // Two recordings, the second release is found by both and is listed once.
+  const QByteArray data = R"json({"recordings":[
+    {"id":"r1","title":"The Wrong Door","artist-credit":[{"name":"C. S. Lewis"}],"releases":[
+      {"id":"a1","title":"The Magician's Nephew","date":"2005-03-01","country":"US","track-count":20,
+       "media":[{"position":2,"format":"CD","track":[{"id":"t1","number":"3","title":"The Wrong Door","length":302000}],"track-count":10,"track-offset":2}]},
+      {"id":"a2","title":"The Chronicles","artist-credit":[{"name":"Various"}],"track-count":7,
+       "media":[{"position":1,"format":"Cassette","track":[{"id":"t2","number":"A3","title":"The Wrong Door"}]}]}
+    ]},
+    {"id":"r2","title":"The Wrong Door (Live)","artist-credit":[{"name":"C. S. Lewis"}],"releases":[{"id":"a2","title":"The Chronicles"}]}
+  ]})json";
+
+  QString error;
+  const TagSourceSearch::ReleaseList releases = TagSourceSearch::ParseMusicBrainzRecordingSearch(data, &error);
+  ASSERT_EQ(releases.count(), 2);
+  EXPECT_EQ(releases.at(0).id, u"a1"_s);
+  EXPECT_EQ(releases.at(0).artist, u"C. S. Lewis"_s);
+  EXPECT_EQ(releases.at(0).year, 2005);
+  EXPECT_EQ(releases.at(0).format, u"CD"_s);
+  EXPECT_EQ(releases.at(0).track_count, 20);
+  EXPECT_EQ(releases.at(0).found_track, u"2-3 The Wrong Door"_s);
+  EXPECT_EQ(releases.at(1).artist, u"Various"_s);
+  EXPECT_EQ(releases.at(1).found_track, u"A3 The Wrong Door"_s);
+  EXPECT_TRUE(releases.at(1).cover_url.isValid());
+
+}
+
+TEST(TagSourceSearchTest, FindTrackByTitle) {
+
+  TagSourceSearch::Release release;
+  for (const QString &title : {u"Prologue"_s, u"The Wrong Door (Part 1)"_s, u"The Wrong Door"_s, u"Magic Rings"_s}) {
+    TagSourceSearch::Track track;
+    track.title = title;
+    release.tracks << track;
+  }
+  // An equal title is preferred, case and punctuation are ignored.
+  EXPECT_EQ(TagSourceSearch::FindTrackByTitle(release, u"the wrong door!"_s), 2);
+  // Otherwise a title containing the other one.
+  EXPECT_EQ(TagSourceSearch::FindTrackByTitle(release, u"Rings"_s), 3);
+  EXPECT_EQ(TagSourceSearch::FindTrackByTitle(release, u"Chapter 4: Magic Rings"_s), 3);
+  EXPECT_EQ(TagSourceSearch::FindTrackByTitle(release, u"Charn"_s), -1);
+  EXPECT_EQ(TagSourceSearch::FindTrackByTitle(release, u" "_s), -1);
+
+}
+
+TEST(TagSourceSearchTest, DialogAssignsSingleFileToFoundTrack) {
+
+  TagTableModel model;
+  Song song;
+  song.set_url(QUrl::fromLocalFile(u"/music/C S Lewis - Chapter 1 The Wrong Door.mp3"_s));
+  song.set_track(1);
+  song.set_valid(true);
+  model.SetSongs(SongList() << song);
+  QNetworkAccessManager network;
+  // The search is not sent anywhere, the proxy refuses the connection.
+  network.setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, u"127.0.0.1"_s, 9));
+  TagSourceDialog dialog(&network, &model, {0});
+
+  // The title of a search, the release is loaded with that title searched.
+  QLineEdit *lineedit_title = nullptr;
+  for (QLineEdit *lineedit : dialog.findChildren<QLineEdit*>()) {
+    if (lineedit->placeholderText() == u"optional"_s) lineedit_title = lineedit;
+  }
+  ASSERT_NE(lineedit_title, nullptr);
+  lineedit_title->setText(u"Magic Rings"_s);
+  // A search needs only the title, the reply is not waited for.
+  ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "Search", Qt::DirectConnection));
+
+  TagSourceSearch::Release release = TwoDiscRelease();
+  release.tracks[6].title = u"Magic Rings"_s;
+  ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "ReleaseLoaded", Qt::DirectConnection, Q_ARG(TagSourceSearch::Release, release), Q_ARG(QString, QString())));
+
+  const QList<TagTableModel::Change> changes = dialog.Changes();
+  ASSERT_FALSE(changes.isEmpty());
+  EXPECT_EQ(changes.first().row, 0);
+  EXPECT_EQ(changes.first().value, u"Magic Rings"_s);
+
+}
+
+TEST(TagSourceSearchTest, AssignByTitle) {
+
+  // An audiobook with a different split: two of three files are found by the title tag or the file name.
+  TagTableModel model;
+  SongList songs;
+  const QStringList filenames = {u"/music/A - Chapter 1 The Wrong Door.mp3"_s, u"/music/B.mp3"_s, u"/music/C - Unknown.mp3"_s};
+  for (const QString &filename : filenames) {
+    Song song;
+    song.set_url(QUrl::fromLocalFile(filename));
+    song.set_valid(true);
+    songs << song;
+  }
+  songs[1].set_title(u"Magic Rings"_s);
+  model.SetSongs(songs);
+
+  TagSourceSearch::Release release;
+  for (const QString &title : {u"Prologue"_s, u"Rings"_s, u"The Wrong Door"_s, u"Magic Rings"_s}) {
+    TagSourceSearch::Track track;
+    track.disc = 1;
+    track.title = title;
+    release.tracks << track;
+  }
+
+  const TagSourceDialog::Assignment assignment = TagSourceDialog::AssignByTitle(&model, {0, 1, 2}, release, 0);
+  EXPECT_EQ(assignment.track_rows, QList<int>({-1, -1, 0, 1}));
+  EXPECT_EQ(assignment.unassigned, QList<int>({2}));
+
+}
+
+TEST(TagSourceSearchTest, AssignFileToTrack) {
+
+  TagSourceDialog::Assignment assignment;
+  assignment.track_rows = {0, -1, 1};
+  assignment.unassigned = {2};
+
+  // File 2 gets track 0, file 0 had it and gets no track.
+  TagSourceDialog::AssignFileToTrack(&assignment, 2, 0);
+  EXPECT_EQ(assignment.track_rows, QList<int>({2, -1, 1}));
+  EXPECT_EQ(assignment.unassigned, QList<int>({0}));
+
+  // File 1 moves to the empty track 1.
+  TagSourceDialog::AssignFileToTrack(&assignment, 1, 1);
+  EXPECT_EQ(assignment.track_rows, QList<int>({2, 1, -1}));
+  EXPECT_EQ(assignment.unassigned, QList<int>({0}));
+
+  // File 1 gets no track, then track 0 gets no file.
+  TagSourceDialog::AssignFileToTrack(&assignment, 1, -1);
+  TagSourceDialog::AssignFileToTrack(&assignment, -1, 0);
+  EXPECT_EQ(assignment.track_rows, QList<int>({-1, -1, -1}));
+  EXPECT_EQ(assignment.unassigned, QList<int>({0, 1, 2}));
 
 }

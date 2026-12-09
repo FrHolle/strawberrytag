@@ -79,6 +79,12 @@ class TagSourceDialog : public QDialog {
   static Assignment AssignByTrackNumber(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc);
   // Assigns the files sorted by file name to the tracks of the given disc in order.
   static Assignment AssignInOrder(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc);
+  // Assigns the files to the tracks of the given disc whose title is the title of the file, or is contained in it or in the file name.
+  // The files without such a track are not assigned.
+  static Assignment AssignByTitle(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc);
+  // Gives the file the track, the file it had before is removed from it, the previous file of the track gets no track.
+  // With row -1 the track gets no file.
+  static void AssignFileToTrack(Assignment *assignment, const int row, const int track_index);
   // Assigns the files to the tracks of the given disc by the smallest differences of the lengths.
   static Assignment AssignByDuration(const TagTableModel *model, const QList<int> &rows, const TagSourceSearch::Release &release, const int disc);
   // The tags for the files in track_rows, the file at an index gets the track of the release with the same index.
@@ -98,6 +104,8 @@ class TagSourceDialog : public QDialog {
   void MatchByTrackNumber();
   void MatchInOrder();
   void MatchByDuration();
+  void MatchByTitle();
+  void ShowAssignmentMenu(const QPoint &pos);
   void DiscChanged();
   void UpdateAssignment();
 
@@ -105,7 +113,8 @@ class TagSourceDialog : public QDialog {
   enum class MatchMethod {
     TrackNumber,
     Order,
-    Duration
+    Duration,
+    Title
   };
 
   void ApplyMatch(const MatchMethod method, const QString &message = QString());
@@ -129,12 +138,16 @@ class TagSourceDialog : public QDialog {
   TagSourceSearch::ReleaseList releases_;
   TagSourceSearch::Release release_;
   bool release_loaded_;
+  // The title of the last search, and the index of the track of the loaded release with that title, or -1.
+  QString search_title_;
+  int found_track_index_;
   QByteArray cover_data_;
   QString cover_mimetype_;
 
   QComboBox *combobox_source_;
   QLineEdit *lineedit_artist_;
   QLineEdit *lineedit_album_;
+  QLineEdit *lineedit_title_;
   QPushButton *button_search_;
   QLabel *label_discogs_token_;
   QLineEdit *lineedit_discogs_token_;

@@ -66,6 +66,8 @@ class TagSourceSearch : public QObject {
     int disc_count = 1;
     QUrl cover_url;
     QList<Track> tracks;
+    // For a search by title: the position and title of the found track, like "2-5 Title".
+    QString found_track;
   };
   using ReleaseList = QList<Release>;
 
@@ -77,13 +79,16 @@ class TagSourceSearch : public QObject {
   // The personal access token for Discogs, which needs authentication for searching.
   void set_discogs_token(const QString &token) { discogs_token_ = token; }
 
-  void SearchReleases(const Source source, const QString &artist, const QString &album);
+  // Searches releases by artist and album, with a title only the releases containing a track with that title.
+  void SearchReleases(const Source source, const QString &artist, const QString &album, const QString &title = QString());
   void LoadRelease(const Release &release);
   void LoadCover(const QUrl &url);
   void CancelAll();
 
   // The parsers of the replies, public for the tests.
   static ReleaseList ParseMusicBrainzSearch(const QByteArray &data, QString *error = nullptr);
+  // The releases of the recordings found by a recording search, each release once.
+  static ReleaseList ParseMusicBrainzRecordingSearch(const QByteArray &data, QString *error = nullptr);
   static bool ParseMusicBrainzRelease(const QByteArray &data, Release *release, QString *error = nullptr);
   static ReleaseList ParseDiscogsSearch(const QByteArray &data, QString *error = nullptr);
   static bool ParseDiscogsRelease(const QByteArray &data, Release *release, QString *error = nullptr);
@@ -91,6 +96,11 @@ class TagSourceSearch : public QObject {
   static QString CleanDiscogsArtist(const QString &artist);
   // Parses a duration like "3:45" or "1:02:03".
   static qint64 ParseDuration(const QString &duration);
+  // The index of the track of the release with the given title, ignoring case, spaces and punctuation, or -1.
+  // An equal title is preferred, otherwise a title containing the other one.
+  static int FindTrackByTitle(const Release &release, const QString &title);
+  // Lower case letters and digits only, so "The Wrong Door!" and "the wrong door" are equal.
+  static QString NormalizedTitle(const QString &title);
 
  Q_SIGNALS:
   void ReleasesFound(const TagSourceSearch::ReleaseList &releases, const QString &error);

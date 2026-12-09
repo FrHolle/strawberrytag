@@ -690,8 +690,32 @@ QStringList TagTableEditor::WriteCover(const QList<int> &rows, const QByteArray 
     for (const int row : rows) {
       directories << QFileInfo(model_->entry(row).current.url().toLocalFile()).path();
     }
+    QStringList filenames;
+    QStringList existing_filenames;
     for (const QString &directory : std::as_const(directories)) {
       const QString filename = QDir(directory).filePath(u"cover."_s + cover_format);
+      const QFileInfo fileinfo(filename);
+      if (fileinfo.exists() || fileinfo.isSymLink()) {
+        // A cover file with the same data is left alone, only other files are replaced, and only after asking.
+        // Only a regular file of the same size is read, so a named pipe or a large file is never read.
+        bool same_data = false;
+        if (fileinfo.isFile() && fileinfo.size() == cover_data.size()) {
+          QFile file(filename);
+          same_data = file.open(QIODevice::ReadOnly) && file.read(cover_data.size() + 1) == cover_data;
+        }
+        if (!same_data) existing_filenames << filename;
+        continue;
+      }
+      filenames << filename;
+    }
+    if (!existing_filenames.isEmpty()) {
+      std::sort(existing_filenames.begin(), existing_filenames.end());
+      const QString question = tr("These cover files exist already. Replace them with the new cover?") + u"\n\n"_s + existing_filenames.join(u"\n"_s);
+      if (PlainTextMessageBox::Question(this, tr("Cover"), question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+        filenames << existing_filenames;
+      }
+    }
+    for (const QString &filename : std::as_const(filenames)) {
       // QSaveFile discards the file if it is not committed, so an existing cover is not left truncated.
       QSaveFile file(filename);
       if (!file.open(QIODevice::WriteOnly) || file.write(cover_data) != cover_data.size() || !file.commit()) {

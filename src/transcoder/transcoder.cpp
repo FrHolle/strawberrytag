@@ -825,6 +825,14 @@ QStringList Transcoder::CopyLyrics(const QString &input, const QString &output) 
     if (result.error_code == TagReaderResult::ErrorCode::Unsupported) {
       // The format can't store synchronized lyrics in its tags, like MP4 and ASF, so they are kept in an LRC file next to the output, which the collection reads too.
       const QString output_lrc_filename = Utilities::LRCFilename(output);
+      const QFileInfo output_lrc_fileinfo(output_lrc_filename);
+      if (output_lrc_fileinfo.exists() || output_lrc_fileinfo.isSymLink()) {
+        // Like the output files, an existing LRC file is never overwritten, it can belong to another file with the same name, like the input in the same folder.
+        if (Utilities::ReadLRCFile(output_lrc_filename) != synced_lyrics) {
+          messages << tr("The synchronized lyrics were not saved, %1 exists already and was kept.").arg(QDir::toNativeSeparators(output_lrc_filename));
+        }
+        return messages;
+      }
       QSaveFile file(output_lrc_filename);
       if (!file.open(QIODevice::WriteOnly) || file.write(synced_lyrics.toUtf8()) == -1 || !file.commit()) {
         messages << tr("Could not save the synchronized lyrics to %1: %2").arg(QDir::toNativeSeparators(output_lrc_filename), file.errorString());

@@ -62,6 +62,8 @@ class TagTableModel;
 class TagTableEditor : public QDialog {
   Q_OBJECT
 
+  friend class TagTableEditorTestAccess;
+
  public:
   explicit TagTableEditor(const SharedPtr<NetworkAccessManager> network,
                           const SharedPtr<TagReaderClient> tagreader_client,

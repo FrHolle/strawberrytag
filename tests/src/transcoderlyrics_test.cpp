@@ -28,6 +28,7 @@
 #include <QByteArray>
 #include <QFile>
 #include <QFileInfo>
+#include <QDir>
 #include <QTemporaryDir>
 #include <QSignalSpy>
 #include <QCoreApplication>
@@ -252,6 +253,36 @@ TEST_F(TranscoderLyricsTest, SyncedLyricsSavedToLrcFileForFormatsWithoutSyncedLy
     EXPECT_EQ(kLyrics, ReadSong(output).lyrics());
     EXPECT_EQ(kSyncedLyrics.toUtf8(), ReadFileData(temp_dir_.filePath(u"output_"_s + extension + u".lrc"_s)));
   }
+
+}
+
+// An existing LRC file next to the output is never overwritten, it is reported when it has other lyrics.
+TEST_F(TranscoderLyricsTest, ExistingLrcFileIsKept) {
+
+  const QString input = CreateInput(kLyrics, kSyncedLyrics);
+  ASSERT_FALSE(input.isEmpty());
+
+  // Another LRC file is kept and reported.
+  const QString output = CopyResource(u"m4a"_s, u"output"_s);
+  ASSERT_FALSE(output.isEmpty());
+  const QString lrc_filename = temp_dir_.filePath(u"output.lrc"_s);
+  ASSERT_TRUE(WriteFile(lrc_filename, kOtherSyncedLyrics.toUtf8()));
+
+  const QStringList messages = TranscoderTest::CopyLyrics(input, output);
+  ASSERT_EQ(1, messages.count());
+  EXPECT_TRUE(messages.first().contains(QDir::toNativeSeparators(lrc_filename)));
+  EXPECT_EQ(kOtherSyncedLyrics.toUtf8(), ReadFileData(lrc_filename));
+  // The plain lyrics are saved still.
+  EXPECT_EQ(kLyrics, ReadSong(output).lyrics());
+
+  // An LRC file with the same lyrics is not reported.
+  const QString output_same = CopyResource(u"m4a"_s, u"output_same"_s);
+  ASSERT_FALSE(output_same.isEmpty());
+  const QString lrc_filename_same = temp_dir_.filePath(u"output_same.lrc"_s);
+  ASSERT_TRUE(WriteFile(lrc_filename_same, kSyncedLyrics.toUtf8()));
+
+  EXPECT_EQ(QStringList(), TranscoderTest::CopyLyrics(input, output_same));
+  EXPECT_EQ(kSyncedLyrics.toUtf8(), ReadFileData(lrc_filename_same));
 
 }
 

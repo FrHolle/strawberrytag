@@ -47,6 +47,10 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QBuffer>
+#include <QColor>
+#include <QList>
+#include <QStringList>
+#include <QByteArray>
 
 #ifdef Q_OS_UNIX
 #  include <sys/types.h>
@@ -66,6 +70,13 @@ using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
 
 // clazy:excludeall=returning-void-expression
+
+class TagTableEditorTestAccess {
+ public:
+  static QStringList WriteCover(TagTableEditor &editor, const QList<int> &rows, const QByteArray &image_data, const QString &mimetype, const bool embed, const bool save_cover_file) {
+    return editor.WriteCover(rows, image_data, mimetype, embed, save_cover_file);
+  }
+};
 
 namespace {
 
@@ -273,6 +284,76 @@ TEST_F(TagTableEditorTest, CoverCanBeDroppedAndRemoved) {
   tagreader_client_->LoadCoverImageBlocking(file, removed_cover);
   EXPECT_TRUE(removed_cover.isNull());
   EXPECT_FALSE(Model(&editor)->entry(0).current.art_embedded());
+
+}
+
+// Returns the PNG data of an image of the color.
+QByteArray PngData(const QColor &color) {
+  QImage image(17, 11, QImage::Format_RGB32);
+  image.fill(color);
+  QByteArray data;
+  QBuffer buffer(&data);
+  buffer.open(QIODevice::WriteOnly);
+  image.save(&buffer, "PNG");
+  return data;
+}
+
+// An existing cover file in the album folder is only replaced after asking.
+TEST_F(TagTableEditorTest, CoverFileIsOnlyReplacedAfterAsking) {
+
+  const QString file = CopyResource(u":/audio/strawberry.ogg"_s, u"song.ogg"_s);
+
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file)));
+
+  // The answer is given from a timer in the event loop of the question, the questions are counted.
+  QMessageBox::StandardButton answer = QMessageBox::No;
+  int questions = 0;
+  QTimer timer;
+  timer.setInterval(10);
+  QObject::connect(&timer, &QTimer::timeout, &timer, [&answer, &questions]() {
+    QMessageBox *message_box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    if (message_box && message_box->button(answer)) {
+      ++questions;
+      message_box->button(answer)->click();
+    }
+  });
+  timer.start();
+
+  // The first cover file is written without asking.
+  EXPECT_EQ(QStringList(), TagTableEditorTestAccess::WriteCover(editor, QList<int>() << 0, PngData(Qt::red), u"image/png"_s, false, true));
+  EXPECT_EQ(0, questions);
+  const QStringList cover_files = QDir(dir_.path()).entryList(QStringList() << u"cover.*"_s, QDir::Files);
+  ASSERT_EQ(1, cover_files.count());
+  const QString cover_file = dir_.filePath(cover_files.first());
+  QFile file_first(cover_file);
+  ASSERT_TRUE(file_first.open(QIODevice::ReadOnly));
+  const QByteArray first_data = file_first.readAll();
+  file_first.close();
+  ASSERT_FALSE(first_data.isEmpty());
+
+  // The same cover again doesn't ask.
+  EXPECT_EQ(QStringList(), TagTableEditorTestAccess::WriteCover(editor, QList<int>() << 0, PngData(Qt::red), u"image/png"_s, false, true));
+  EXPECT_EQ(0, questions);
+
+  // Another cover asks, and keeps the file when the answer is no.
+  EXPECT_EQ(QStringList(), TagTableEditorTestAccess::WriteCover(editor, QList<int>() << 0, PngData(Qt::blue), u"image/png"_s, false, true));
+  EXPECT_EQ(1, questions);
+  QFile file_kept(cover_file);
+  ASSERT_TRUE(file_kept.open(QIODevice::ReadOnly));
+  EXPECT_EQ(first_data, file_kept.readAll());
+  file_kept.close();
+
+  // And replaces it when the answer is yes.
+  answer = QMessageBox::Yes;
+  EXPECT_EQ(QStringList(), TagTableEditorTestAccess::WriteCover(editor, QList<int>() << 0, PngData(Qt::blue), u"image/png"_s, false, true));
+  EXPECT_EQ(2, questions);
+  timer.stop();
+  QFile file_replaced(cover_file);
+  ASSERT_TRUE(file_replaced.open(QIODevice::ReadOnly));
+  const QByteArray replaced_data = file_replaced.readAll();
+  EXPECT_FALSE(replaced_data.isEmpty());
+  EXPECT_NE(first_data, replaced_data);
 
 }
 

@@ -2,14 +2,19 @@ name: Strawberrytag Windows release
 
 # Builds the Windows installer and a portable ZIP of a Strawberrytag release and attaches both to the GitHub release.
 # Runs for each published release of the Strawberrytag repository, or by hand for an existing release tag.
+# By hand it can also build a branch without attaching anything, to test a change of the Windows build.
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, for example v1.2.31-tag4.1.0'
+        description: 'Release tag, for example v1.2.31-tag4.1.0, or a branch for a test build'
         required: true
+      upload:
+        description: 'Attach the files to the release of the tag (off for a test build, the files are kept as workflow artifact)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -40,6 +45,77 @@ jobs:
       - name: Add MXE directory to PATH
         run: echo "/strawberry-mxe/usr/bin" >> $GITHUB_PATH
 
+      # The MXE image has no libavif and libjxl, they are cross built here and installed into the MXE prefix, so the AVIF and JPEG XL cover formats are built in.
+      # libavif uses its own static copy of libaom (encoder and decoder), libjxl its bundled Highway and skcms and the Brotli of MXE.
+      - name: Build libavif and libjxl
+        env:
+          LIBAVIF_VERSION: v1.3.0
+          LIBJXL_VERSION: v0.11.1
+        run: |
+          set -e
+          xcmake() {
+            cmake "$@" \
+              -DCMAKE_SYSTEM_NAME="Windows" \
+              -DCMAKE_SYSTEM_PROCESSOR="x86_64" \
+              -DCMAKE_BUILD_TYPE="Release" \
+              -DCMAKE_INSTALL_PREFIX="${MXE}" \
+              -DCMAKE_INSTALL_LIBDIR=lib \
+              -DCMAKE_FIND_ROOT_PATH="${MXE}" \
+              -DCMAKE_C_COMPILER="x86_64-w64-mingw32.shared-gcc" \
+              -DCMAKE_CXX_COMPILER="x86_64-w64-mingw32.shared-g++" \
+              -DCMAKE_RC_COMPILER="x86_64-w64-mingw32.shared-windres" \
+              -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+              -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+              -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+              -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+              -DBUILD_SHARED_LIBS=ON
+          }
+          export PKG_CONFIG_PATH="${MXE}/lib/pkgconfig"
+          mkdir -p /tmp/coverlibs && cd /tmp/coverlibs
+
+          # libaom uses NASM for its x86 code, without it a slower generic build is made.
+          if command -v nasm >/dev/null 2>&1; then
+            aom_cpu="-DENABLE_NASM=ON"
+          else
+            echo "::warning::NASM not found, libaom is built without assembly."
+            aom_cpu="-DAOM_TARGET_CPU=generic"
+          fi
+          git clone --depth 1 --branch "${LIBAVIF_VERSION}" https://github.com/AOMediaCodec/libavif.git
+          xcmake -S libavif -B libavif/build \
+            -DAVIF_CODEC_AOM=LOCAL \
+            -DAVIF_LIBYUV=OFF \
+            -DAVIF_LIBSHARPYUV=OFF \
+            -DAVIF_BUILD_APPS=OFF \
+            -DAVIF_BUILD_TESTS=OFF \
+            -DAVIF_BUILD_EXAMPLES=OFF \
+            ${aom_cpu}
+          cmake --build libavif/build --parallel $(nproc)
+          cmake --install libavif/build
+
+          git clone --depth 1 --branch "${LIBJXL_VERSION}" --recurse-submodules --shallow-submodules https://github.com/libjxl/libjxl.git
+          xcmake -S libjxl -B libjxl/build \
+            -DBUILD_TESTING=OFF \
+            -DJPEGXL_ENABLE_TOOLS=OFF \
+            -DJPEGXL_ENABLE_EXAMPLES=OFF \
+            -DJPEGXL_ENABLE_BENCHMARK=OFF \
+            -DJPEGXL_ENABLE_FUZZERS=OFF \
+            -DJPEGXL_ENABLE_MANPAGES=OFF \
+            -DJPEGXL_ENABLE_DOXYGEN=OFF \
+            -DJPEGXL_ENABLE_JPEGLI=OFF \
+            -DJPEGXL_ENABLE_SJPEG=OFF \
+            -DJPEGXL_ENABLE_OPENEXR=OFF \
+            -DJPEGXL_ENABLE_PLUGINS=OFF \
+            -DJPEGXL_ENABLE_JNI=OFF \
+            -DJPEGXL_ENABLE_SKCMS=ON \
+            -DJPEGXL_BUNDLE_LIBPNG=OFF \
+            -DJPEGXL_FORCE_SYSTEM_BROTLI=ON \
+            -DJPEGXL_WARNINGS_AS_ERRORS=OFF
+          cmake --build libjxl/build --parallel $(nproc)
+          cmake --install libjxl/build
+
+          pkg-config --modversion libavif libjxl libjxl_threads
+          ls -la "${MXE}"/bin/*avif* "${MXE}"/bin/*jxl* "${MXE}"/bin/*hwy* 2>/dev/null || true
+
       # No API credentials are ever compiled into a release, all of them are set empty, like in dist/scripts/strawberrytag_build_release.sh.
       - name: Run CMake
         env:
@@ -65,6 +141,8 @@ jobs:
             -DENABLE_MTP=OFF \
             -DENABLE_GPOD=OFF \
             -DENABLE_SPOTIFY=OFF \
+            -DENABLE_AVIF=ON \
+            -DENABLE_JXL=ON \
             -DCREATE_SOURCE_API_CREDENTIALS=OFF \
             -DAPI_CREDENTIALS_ENCRYPTION_KEY= \
             -DACOUSTID_API_KEY= -DLASTFM_API_KEY= -DLASTFM_SHARED_SECRET= \
@@ -86,6 +164,15 @@ jobs:
             echo "API credentials would be compiled in." >&2
             exit 1
           fi
+
+      - name: Check that AVIF and JPEG XL are built in
+        run: |
+          for i in HAVE_AVIF HAVE_JXL; do
+            if ! grep -qE "^#define ${i}( |$)" build/src/config.h; then
+              echo "${i} is not set, the cover format would be missing." >&2
+              exit 1
+            fi
+          done
 
       - name: Run Make
         run: cmake --build build --config Release --parallel $(nproc)
@@ -199,6 +286,7 @@ jobs:
   upload:
     name: Attach to the release
     needs: build-windows
+    if: github.event_name == 'release' || inputs.upload
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}

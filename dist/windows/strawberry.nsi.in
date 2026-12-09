@@ -133,6 +133,9 @@ UninstPage custom un.LockedListPageShow
 !insertmacro MUI_UNPAGE_FINISH
 
 !insertmacro MUI_LANGUAGE "English" ;first language is the default language
+!insertmacro MUI_LANGUAGE "German"
+
+!include "strawberrytag.nsh"
 
 Name "${PRODUCT_NAME}"
 
@@ -146,13 +149,15 @@ ShowUnInstDetails show
 RequestExecutionLevel admin
 
 Function LockedListPageShow
+  !insertmacro MUI_HEADER_TEXT "$(LockedListTitle)" "$(LockedListSubtitle)"
   LockedList::AddModule /NOUNLOAD \strawberry.exe
-  LockedList::Dialog /heading "Checking for running programs:" /noprograms "No programs need to close." /searching "Searching for running programs..."
+  LockedList::Dialog /heading "$(LockedListHeading)" /noprograms "$(LockedListNoPrograms)" /searching "$(LockedListSearching)"
 FunctionEnd
 
 Function un.LockedListPageShow
+  !insertmacro MUI_HEADER_TEXT "$(LockedListTitle)" "$(UnLockedListSubtitle)"
   LockedList::AddModule /NOUNLOAD \strawberry.exe
-  LockedList::Dialog /heading "Checking for running programs:" /noprograms "No programs need to close." /searching "Searching for running programs..."
+  LockedList::Dialog /heading "$(LockedListHeading)" /noprograms "$(LockedListNoPrograms)" /searching "$(LockedListSearching)"
 FunctionEnd
 
 ; Abort a silent (un)installation when Strawberry is running, the LockedList page that asks the user to close it is not shown in silent mode.
@@ -581,6 +586,65 @@ Section "Strawberry" Strawberry
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
 SectionEnd
+
+!ifdef mingw
+
+; Strawberrytag: AVIF and JPEG XL covers are built into strawberry.exe, which doesn't start at all without these libraries.
+; Only the libraries that exist when the installer is built are checked, a build without AVIF or JPEG XL has none of them.
+!macro CoverLibCheck FILE
+  !if /FileExists "${FILE}"
+    ${IfNot} ${FileExists} "$INSTDIR\${FILE}"
+      StrCpy $R9 "$R9$\r$\n    ${FILE}"
+    ${EndIf}
+  !endif
+!macroend
+
+!macro CoverLibFile FILE
+  !if /FileExists "${FILE}"
+    File "${FILE}"
+  !endif
+!macroend
+
+; A virus scanner or a full disk can stop the copy without the user noticing it.
+; Then the installer names the missing files, explains the usual causes and lets the user copy them again, cancel or continue.
+Section "-Cover format libraries" coverlibs
+
+  cover_libs_check:
+  StrCpy $R9 ""
+  !insertmacro CoverLibCheck "libavif.dll"
+  !insertmacro CoverLibCheck "libjxl.dll"
+  !insertmacro CoverLibCheck "libjxl_threads.dll"
+  !insertmacro CoverLibCheck "libjxl_cms.dll"
+  !insertmacro CoverLibCheck "libhwy.dll"
+
+  ${If} $R9 == ""
+    DetailPrint "$(CoverLibsOk)"
+    Return
+  ${EndIf}
+
+  DetailPrint "$(CoverLibsMissingDetail)$R9"
+  MessageBox MB_ABORTRETRYIGNORE|MB_ICONEXCLAMATION "$(CoverLibsMissing)$R9$\r$\n$\r$\n$(CoverLibsHelp)" /SD IDABORT IDRETRY cover_libs_retry IDIGNORE cover_libs_ignore
+  DetailPrint "$(CoverLibsAborted)"
+  SetErrorLevel 3
+  Abort "$(CoverLibsAborted)"
+
+  cover_libs_retry:
+  SetOutPath "$INSTDIR"
+  SetOverwrite on
+  !insertmacro CoverLibFile "libavif.dll"
+  !insertmacro CoverLibFile "libjxl.dll"
+  !insertmacro CoverLibFile "libjxl_threads.dll"
+  !insertmacro CoverLibFile "libjxl_cms.dll"
+  !insertmacro CoverLibFile "libhwy.dll"
+  Goto cover_libs_check
+
+  cover_libs_ignore:
+  DetailPrint "$(CoverLibsIgnored)"
+  MessageBox MB_OK|MB_ICONINFORMATION "$(CoverLibsIgnored)" /SD IDOK
+
+SectionEnd
+
+!endif ; mingw
 
 Section "GIO modules" gio-modules
   SetOutPath "$INSTDIR\gio-modules"

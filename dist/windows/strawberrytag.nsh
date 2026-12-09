@@ -1,0 +1,30 @@
+﻿; Strawberrytag: Texts of the installer in English and German.
+; This file is UTF-8 with BOM, so NSIS reads the umlauts correctly.
+
+; Page "Checking for running programs"
+LangString LockedListTitle ${LANG_ENGLISH} "Running programs"
+LangString LockedListTitle ${LANG_GERMAN} "Laufende Programme"
+LangString LockedListSubtitle ${LANG_ENGLISH} "$(^NameDA) must be closed before the installation continues."
+LangString LockedListSubtitle ${LANG_GERMAN} "$(^NameDA) muss vor dem Fortfahren beendet sein."
+LangString UnLockedListSubtitle ${LANG_ENGLISH} "$(^NameDA) must be closed before it is removed."
+LangString UnLockedListSubtitle ${LANG_GERMAN} "$(^NameDA) muss vor dem Entfernen beendet sein."
+LangString LockedListHeading ${LANG_ENGLISH} "Checking for running programs:"
+LangString LockedListHeading ${LANG_GERMAN} "Suche nach laufenden Programmen:"
+LangString LockedListNoPrograms ${LANG_ENGLISH} "No programs need to close."
+LangString LockedListNoPrograms ${LANG_GERMAN} "Es müssen keine Programme beendet werden."
+LangString LockedListSearching ${LANG_ENGLISH} "Searching for running programs..."
+LangString LockedListSearching ${LANG_GERMAN} "Suche nach laufenden Programmen..."
+
+; Check of the libraries for AVIF and JPEG XL covers
+LangString CoverLibsOk ${LANG_ENGLISH} "Libraries for AVIF and JPEG XL covers are installed."
+LangString CoverLibsOk ${LANG_GERMAN} "Bibliotheken für AVIF- und JPEG-XL-Cover sind installiert."
+LangString CoverLibsMissingDetail ${LANG_ENGLISH} "Missing libraries for AVIF and JPEG XL covers:"
+LangString CoverLibsMissingDetail ${LANG_GERMAN} "Fehlende Bibliotheken für AVIF- und JPEG-XL-Cover:"
+LangString CoverLibsMissing ${LANG_ENGLISH} "These files for AVIF and JPEG XL covers could not be installed:"
+LangString CoverLibsMissing ${LANG_GERMAN} "Diese Dateien für AVIF- und JPEG-XL-Cover konnten nicht installiert werden:"
+LangString CoverLibsHelp ${LANG_ENGLISH} "Without them $(^NameDA) does not start.$\r$\n$\r$\nUsual causes: a virus scanner blocked the files or moved them to quarantine, or the disk is full.$\r$\n$\r$\nRetry: copy the files again, for example after you allowed them in the virus scanner or freed disk space.$\r$\nAbort: stop the installation.$\r$\nIgnore: finish the installation anyway, then run this setup again later."
+LangString CoverLibsHelp ${LANG_GERMAN} "Ohne sie startet $(^NameDA) nicht.$\r$\n$\r$\nHäufige Ursachen: Ein Virenscanner hat die Dateien blockiert oder in Quarantäne verschoben, oder der Datenträger ist voll.$\r$\n$\r$\nWiederholen: Dateien erneut kopieren, z. B. nachdem Sie sie im Virenscanner freigegeben oder Speicherplatz geschaffen haben.$\r$\nAbbrechen: Installation beenden.$\r$\nIgnorieren: Installation trotzdem abschließen und dieses Setup später erneut ausführen."
+LangString CoverLibsAborted ${LANG_ENGLISH} "The installation was cancelled because files for AVIF and JPEG XL covers are missing."
+LangString CoverLibsAborted ${LANG_GERMAN} "Die Installation wurde abgebrochen, weil Dateien für AVIF- und JPEG-XL-Cover fehlen."
+LangString CoverLibsIgnored ${LANG_ENGLISH} "Files for AVIF and JPEG XL covers are missing, $(^NameDA) does not start until this setup is run again successfully."
+LangString CoverLibsIgnored ${LANG_GERMAN} "Dateien für AVIF- und JPEG-XL-Cover fehlen. $(^NameDA) startet erst, wenn dieses Setup erfolgreich erneut ausgeführt wurde."

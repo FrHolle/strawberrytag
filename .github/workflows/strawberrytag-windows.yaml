@@ -256,10 +256,21 @@ jobs:
             "Don't share the folder \"portable\", it holds personal settings." \
             "Den Ordner \"portable\" nicht weitergeben, er enthaelt persoenliche Einstellungen." \
             "" \
+            "AVIF and JPEG XL covers need libavif.dll and the libjxl*.dll files next to strawberry.exe." \
+            "If Windows reports a missing DLL at start, extract the whole ZIP again, and check whether a virus scanner moved a DLL to quarantine." \
+            "AVIF- und JPEG-XL-Cover brauchen libavif.dll und die Dateien libjxl*.dll neben strawberry.exe." \
+            "Meldet Windows beim Start eine fehlende DLL: das ganze ZIP erneut entpacken und pruefen, ob ein Virenscanner eine DLL in Quarantaene verschoben hat." \
+            "" \
             "License: GNU GPL v3, see COPYING.txt, without any warranty." \
             "Unofficial fork of Strawberry: https://github.com/strawberrymusicplayer/strawberry" \
             "Source: https://github.com/FrHolle/strawberrytag/tree/${TAG}" \
             > "${dir}/README.txt"
+          for i in libavif.dll libjxl.dll libjxl_threads.dll; do
+            if [ ! -f "${dir}/${i}" ]; then
+              echo "${i} is missing in the portable ZIP." >&2
+              exit 1
+            fi
+          done
           rm -f "${dir}.zip"
           cmake -E tar cf "${dir}.zip" --format=zip "${dir}"
 

@@ -91,6 +91,10 @@ jobs:
             ${aom_cpu}
           cmake --build libavif/build --parallel $(nproc)
           cmake --install libavif/build
+          # The local libaom is built into libavif.dll and not installed, but libavif.pc still requires the package aom.
+          # pkg-config then fails for libavif, and Strawberrytag would be linked without it.
+          sed -i -E '/^Requires.private:/s/(^|[ ,:])aom([ ,]|$)/\1\2/' "${MXE}/lib/pkgconfig/libavif.pc"
+          grep -E '^(Requires|Libs|Cflags)' "${MXE}/lib/pkgconfig/libavif.pc"
 
           git clone --depth 1 --branch "${LIBJXL_VERSION}" --recurse-submodules --shallow-submodules https://github.com/libjxl/libjxl.git
           xcmake -S libjxl -B libjxl/build \
@@ -114,6 +118,15 @@ jobs:
           cmake --install libjxl/build
 
           pkg-config --modversion libavif libjxl libjxl_threads
+          # --modversion doesn't check the required packages, --cflags and --libs do, like CMake.
+          for i in libavif libjxl libjxl_threads; do
+            flags="$(pkg-config --cflags --libs "${i}")"
+            echo "${i}: ${flags}"
+            if ! printf '%s' "${flags}" | grep -qE -- "-l(avif|jxl|jxl_threads)( |$)"; then
+              echo "pkg-config gives no library for ${i}." >&2
+              exit 1
+            fi
+          done
           ls -la "${MXE}"/bin/*avif* "${MXE}"/bin/*jxl* "${MXE}"/bin/*hwy* 2>/dev/null || true
 
       # No API credentials are ever compiled into a release, all of them are set empty, like in dist/scripts/strawberrytag_build_release.sh.

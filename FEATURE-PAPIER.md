@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.1.0 (Linux AppImage; Windows-Installer und portables ZIP im Bau)
+Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.1.0 (Linux AppImage, Windows-Installer und portables ZIP)
 
 ## 1. Zusammenfassung
 
@@ -119,8 +119,9 @@ nicht Teil des Standardlaufs.
   GStreamer-Plugins kommen vom System.
 - Windows x86_64: Installer und portables ZIP, per MXE-Cross-Build im Workflow
   `strawberrytag-windows.yaml` gebaut und an das GitHub-Release gehängt (erstmals für
-  tag4.1.0, Build läuft). Eigener Installationsordner und Deinstallations-Eintrag
-  „Strawberrytag“. Nicht signiert, noch nicht auf einem Windows-Rechner getestet.
+  tag4.1.0). Eigener Installationsordner und Deinstallations-Eintrag „Strawberrytag“.
+  Nicht signiert, noch nicht auf einem Windows-Rechner getestet; unter Wine legt die
+  portable Kopie alles in `portable` ab, ohne Registry oder AppData.
   Ohne AVIF und JPEG XL (Bibliotheken fehlen in der MXE-Umgebung), WebP über Qt.
 - Build: `dist/scripts/strawberrytag_build_release.sh`; Strawberry-Build mit Qt 6, C++17.
 

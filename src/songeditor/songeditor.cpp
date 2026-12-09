@@ -1267,6 +1267,8 @@ void SongEditor::UpdateStorageComboBox(QComboBox *combobox, const QModelIndexLis
   }
   {
     const QSignalBlocker signal_blocker(combobox);
+    // When the songs have different storage types nothing is selected, the hint says why the combobox is empty, like for the other fields.
+    combobox->setPlaceholderText(same ? QString() : tr(kTagsDifferentHintText));
     combobox->setCurrentIndex(same && !indexes.isEmpty() ? combobox->findData(static_cast<int>(current_storage_type)) : -1);
   }
 

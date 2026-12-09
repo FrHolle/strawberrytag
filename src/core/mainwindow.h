@@ -181,6 +181,7 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   void EditSongLyrics(const Song &song);
   void LyricsEditorAccepted();
   void EditInTagTable();
+  void ShowTagTable();
   void TagTableSongsSaved(const QList<QUrl> &old_urls, const SongList &songs);
   void RenumberTracks();
   void SelectionSetValue();

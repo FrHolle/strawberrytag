@@ -1089,9 +1089,25 @@ void SongEditor::UpdateLyricsSearchControls(const QModelIndexList &indexes) {
     }
   }
 
+  // The tooltip of the search button says why it is disabled, tooltips are shown for disabled buttons too.
+  QString search_tooltip;
+  if (indexes.isEmpty()) {
+    search_tooltip = tr("Select a song to search for its lyrics");
+  }
+  else if (indexes.count() > 1) {
+    search_tooltip = tr("Select a single song to search for its lyrics, use \"Complete lyrics automatically\" for several songs");
+  }
+  else if (!search_available) {
+    search_tooltip = tr("The lyrics of the selected song can't be saved");
+  }
+  else {
+    search_tooltip = tr("Search all lyrics providers and choose the lyrics to use");
+  }
+
   for (LyricsTab *lyrics_tab : {lyrics_tab_, synced_lyrics_tab_}) {
     lyrics_tab->fetch_button()->setEnabled(search_available);
     lyrics_tab->search_button()->setEnabled(search_available && indexes.count() == 1);
+    lyrics_tab->search_button()->setToolTip(search_tooltip);
   }
 
 }

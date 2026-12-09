@@ -517,6 +517,7 @@
     <addaction name="action_cover_manager"/>
     <addaction name="action_equalizer"/>
     <addaction name="action_transcoder"/>
+    <addaction name="action_tag_table"/>
     <addaction name="separator"/>
     <addaction name="action_update_collection"/>
     <addaction name="action_full_collection_scan"/>
@@ -716,6 +717,14 @@
   <action name="action_transcoder">
    <property name="text">
     <string>&amp;Transcode Music</string>
+   </property>
+  </action>
+  <action name="action_tag_table">
+   <property name="text">
+    <string>T&amp;ag table...</string>
+   </property>
+   <property name="toolTip">
+    <string>Edit the tags of the selected songs in the playlist, or of all its songs when none are selected, in a table</string>
    </property>
   </action>
   <action name="action_add_folder">

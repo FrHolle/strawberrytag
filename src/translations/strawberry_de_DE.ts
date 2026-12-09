@@ -2324,6 +2324,22 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
   <context>
     <name>SongEditor</name>
     <message>
+      <source>Select a song to search for its lyrics</source>
+      <translation>Einen Song auswählen, um nach seinem Songtext zu suchen</translation>
+    </message>
+    <message>
+      <source>Select a single song to search for its lyrics, use &quot;Complete lyrics automatically&quot; for several songs</source>
+      <translation>Nur einen Song auswählen, um nach seinem Songtext zu suchen. Für mehrere Songs „Complete lyrics automatically“ verwenden</translation>
+    </message>
+    <message>
+      <source>The lyrics of the selected song can&apos;t be saved</source>
+      <translation>Der Songtext des ausgewählten Songs kann nicht gespeichert werden</translation>
+    </message>
+    <message>
+      <source>Search all lyrics providers and choose the lyrics to use</source>
+      <translation>Alle Songtext-Anbieter durchsuchen und den gewünschten Songtext auswählen</translation>
+    </message>
+    <message>
       <source>(different across multiple songs)</source>
       <translation type="unfinished">(different across multiple songs)</translation>
     </message>
@@ -3506,6 +3522,14 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
   </context>
   <context>
     <name>MainWindow</name>
+    <message>
+      <source>T&amp;ag table...</source>
+      <translation>T&amp;ag-Tabelle …</translation>
+    </message>
+    <message>
+      <source>Edit the tags of the selected songs in the playlist, or of all its songs when none are selected, in a table</source>
+      <translation>Die Tags der markierten Songs der Playlist in einer Tabelle bearbeiten, oder aller Songs, wenn keine markiert sind</translation>
+    </message>
     <message>
       <source>Strawberry Music Player</source>
       <translation>Strawberry Musik-Player</translation>

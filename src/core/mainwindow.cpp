@@ -585,6 +585,7 @@ MainWindow::MainWindow(Application *app,
   ui_->action_selection_set_value->setIcon(IconLoader::Load(u"edit-rename"_s));
   ui_->action_equalizer->setIcon(IconLoader::Load(u"equalizer"_s));
   ui_->action_transcoder->setIcon(IconLoader::Load(u"tools-wizard"_s));
+  ui_->action_tag_table->setIcon(IconLoader::Load(u"edit-rename"_s));
   ui_->action_update_collection->setIcon(IconLoader::Load(u"view-refresh"_s));
   ui_->action_full_collection_scan->setIcon(IconLoader::Load(u"view-refresh"_s));
   ui_->action_stop_collection_scan->setIcon(IconLoader::Load(u"dialog-error"_s));
@@ -640,6 +641,7 @@ MainWindow::MainWindow(Application *app,
   QObject::connect(ui_->action_cover_manager, &QAction::triggered, this, &MainWindow::ShowCoverManager);
   QObject::connect(ui_->action_equalizer, &QAction::triggered, this, &MainWindow::ShowEqualizer);
   QObject::connect(ui_->action_transcoder, &QAction::triggered, this, &MainWindow::ShowTranscodeDialog);
+  QObject::connect(ui_->action_tag_table, &QAction::triggered, this, &MainWindow::ShowTagTable);
   QObject::connect(ui_->action_jump, &QAction::triggered, ui_->playlist->view(), &PlaylistView::JumpToCurrentlyPlayingTrack);
   QObject::connect(ui_->action_update_collection, &QAction::triggered, &*app_->collection(), &CollectionManager::IncrementalScan);
   QObject::connect(ui_->action_full_collection_scan, &QAction::triggered, &*app_->collection(), &CollectionManager::FullScan);
@@ -3398,6 +3400,32 @@ void MainWindow::EditInTagTable() {
     tag_table_editor_->show();
     tag_table_editor_->raise();
   }
+
+}
+
+void MainWindow::ShowTagTable() {
+
+  // The tag table opens the selected songs of the playlist, or all its songs when none are selected.
+  SongList songs;
+  PlaylistItemPtrList items;
+  if (!GetSelectedPlaylistSongs(&songs, &items)) {
+    Playlist *playlist = app_->playlist_manager()->current();
+    for (int row = 0; row < playlist->rowCount(); ++row) {
+      PlaylistItemPtr item = playlist->item_at(row);
+      if (!item) continue;
+      const Song song = item->OriginalMetadata();
+      if (song.IsEditable()) songs << song;
+    }
+  }
+
+  // Without songs the tag table shows the songs it had open before.
+  if (!songs.isEmpty()) {
+    if (!tag_table_editor_->SetSongs(songs)) return;
+    tag_table_playlist_ = app_->playlist_manager()->current();
+  }
+
+  tag_table_editor_->show();
+  tag_table_editor_->raise();
 
 }
 

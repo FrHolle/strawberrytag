@@ -79,6 +79,13 @@ UTF-8 mit BOM für Excel/LibreOffice) oder als HTML-Tabelle.
   Lyrics-Anbietern.
 - **Cover and details...** öffnet den Tag-Editor mit Cover-Verwaltung:
   Cover aus Datei/URL laden, online suchen, einbetten, speichern, löschen.
+- **Bildformate:** Neben JPEG, PNG und WebP (über Qt) lesen und schreiben
+  Cover auch **AVIF** und **JPEG XL**. Beide sind als eingebaute
+  Bildformat-Plugins enthalten (`src/imageformats/`), da Qt sie nicht selbst
+  unterstützt. Sie werden nur mitgebaut, wenn beim Kompilieren `libavif`
+  (≥ 1.0) bzw. `libjxl` (≥ 0.7) gefunden werden. Mit den CMake-Optionen
+  `-DENABLE_AVIF=ON/OFF` und `-DENABLE_JXL=ON/OFF` lassen sie sich ein- oder
+  ausschalten.
 
 ## Portable-Modus
 

@@ -1,0 +1,181 @@
+# Strawberrytag – Feature-Papier
+
+Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.1.0 (Linux AppImage; Windows-Installer und portables ZIP im Bau)
+
+## 1. Zusammenfassung
+
+Strawberrytag ist ein inoffizieller Fork des Musikplayers Strawberry. Er ergänzt Mp3tag-artige
+Tag-Werkzeuge direkt in der Musikverwaltung: Tabellen-Massenbearbeitung, Konverter, Aktionen,
+Online-Tag-Quellen, Export und einen Portable-Modus. Die Bearbeitung läuft über den vorhandenen
+Tag-Leser (TagLib), die Änderungen werden vor dem Speichern angezeigt und sind rückgängig machbar.
+
+## 2. Zielgruppe und Nutzen
+
+- **Zielgruppe:** Menschen mit lokaler Musiksammlung, die Tags in großen Mengen korrigieren
+  wollen und dafür bisher Mp3tag (Windows) oder mehrere Einzelwerkzeuge nutzen.
+- **Nutzen:** Tags bearbeiten, Dateien umbenennen, Metadaten online abgleichen und Cover
+  einbetten, ohne die Musikverwaltung zu verlassen, auch unter Linux.
+- **Nicht-Ziele:** Strawberrytag ersetzt Mp3tag nicht vollständig (siehe Abschnitt 5) und ist
+  kein eigenständiges Tag-Programm ohne Player und Bibliothek.
+
+## 3. Funktionen
+
+Umsetzung: `src/tagtable/`. Aufruf: Rechtsklick in Bibliothek oder Playlist →
+**Edit in tag table...**, außerdem über das Werkzeuge-Menü.
+
+### 3.1 Tag-Tabelle
+- Eine Zeile pro Datei, Zellen direkt editierbar (Doppelklick/F2), Spalten sortierbar,
+  ein-/ausblendbar und verschiebbar.
+- Spalten: Dateiname, Titel, Interpret, Album, Album-Interpret, Track, Disc, Jahr, Genre,
+  Komponist, Ausführender, Gruppierung, Kommentar, Lyrics, Cover, Länge, Bitrate,
+  Samplerate, Dateityp, Pfad.
+- Feld-Panel links für alle markierten Dateien: abweichende Werte als `<keep>`, `<blank>`
+  leert das Feld; Übernahme mit Enter oder **Apply to selected files**.
+- Geänderte Felder fett/rot, geänderte Zeilen mit `*`.
+- **Save** (Strg+S) schreibt nur geänderte Felder; Undo/Redo (Strg+Z / Strg+Umschalt+Z)
+  bis zum Speichern; Neu laden (Refresh-Kürzel).
+- Cover-Vorschau und editierbares Cover.
+
+### 3.2 Konverter mit Vorschau
+| Konverter | Kürzel | Beispiel |
+|---|---|---|
+| Filename → Tag | Alt+1 | `%track% - %artist% - %title%`, `%dummy%`, `/` für Ordner |
+| Tag → Filename | Alt+2 | `%track2% - %artist% - %title%` (zweistellig), Umbenennen beim Speichern, Datei bleibt im Ordner |
+| Tag → Tag | Alt+3 | Zielfeld + `%title% (%year%)` |
+
+Zuletzt verwendete Formatstrings werden gemerkt. Gemeinsame Logik: `TagFormatParser`
+(reine Funktionen, GTest-Tests).
+
+### 3.3 Erweiterte Tags (Alt+T)
+Alle Textfelder über TagLib-PropertyMap (ID3v2, Vorbis Comments, MP4, APE, ASF), z. B. `ISRC`,
+`BPM`, `LABEL`, `MUSICBRAINZ_*`, `REPLAYGAIN_*`, eigene Felder. Hinzufügen, ändern, löschen,
+auch für mehrere Dateien (`<keep>`); Mehrfachwerte mit `\\`. Eingebettete Cover und
+synchronisierte Lyrics bleiben erhalten.
+
+### 3.4 Aktionen (Alt+6) und Schnellaktion (Alt+5)
+- Typen: Ersetzen, Ersetzen mit regulärem Ausdruck (`$1`/`\1`), Groß-/Kleinschreibung
+  (klein, GROSS, erster Buchstabe, Satz, Jedes Wort Groß), Format-Zeichenkette, Feld leeren,
+  Leerzeichen bereinigen.
+- Wirkung auf ein Feld, alle Textfelder oder den Dateinamen.
+- Aktionsgruppen (als JSON in den Einstellungen) laufen nacheinander auf der Auswahl, mit
+  Vorschau der Anzahl geänderter Werte; auch direkt im Menü **Aktionen**.
+- Vorgaben: „feat.“ vereinheitlichen, Aufräumen, Unterstriche zu Leerzeichen.
+
+### 3.5 Online-Tag-Quellen (Alt+S)
+- **MusicBrainz** (ohne Anmeldung, gedrosselt auf 1 Anfrage/s) und **Discogs** (persönlicher
+  Token). Suche nach Interpret + Album, auch nach Titel.
+- Release-Liste (Jahr, Land, Format, Titelanzahl, Label); Zuordnung Datei ↔ Titel nach
+  Titelnummer, Dateiname, Länge, manuell (hoch/runter, Drag & Drop), mit Disc-Auswahl.
+- Auswahl der Felder: Titel, Interpret, Album, Album-Interpret, Track, Disc, Jahr, Genre.
+- Cover: in alle Dateien einbetten und/oder als `cover.jpg` im Albumordner speichern;
+  nur von Web-URLs geladen. Tags landen in der Tabelle und werden mit Save geschrieben.
+
+### 3.6 Export (CSV/HTML)
+Markierte oder alle Dateien in aktueller Sortierung mit sichtbaren Spalten. CSV mit Semikolon,
+Komma oder Tab (UTF-8 mit BOM) oder HTML-Tabelle.
+
+### 3.7 Lyrics und Cover
+- Lyrics-Editor für die Auswahl: normale und synchronisierte Lyrics (LRC/SYLT), Suche bei
+  Anbietern. Lyrics werden standardmäßig in die Tags gespeichert, bei Mehrfachauswahl wählbar.
+- Tag-Editor mit Cover-Verwaltung: aus Datei/URL laden, online suchen, einbetten, speichern,
+  löschen; automatisch gefundene Cover werden vor dem Einbetten bestätigt.
+- Der Transcoder übernimmt Lyrics und synchronisierte Lyrics in die konvertierte Datei.
+
+### 3.8 Portable-Modus
+Ordner `portable` neben dem Programm (AppImage bzw. `strawberry.exe`) → Einstellungen
+(`portable/config`, unter Windows als INI), Datenbank (`portable/data`) und Cache
+(`portable/cache`) liegen dort. Eigene Bibliothek, unabhängig von installierter Version und
+anderen portablen Kopien, auch gleichzeitig lauffähig. Nicht beschreibbar → normaler Start mit
+Benutzerprofil. Grenzen: Discogs-Token bleibt im System-Schlüsselbund; die Bibliothek speichert
+absolute Pfade.
+
+## 4. Querschnittsanforderungen
+
+### 4.1 Datensicherheit und Datenschutz
+- Strawberrytag schreibt direkt in die Musikdateien; vor dem Speichern Sicherung empfohlen.
+  Pro Datei wird gesperrt, nicht während des Schreibens gelesen.
+- Keine Telemetrie, keine Nutzungsstatistik, keine Absturzberichte.
+- MusicBrainz/Discogs werden nur auf ausdrückliche Suche abgefragt; gesendet werden nur die
+  eingegebenen Suchbegriffe.
+- Discogs-Token: Schlüsselbund (KWallet, GNOME, libsecret), nur per HTTPS an
+  `api.discogs.com`, nicht bei Weiterleitungen, Antworten nicht im Cache. Ohne Schlüsselbund
+  verschleiert in der Einstellungsdatei, mit Hinweis im Dialog.
+- Keine API-Schlüssel einkompiliert (Release-Skript und AppImage-Build brechen sonst ab);
+  Last.fm, ListenBrainz, AcoustID, Tidal, Spotify, Genius sind im Release daher nicht nutzbar.
+- Sicherheitsprüfung der Tag-Tabelle vom 2026-12-09 (`releases/sicherheitspruefung-2026-12-09.md`),
+  Befunde im Commit `bb0392b65` behoben.
+
+### 4.2 Lokalisierung
+Oberfläche der Tag-Tabelle auf Deutsch übersetzt (`src/translations/strawberry_de_DE.ts`), erzeugt über
+`dist/scripts/strawberrytag_translations_de.py`.
+
+### 4.3 Qualitätssicherung
+GTest-Tests: `tagformatparser_test`, `tagtableeditor_test`, `tagsourcesearch_test`,
+`tagactions_test`, `tagreader_test`, `tagreaderfilelocks_test`. Live-Netztests sind bewusst
+nicht Teil des Standardlaufs.
+
+### 4.4 Plattformen und Verteilung
+- Linux x86_64: AppImage (gebaut unter Linux Mint 22, glibc 2.39), SHA256-Prüfsumme.
+  GStreamer-Plugins kommen vom System.
+- Windows x86_64: Installer und portables ZIP, per MXE-Cross-Build im Workflow
+  `strawberrytag-windows.yaml` gebaut und an das GitHub-Release gehängt (erstmals für
+  tag4.1.0, Build läuft). Eigener Installationsordner und Deinstallations-Eintrag
+  „Strawberrytag“. Nicht signiert, noch nicht auf einem Windows-Rechner getestet.
+  Ohne AVIF und JPEG XL (Bibliotheken fehlen in der MXE-Umgebung), WebP über Qt.
+- Build: `dist/scripts/strawberrytag_build_release.sh`; Strawberry-Build mit Qt 6, C++17.
+
+### 4.5 Lizenz und Hinweise
+GPLv3 wie Strawberry, ohne Gewährleistung. Inoffizieller Fork ohne Verbindung zu Strawberry
+oder Mp3tag; „Mp3tag“ ist Marke ihres Inhabers. MusicBrainz-Daten überwiegend CC0, Discogs
+unterliegt den API-Nutzungsbedingungen; Cover gehören den Rechteinhabern, nur für die eigene
+Sammlung. KDSingleApplication (MIT) liegt bei.
+
+## 5. Bekannte Grenzen / bewusst nicht enthalten
+
+- Keine Skriptsprache wie bei Mp3tag; nur die festen Aktionstypen aus 3.4.
+- Keine Playlist-Erzeugung aus der Tag-Tabelle, keine Ordnerbaum-Ansicht ohne Bibliothek.
+- Tag → Filename benennt nur im selben Ordner um; Verschieben bleibt Sache von „Organisieren“.
+- Fingerabdruck-Suche (AcoustID) im Release ohne API-Key nicht nutzbar.
+- Windows-Build ungetestet und nicht signiert (SmartScreen-Warnung); dort ohne AVIF und JPEG XL.
+- Portable: eigene Bibliothek, keine Übernahme der installierten Bibliothek.
+- Sicherheitsprüfung, Befund 12 offen: Beim Speichern von Cover (`cover.<format>`) und LRC-Datei
+  wird eine vorhandene Datei ohne Rückfrage überschrieben (Datenverlust-Risiko, keine
+  Sicherheitslücke; braucht eine Entscheidung zur Bedienung).
+- Ohne Schlüsselbund speichert der Dialog den Discogs-Token verschleiert (Base64) in der
+  Einstellungsdatei, ohne vorher nachzufragen; er zeigt es nur an.
+- Cover-Formate AVIF und JPEG XL werden nur mitgebaut, wenn `libavif` bzw. `libjxl` beim
+  Kompilieren gefunden werden: im Linux-AppImage enthalten, im Windows-Build nicht.
+
+## 6. Abgrenzung zu Strawberry und Mp3tag
+
+| Thema | Strawberry | Strawberrytag | Mp3tag |
+|---|---|---|---|
+| Tag-Tabelle, Massenbearbeitung | nein | ja | ja |
+| Filename ↔ Tag, Tag → Tag | nein | ja | ja |
+| Aktionen / Skripte | nein | feste Aktionstypen | Aktionen + Skriptsprache |
+| Album-Suche MusicBrainz/Discogs | nur Fingerabdruck | Text- und Titelsuche | ja, viele Quellen |
+| Export CSV/HTML | nein | ja | ja (mit Vorlagen) |
+| Player und Bibliothek | ja | ja | nein |
+| Portable-Modus | nein | ja | ja |
+
+## 7. Umsetzungsstand und Historie
+
+Ursprünglich geplant in sechs PRs (`releases/KONZEPT.md`): Format-Parser, Tabelle, Feld-Panel,
+Konverter, MusicBrainz, Discogs/Cover. Darüber hinaus umgesetzt: erweiterte Tags, Aktionen,
+Export, Titelsuche, Keyring, Portable-Modus, Sicherheitsbehebungen. Releases: tag1, tag2, tag3,
+tag4.1, tag4.1.0 (Release-Notizen in `releases/` liegen für tag1, tag3, tag4.1 und tag4.1.0 vor,
+für tag2 nur das AppImage).
+
+Upstream-Status (laut `releases/PR-TEXTE.md`): PR 1–9 liegen als Branches `pr/01-…` bis
+`pr/09-…` auf `origin`. Für den Cover-Formate-PR A gibt es keinen eigenen Branch
+`pr/cover-image-formats` mehr, sein Commit steckt nur in `pr/09-tagtable-cover-formats`. PR 1 ist bei Strawberry eingereicht und offen
+(strawberrymusicplayer/strawberry#2778, Branch auf `github-fork`), die übrigen noch nicht.
+Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Release. Nicht für Upstream: deutsche
+Übersetzung (`src/translations/strawberry_de_DE.ts`), `STRAWBERRYTAG.md`, `dist/scripts/strawberrytag_*`.
+
+## 8. Offene Punkte
+
+- Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
+- Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
+- Sicherheitsbefund 12 (Überschreiben ohne Rückfrage) entscheiden und beheben.
+- AVIF und JPEG XL im Windows-Build ergänzen (Bibliotheken in der Build-Umgebung nachrüsten).

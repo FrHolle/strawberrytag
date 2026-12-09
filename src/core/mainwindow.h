@@ -241,12 +241,14 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   void AddStreamAccepted();
 
   void PlayingWidgetPositionChanged(const bool above_status_bar);
+  void RestartForSettingsChange();
 
 
   void ShowCoverManager();
   void ShowEqualizer();
 
   void ShowAboutDialog();
+  void ShowImportDialog();
   void ShowErrorDialog(const QString &message);
   void CheckShowErrorDialog();
   void ShowTranscodeDialog();

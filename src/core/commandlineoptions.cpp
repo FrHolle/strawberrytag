@@ -117,7 +117,17 @@ constexpr char kHelpText[] =
     "      --verbose              %32\n"
     "      --log-levels <levels>  %33\n"
     "      --version              %34\n"
-    "      --create-fingerprint <filename>  %35\n";
+    "      --create-fingerprint <filename>  %35\n"
+    "\n"
+    "%36:\n"
+    "      --import-from <player>  %37\n"
+    "      --import-items <items>  %38\n"
+    "      --import-quiet          %39\n"
+        "\n"
+    "%40:\n"
+    "      --export-settings <file>  %41\n"
+    "      --import-settings <file>  %42\n"
+    "      --reset-settings          %43\n";
 
 constexpr char kVersionText[] = "Strawberry %1";
 
@@ -139,7 +149,10 @@ CommandlineOptions::CommandlineOptions(int argc, char **argv)
       play_track_at_(-1),
       show_osd_(false),
       toggle_pretty_osd_(false),
-      log_levels_(QLatin1String(logging::kDefaultLogLevels)) {
+      log_levels_(QLatin1String(logging::kDefaultLogLevels)),
+      import_quiet_(false),
+      reset_settings_(false),
+      restarted_(false) {
 
 #ifdef Q_OS_WIN32
   // The arguments are read with the wide character API, so they are not converted to the ANSI code page.
@@ -222,6 +235,13 @@ bool CommandlineOptions::Parse() {
       { OPTSTR("log-levels"), required_argument, nullptr, LongOptions::LogLevels },
       { OPTSTR("version"), no_argument, nullptr, LongOptions::Version },
       { OPTSTR("create-fingerprint"), required_argument, nullptr, LongOptions::CreateFingerPrint },
+      { OPTSTR("import-from"), required_argument, nullptr, LongOptions::ImportFrom },
+      { OPTSTR("import-items"), required_argument, nullptr, LongOptions::ImportItems },
+      { OPTSTR("import-quiet"), no_argument, nullptr, LongOptions::ImportQuiet },
+      { OPTSTR("export-settings"), required_argument, nullptr, LongOptions::ExportSettings },
+      { OPTSTR("import-settings"), required_argument, nullptr, LongOptions::ImportSettings },
+      { OPTSTR("reset-settings"), no_argument, nullptr, LongOptions::ResetSettings },
+      { OPTSTR("restarted"), no_argument, nullptr, LongOptions::Restarted },
       { nullptr, 0, nullptr, 0 }
   };
 
@@ -273,7 +293,15 @@ bool CommandlineOptions::Parse() {
                      QObject::tr("Equivalent to --log-levels *:3"),
                      QObject::tr("Comma separated list of class:level, level is 0-3"),
                      QObject::tr("Print out version information"),
-                     QObject::tr("Create fingerprint")
+                     QObject::tr("Create fingerprint"),
+                     QObject::tr("Import options"),
+                     QObject::tr("Import from strawberry, clementine or auto before starting, Strawberrytag must not be running"),
+                     QObject::tr("Comma separated list of settings, collection, covers or all (the default)"),
+                     QObject::tr("Import without asking and exit, for installers"),
+                     QObject::tr("Settings options"),
+                     QObject::tr("Export the settings to a file, without passwords and logins, and exit"),
+                     QObject::tr("Back up the settings, replace them with an exported file and exit, Strawberrytag must not be running"),
+                     QObject::tr("Back up the settings, reset them to the defaults and exit, Strawberrytag must not be running")
                      );
 
         std::cout << translated_help_text.toLocal8Bit().constData();
@@ -371,6 +399,34 @@ bool CommandlineOptions::Parse() {
 
       case LongOptions::RestartOrPrevious:
         player_action_ = PlayerAction::RestartOrPrevious;
+        break;
+
+      case LongOptions::ImportFrom:
+        import_from_ = OptArgToString(optarg);
+        break;
+
+      case LongOptions::ImportItems:
+        import_items_ = OptArgToString(optarg);
+        break;
+
+      case LongOptions::ImportQuiet:
+        import_quiet_ = true;
+        break;
+
+      case LongOptions::ExportSettings:
+        export_settings_ = OptArgToString(optarg);
+        break;
+
+      case LongOptions::ImportSettings:
+        import_settings_ = OptArgToString(optarg);
+        break;
+
+      case LongOptions::ResetSettings:
+        reset_settings_ = true;
+        break;
+
+      case LongOptions::Restarted:
+        restarted_ = true;
         break;
 
       case 'k':

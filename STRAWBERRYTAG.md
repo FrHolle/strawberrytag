@@ -131,6 +131,38 @@ Benutzerprofil, z. B. für einen USB-Stick.
 - Den Ordner `portable` nicht weitergeben, er enthält persönliche
   Einstellungen.
 
+### Import in eine portable Kopie
+
+Eine portable Kopie kann Einstellungen, Bibliothek und Album-Cover eines
+installierten Strawberry oder Strawberrytag (gemeinsames Profil, auch
+Flatpak) oder von Clementine übernehmen. Der Importer stammt aus dem Fork
+Akousma von Genki (GPLv3).
+
+- **Extras → Aus Strawberry / Clementine importieren …**, Quelle und Teile
+  wählen. Strawberrytag startet neu und importiert vor dem Öffnen der
+  Bibliothek. Beim ersten Start einer leeren portablen Kopie wird der
+  Import einmal angeboten.
+- Kommandozeile: `--import-from=strawberry|clementine|auto`,
+  `--import-items=settings,collection,covers`, mit `--import-quiet` ohne
+  Oberfläche.
+- Nur im Portable-Modus: Ein installiertes Strawberrytag teilt sein Profil
+  mit Strawberry, dort ist der Menüeintrag ausgeblendet und die
+  Kommandozeile lehnt den Import ab. Sind Quelle und Ziel derselbe Ordner,
+  dieselbe Datei oder liegt einer im anderen (auch über Verknüpfungen),
+  bricht der Import ab, ohne etwas zu überschreiben.
+- Gelesen wird nur aus dem echten Benutzerprofil, z. B.
+  `~/.config/strawberry`, `~/.local/share/strawberry/strawberry`, unter
+  Windows Registry und `%LOCALAPPDATA%\Strawberry`, bzw. `~/.config/Clementine`.
+- Passwörter, Tokens und Schlüsselbund-Einträge werden nie kopiert, auch
+  nicht der Discogs-Token. Nach dem Import bei den Diensten neu anmelden.
+- Die bisherigen Einstellungen und die Datenbank der portablen Kopie
+  werden vorher nach `portable/data/import-backup-<Datum>` gesichert.
+- **Einstellungen → Verhalten → Alle Einstellungen** (auch im Menü Extras):
+  Export in eine INI-Datei (ohne Passwörter) geht überall, Import und
+  Zurücksetzen nur in einer portablen Kopie. Beim Import werden nur
+  bekannte Gruppen übernommen. Änderungen an Servern, Benutzernamen, Proxy
+  und Zertifikatsprüfung werden nur nach Bestätigung übernommen.
+
 ## Rechtliches und Hinweise
 
 - **Lizenz:** GNU General Public License Version 3 (siehe `COPYING`), wie

@@ -1024,6 +1024,26 @@ Soll es in %n Dateien eingebettet werden?</numerusform>
       <source>Volume Increment</source>
       <translation type="unfinished">Volume Increment</translation>
     </message>
+    <message>
+      <source>All settings</source>
+      <translation>Alle Einstellungen</translation>
+    </message>
+    <message>
+      <source>Export settings...</source>
+      <translation>Einstellungen exportieren …</translation>
+    </message>
+    <message>
+      <source>Import settings...</source>
+      <translation>Einstellungen importieren …</translation>
+    </message>
+    <message>
+      <source>Reset all settings to defaults...</source>
+      <translation>Alle Einstellungen auf Standard zurücksetzen …</translation>
+    </message>
+    <message>
+      <source>Export saves all settings to a file, without passwords and logins. Import and reset only work in a portable copy of Strawberrytag, they back up the current settings first and restart it; the collection, playlists, album covers and saved passwords are not changed.</source>
+      <translation>Der Export speichert alle Einstellungen ohne Passwörter und Anmeldungen in eine Datei. Import und Zurücksetzen funktionieren nur in einer portablen Kopie von Strawberrytag, sie sichern vorher die aktuellen Einstellungen und starten neu; Sammlung, Wiedergabelisten, Album-Cover und gespeicherte Passwörter bleiben unverändert.</translation>
+    </message>
   </context>
   <context>
     <name>CDDASongLoader</name>
@@ -4066,6 +4086,26 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
       <source>Edit in tag table...</source>
       <translation>In Tag-Tabelle bearbeiten …</translation>
     </message>
+    <message>
+      <source>&amp;Import from Strawberry / Clementine...</source>
+      <translation>Aus Strawberry / Clementine &amp;importieren …</translation>
+    </message>
+    <message>
+      <source>All settings</source>
+      <translation>Alle Einstellungen</translation>
+    </message>
+    <message>
+      <source>&amp;Export settings...</source>
+      <translation>Einstellungen &amp;exportieren …</translation>
+    </message>
+    <message>
+      <source>&amp;Import settings...</source>
+      <translation>Einstellungen &amp;importieren …</translation>
+    </message>
+    <message>
+      <source>&amp;Reset all settings to defaults...</source>
+      <translation>Alle Einstellungen auf Standard &amp;zurücksetzen …</translation>
+    </message>
   </context>
   <context>
     <name>MessageDialog</name>
@@ -5952,6 +5992,62 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>&lt;blank&gt;</source>
       <translation>&lt;leer&gt;</translation>
+    </message>
+    <message>
+      <source>%1 settings exported to %2, %3 passwords and logins left out.</source>
+      <translation>%1 Einstellungen nach %2 exportiert, %3 Passwörter und Anmeldungen ausgelassen.</translation>
+    </message>
+    <message>
+      <source>All settings were reset to the defaults.</source>
+      <translation>Alle Einstellungen wurden auf die Standardwerte zurückgesetzt.</translation>
+    </message>
+    <message>
+      <source>%1 settings imported from %2.</source>
+      <translation>%1 Einstellungen aus %2 importiert.</translation>
+    </message>
+    <message>
+      <source>These connection settings were not imported, the current ones were kept: %1. Import the file in Strawberrytag to review and accept them.</source>
+      <translation>Diese Verbindungseinstellungen wurden nicht importiert, die aktuellen wurden behalten: %1. Die Datei in Strawberrytag importieren, um sie zu prüfen und zu übernehmen.</translation>
+    </message>
+    <message>
+      <source>These parts of the file are unknown to this version of Strawberrytag and were not imported: %1</source>
+      <translation>Diese Teile der Datei kennt diese Version von Strawberrytag nicht, sie wurden nicht importiert: %1</translation>
+    </message>
+    <message>
+      <source>The previous settings were backed up to %1.</source>
+      <translation>Die bisherigen Einstellungen wurden nach %1 gesichert.</translation>
+    </message>
+    <message>
+      <source>Import options</source>
+      <translation>Import-Optionen</translation>
+    </message>
+    <message>
+      <source>Import from strawberry, clementine or auto before starting, Strawberrytag must not be running</source>
+      <translation>Vor dem Start aus strawberry, clementine oder auto importieren, Strawberrytag darf nicht laufen</translation>
+    </message>
+    <message>
+      <source>Comma separated list of settings, collection, covers or all (the default)</source>
+      <translation>Kommagetrennte Liste aus settings, collection, covers oder all (Standard)</translation>
+    </message>
+    <message>
+      <source>Import without asking and exit, for installers</source>
+      <translation>Ohne Rückfrage importieren und beenden, für Installationsprogramme</translation>
+    </message>
+    <message>
+      <source>Settings options</source>
+      <translation>Einstellungs-Optionen</translation>
+    </message>
+    <message>
+      <source>Export the settings to a file, without passwords and logins, and exit</source>
+      <translation>Die Einstellungen ohne Passwörter und Anmeldungen in eine Datei exportieren und beenden</translation>
+    </message>
+    <message>
+      <source>Back up the settings, replace them with an exported file and exit, Strawberrytag must not be running</source>
+      <translation>Die Einstellungen sichern, durch eine exportierte Datei ersetzen und beenden, Strawberrytag darf nicht laufen</translation>
+    </message>
+    <message>
+      <source>Back up the settings, reset them to the defaults and exit, Strawberrytag must not be running</source>
+      <translation>Die Einstellungen sichern, auf die Standardwerte zurücksetzen und beenden, Strawberrytag darf nicht laufen</translation>
     </message>
   </context>
   <context>
@@ -9457,6 +9553,574 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>%1 values in %2 of %3 files will be changed.</source>
       <translation>%1 Werte in %2 von %3 Dateien werden geändert.</translation>
+    </message>
+  </context>
+  <context>
+    <name>ClementineSmartPlaylist</name>
+    <message>
+      <source>Score</source>
+      <translation>Punktzahl</translation>
+    </message>
+    <message>
+      <source>Unknown field %1</source>
+      <translation>Unbekanntes Feld %1</translation>
+    </message>
+    <message>
+      <source>The smart playlist &quot;%1&quot; could not be read.</source>
+      <translation>Die intelligente Wiedergabeliste „%1“ konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+      <source>Smart playlist &quot;%1&quot;: dropped the condition &quot;%2&quot;, Strawberrytag has no %3 field.</source>
+      <translation>Intelligente Wiedergabeliste „%1“: Bedingung „%2“ entfernt, Strawberrytag hat kein Feld %3.</translation>
+    </message>
+    <message>
+      <source>Smart playlist &quot;%1&quot;: dropped the condition &quot;%2&quot;, Strawberrytag doesn&apos;t support this comparison for %3.</source>
+      <translation>Intelligente Wiedergabeliste „%1“: Bedingung „%2“ entfernt, Strawberrytag unterstützt diesen Vergleich für %3 nicht.</translation>
+    </message>
+    <message>
+      <source>Smart playlist &quot;%1&quot; was not imported: none of its conditions exist in Strawberrytag.</source>
+      <translation>Intelligente Wiedergabeliste „%1“ wurde nicht importiert: keine ihrer Bedingungen gibt es in Strawberrytag.</translation>
+    </message>
+    <message>
+      <source>Smart playlist &quot;%1&quot;: sorted by %2 instead of %3, Strawberrytag has no %3 field.</source>
+      <translation>Intelligente Wiedergabeliste „%1“: nach %2 statt %3 sortiert, Strawberrytag hat kein Feld %3.</translation>
+    </message>
+  </context>
+  <context>
+    <name>ImportDialog</name>
+    <message>
+      <source>&amp;Settings</source>
+      <translation>&amp;Einstellungen</translation>
+    </message>
+    <message>
+      <source>&amp;Collection (songs, play counts, ratings and playlists)</source>
+      <translation>&amp;Sammlung (Titel, Wiedergabezähler, Bewertungen und Wiedergabelisten)</translation>
+    </message>
+    <message>
+      <source>&amp;Album covers cache</source>
+      <translation>&amp;Album-Cover-Zwischenspeicher</translation>
+    </message>
+    <message>
+      <source>Import from Strawberry / Clementine</source>
+      <translation>Aus Strawberry / Clementine importieren</translation>
+    </message>
+    <message>
+      <source>Welcome to this portable copy of Strawberrytag. It found the settings and music collection of an installed music player on this computer. Do you want to import them into the portable copy?</source>
+      <translation>Willkommen in dieser portablen Kopie von Strawberrytag. Sie hat die Einstellungen und die Musiksammlung eines installierten Musikspielers auf diesem Computer gefunden. Sollen sie in die portable Kopie importiert werden?</translation>
+    </message>
+    <message>
+      <source>This portable copy of Strawberrytag can copy the settings, the music collection and the album covers of an installed Strawberry, Strawberrytag or Clementine on this computer into its portable folder. Passwords and logins are not copied.</source>
+      <translation>Diese portable Kopie von Strawberrytag kann die Einstellungen, die Musiksammlung und die Album-Cover eines installierten Strawberry, Strawberrytag oder Clementine auf diesem Computer in ihren portablen Ordner kopieren. Passwörter und Anmeldungen werden nicht kopiert.</translation>
+    </message>
+    <message>
+      <source>Import &amp;from:</source>
+      <translation>Importieren &amp;aus:</translation>
+    </message>
+    <message>
+      <source>Import</source>
+      <translation>Importieren</translation>
+    </message>
+    <message>
+      <source>&amp;Import</source>
+      <translation>&amp;Importieren</translation>
+    </message>
+    <message>
+      <source>&amp;Not now</source>
+      <translation>&amp;Nicht jetzt</translation>
+    </message>
+    <message>
+      <source>No Strawberry or Clementine installation was found</source>
+      <translation>Keine Installation von Strawberry oder Clementine gefunden</translation>
+    </message>
+    <message>
+      <source>The selected parts replace Strawberrytag&apos;s current settings and collection. They are backed up to %1 first.</source>
+      <translation>Die ausgewählten Teile ersetzen die aktuellen Einstellungen und die Sammlung von Strawberrytag. Diese werden vorher nach %1 gesichert.</translation>
+    </message>
+    <message>
+      <source>Strawberrytag restarts to do the import.</source>
+      <translation>Strawberrytag startet für den Import neu.</translation>
+    </message>
+    <message>
+      <source>Settings: %1</source>
+      <translation>Einstellungen: %1</translation>
+    </message>
+    <message>
+      <source>not found</source>
+      <translation>nicht gefunden</translation>
+    </message>
+    <message>
+      <source>Collection: %1</source>
+      <translation>Sammlung: %1</translation>
+    </message>
+    <message>
+      <source>Album covers: %1</source>
+      <translation>Album-Cover: %1</translation>
+    </message>
+    <message>
+      <source>&amp;Library (songs, play counts, ratings and playlists)</source>
+      <translation>&amp;Bibliothek (Titel, Wiedergabezähler, Bewertungen und Wiedergabelisten)</translation>
+    </message>
+    <message>
+      <source>Strawberrytag has to restart to import from %1. Restart Strawberrytag now?</source>
+      <translation>Strawberrytag muss für den Import aus %1 neu starten. Strawberrytag jetzt neu starten?</translation>
+    </message>
+    <message>
+      <source>&amp;Restart now</source>
+      <translation>Jetzt &amp;neu starten</translation>
+    </message>
+    <message>
+      <source>&amp;Later</source>
+      <translation>&amp;Später</translation>
+    </message>
+    <message>
+      <source>The import from %1 is done the next time Strawberrytag starts.</source>
+      <translation>Der Import aus %1 erfolgt beim nächsten Start von Strawberrytag.</translation>
+    </message>
+    <message>
+      <source>The import from %1 is finished.</source>
+      <translation>Der Import aus %1 ist abgeschlossen.</translation>
+    </message>
+    <message>
+      <source>The import from %1 did not finish.</source>
+      <translation>Der Import aus %1 wurde nicht abgeschlossen.</translation>
+    </message>
+    <message>
+      <source>Errors</source>
+      <translation>Fehler</translation>
+    </message>
+    <message>
+      <source>Imported</source>
+      <translation>Importiert</translation>
+    </message>
+    <message>
+      <source>Skipped</source>
+      <translation>Ausgelassen</translation>
+    </message>
+    <message>
+      <source>Dropped from smart playlists</source>
+      <translation>Aus intelligenten Wiedergabelisten entfernt</translation>
+    </message>
+  </context>
+  <context>
+    <name>PlayerImporter</name>
+    <message>
+      <source>Importing from Strawberry or Clementine only works in a portable copy of Strawberrytag, with a folder named &quot;%1&quot; next to the program. An installed Strawberrytag uses the same settings and collection as Strawberry.</source>
+      <translation>Der Import aus Strawberry oder Clementine funktioniert nur in einer portablen Kopie von Strawberrytag, mit einem Ordner „%1“ neben dem Programm. Ein installiertes Strawberrytag nutzt dieselben Einstellungen und dieselbe Sammlung wie Strawberry.</translation>
+    </message>
+    <message>
+      <source>The settings of %1 are the settings of this Strawberrytag (%2), nothing was imported.</source>
+      <translation>Die Einstellungen von %1 sind die Einstellungen dieses Strawberrytag (%2), es wurde nichts importiert.</translation>
+    </message>
+    <message>
+      <source>%1 reads from %2, which is or contains this Strawberrytag&apos;s %3, nothing was imported.</source>
+      <translation>%1 liest aus %2, das gleich %3 dieses Strawberrytag ist oder es enthält, es wurde nichts importiert.</translation>
+    </message>
+    <message>
+      <source>Could not create the backup directory %1.</source>
+      <translation>Der Sicherungsordner %1 konnte nicht angelegt werden.</translation>
+    </message>
+    <message>
+      <source>Could not write the settings backup to %1.</source>
+      <translation>Die Sicherung der Einstellungen konnte nicht nach %1 geschrieben werden.</translation>
+    </message>
+    <message>
+      <source>Could not back up the collection database %1.</source>
+      <translation>Die Sammlungsdatenbank %1 konnte nicht gesichert werden.</translation>
+    </message>
+    <message>
+      <source>There is nothing to import from %1.</source>
+      <translation>Aus %1 gibt es nichts zu importieren.</translation>
+    </message>
+    <message>
+      <source>The previous Strawberrytag settings and collection were backed up to %1.</source>
+      <translation>Die bisherigen Einstellungen und die Sammlung von Strawberrytag wurden nach %1 gesichert.</translation>
+    </message>
+    <message>
+      <source>Could not read the Strawberry settings from %1.</source>
+      <translation>Die Strawberry-Einstellungen aus %1 konnten nicht gelesen werden.</translation>
+    </message>
+    <message>
+      <source>Could not write the Strawberrytag settings to %1.</source>
+      <translation>Die Strawberrytag-Einstellungen konnten nicht nach %1 geschrieben werden.</translation>
+    </message>
+    <message>
+      <source>Imported %1 settings from %2, including the smart playlists and the settings of the streaming services.</source>
+      <translation>%1 Einstellungen aus %2 importiert, einschließlich der intelligenten Wiedergabelisten und der Einstellungen der Streaming-Dienste.</translation>
+    </message>
+    <message>
+      <source>Changed %1 paths in the settings from Strawberry&apos;s directories to Strawberrytag&apos;s.</source>
+      <translation>%1 Pfade in den Einstellungen von den Ordnern von Strawberry auf die von Strawberrytag geändert.</translation>
+    </message>
+    <message>
+      <source>%1 saved passwords and login tokens in the settings (%2): passwords are not imported, log in again.</source>
+      <translation>%1 gespeicherte Passwörter und Anmelde-Tokens in den Einstellungen (%2): Passwörter werden nicht importiert, bitte erneut anmelden.</translation>
+    </message>
+    <message>
+      <source>Passwords Strawberry kept in the system keyring: passwords are not imported, enter them again in the settings.</source>
+      <translation>Passwörter, die Strawberry im Schlüsselbund des Systems hat: Passwörter werden nicht importiert, bitte in den Einstellungen erneut eingeben.</translation>
+    </message>
+    <message>
+      <source>Could not read the Clementine settings from %1.</source>
+      <translation>Die Clementine-Einstellungen aus %1 konnten nicht gelesen werden.</translation>
+    </message>
+    <message>
+      <source>The network proxy password: passwords are not imported.</source>
+      <translation>Das Passwort des Netzwerk-Proxys: Passwörter werden nicht importiert.</translation>
+    </message>
+    <message>
+      <source>Imported %1 settings from %2.</source>
+      <translation>%1 Einstellungen aus %2 importiert.</translation>
+    </message>
+    <message>
+      <source>Clementine settings without an equivalent in Strawberrytag: appearance, equalizer, transcoder, global search and the other settings listed in the documentation.</source>
+      <translation>Clementine-Einstellungen ohne Entsprechung in Strawberrytag: Erscheinungsbild, Equalizer, Umwandler, globale Suche und die übrigen in der Dokumentation genannten Einstellungen.</translation>
+    </message>
+    <message>
+      <source>Subsonic: imported the server and the user name.</source>
+      <translation>Subsonic: Server und Benutzername importiert.</translation>
+    </message>
+    <message>
+      <source>Plex: imported the server, log in again in the Plex settings.</source>
+      <translation>Plex: Server importiert, bitte in den Plex-Einstellungen erneut anmelden.</translation>
+    </message>
+    <message>
+      <source>Last.fm login: Clementine&apos;s session key only works with Clementine&apos;s Last.fm API key. Log in again under Settings &gt; Scrobbler.</source>
+      <translation>Last.fm-Anmeldung: Der Sitzungsschlüssel von Clementine funktioniert nur mit dem Last.fm-API-Schlüssel von Clementine. Bitte unter Einstellungen &gt; Scrobbler erneut anmelden.</translation>
+    </message>
+    <message>
+      <source>Subsonic password: passwords are not imported, enter it again in the Subsonic settings.</source>
+      <translation>Subsonic-Passwort: Passwörter werden nicht importiert, bitte in den Subsonic-Einstellungen erneut eingeben.</translation>
+    </message>
+    <message>
+      <source>Plex login: login tokens are not imported, log in again in the Plex settings.</source>
+      <translation>Plex-Anmeldung: Anmelde-Tokens werden nicht importiert, bitte in den Plex-Einstellungen erneut anmelden.</translation>
+    </message>
+    <message>
+      <source>Clementine services Strawberrytag doesn&apos;t have: %1. Their accounts, settings and libraries are not imported.</source>
+      <translation>Clementine-Dienste, die Strawberrytag nicht hat: %1. Deren Konten, Einstellungen und Bibliotheken werden nicht importiert.</translation>
+    </message>
+    <message>
+      <source>Imported %1 smart playlists.</source>
+      <translation>%1 intelligente Wiedergabelisten importiert.</translation>
+    </message>
+    <message>
+      <source>Smart playlist &quot;%1&quot;: unknown type &quot;%2&quot;.</source>
+      <translation>Intelligente Wiedergabeliste „%1“: unbekannter Typ „%2“.</translation>
+    </message>
+    <message>
+      <source>Could not write the smart playlists to %1.</source>
+      <translation>Die intelligenten Wiedergabelisten konnten nicht nach %1 geschrieben werden.</translation>
+    </message>
+    <message>
+      <source>Imported %1 of %2 smart playlists.</source>
+      <translation>%1 von %2 intelligenten Wiedergabelisten importiert.</translation>
+    </message>
+    <message>
+      <source>Could not replace the collection database %1.</source>
+      <translation>Die Sammlungsdatenbank %1 konnte nicht ersetzt werden.</translation>
+    </message>
+    <message>
+      <source>Could not write the collection database %1.</source>
+      <translation>Die Sammlungsdatenbank %1 konnte nicht geschrieben werden.</translation>
+    </message>
+    <message>
+      <source>Could not create the directory for the collection database %1.</source>
+      <translation>Der Ordner für die Sammlungsdatenbank %1 konnte nicht angelegt werden.</translation>
+    </message>
+    <message>
+      <source>%1 is not a Strawberry collection database.</source>
+      <translation>%1 ist keine Sammlungsdatenbank von Strawberry.</translation>
+    </message>
+    <message>
+      <source>The Strawberry collection database has schema version %1, which is newer than the version %2 this Strawberrytag supports. Update Strawberrytag and import again.</source>
+      <translation>Die Sammlungsdatenbank von Strawberry hat die Schemaversion %1, die neuer ist als die von diesem Strawberrytag unterstützte Version %2. Bitte Strawberrytag aktualisieren und erneut importieren.</translation>
+    </message>
+    <message>
+      <source>Could not copy the Strawberry collection database %1.</source>
+      <translation>Die Sammlungsdatenbank %1 von Strawberry konnte nicht kopiert werden.</translation>
+    </message>
+    <message>
+      <source>Could not open the Strawberry collection database %1: %2</source>
+      <translation>Die Sammlungsdatenbank %1 von Strawberry konnte nicht geöffnet werden: %2</translation>
+    </message>
+    <message>
+      <source>The copy of the Strawberry collection database %1 is damaged.</source>
+      <translation>Die Kopie der Sammlungsdatenbank %1 von Strawberry ist beschädigt.</translation>
+    </message>
+    <message>
+      <source>Could not open the copied collection database: %1</source>
+      <translation>Die kopierte Sammlungsdatenbank konnte nicht geöffnet werden: %1</translation>
+    </message>
+    <message>
+      <source>Imported the Strawberry collection with %1 songs and %2 playlists, including play counts, ratings and the collection folders.</source>
+      <translation>Die Strawberry-Sammlung mit %1 Titeln und %2 Wiedergabelisten importiert, einschließlich Wiedergabezählern, Bewertungen und der Sammlungsordner.</translation>
+    </message>
+    <message>
+      <source>Pointed %1 album covers in the collection to Strawberrytag&apos;s cover cache.</source>
+      <translation>%1 Album-Cover in der Sammlung auf den Cover-Zwischenspeicher von Strawberrytag umgestellt.</translation>
+    </message>
+    <message>
+      <source>The dynamic smart playlist of the playlist &quot;%1&quot;, it is imported as a normal playlist.</source>
+      <translation>Die dynamische intelligente Wiedergabeliste der Wiedergabeliste „%1“, sie wird als normale Wiedergabeliste importiert.</translation>
+    </message>
+    <message>
+      <source>The playlist is imported as a normal playlist.</source>
+      <translation>Die Wiedergabeliste wird als normale Wiedergabeliste importiert.</translation>
+    </message>
+    <message>
+      <source>Converted %1 Subsonic playlist entries to Strawberrytag&apos;s Subsonic addresses.</source>
+      <translation>%1 Subsonic-Einträge in Wiedergabelisten auf die Subsonic-Adressen von Strawberrytag umgestellt.</translation>
+    </message>
+    <message>
+      <source>%1 is not a Clementine collection database.</source>
+      <translation>%1 ist keine Sammlungsdatenbank von Clementine.</translation>
+    </message>
+    <message>
+      <source>unknown service</source>
+      <translation>unbekannter Dienst</translation>
+    </message>
+    <message>
+      <source>Kept the playlist entries of internet radio streams and podcast episodes with plain web addresses as streams: %1.</source>
+      <translation>Einträge von Internetradio-Streams und Podcast-Folgen mit einfachen Webadressen als Streams behalten: %1.</translation>
+    </message>
+    <message>
+      <source>Playlist entries from internet services Strawberrytag can&apos;t play or with different addresses (re-add them from Strawberrytag&apos;s own Plex, SomaFM or Radio-Browser views where they exist): %1.</source>
+      <translation>Einträge von Internetdiensten, die Strawberrytag nicht abspielen kann oder die andere Adressen haben (wo vorhanden, über die Plex-, SomaFM- oder Radio-Browser-Ansicht von Strawberrytag neu hinzufügen): %1.</translation>
+    </message>
+    <message>
+      <source>Could not open the Clementine collection database %1: %2</source>
+      <translation>Die Sammlungsdatenbank %1 von Clementine konnte nicht geöffnet werden: %2</translation>
+    </message>
+    <message>
+      <source>Could not create the collection database: %1</source>
+      <translation>Die Sammlungsdatenbank konnte nicht angelegt werden: %1</translation>
+    </message>
+    <message>
+      <source>Imported the Clementine library with %1 songs, %2 playlists and %3 playlist entries, including play counts, ratings and the library folders.</source>
+      <translation>Die Clementine-Bibliothek mit %1 Titeln, %2 Wiedergabelisten und %3 Einträgen importiert, einschließlich Wiedergabezählern, Bewertungen und der Bibliotheksordner.</translation>
+    </message>
+    <message>
+      <source>Converted the album covers of %1 songs and playlist entries.</source>
+      <translation>Die Album-Cover von %1 Titeln und Einträgen umgewandelt.</translation>
+    </message>
+    <message>
+      <source>Could not create the directory %1.</source>
+      <translation>Der Ordner %1 konnte nicht angelegt werden.</translation>
+    </message>
+    <message>
+      <source>The album cover directory %1 is a link or outside of %2, it was not copied.</source>
+      <translation>Der Album-Cover-Ordner %1 ist eine Verknüpfung oder liegt außerhalb von %2, er wurde nicht kopiert.</translation>
+    </message>
+    <message>
+      <source>Copied %1 album covers from %2.</source>
+      <translation>%1 Album-Cover aus %2 kopiert.</translation>
+    </message>
+    <message>
+      <source>%1 files in the album cover directories of %2 are links or larger than %3 MB, they were not copied.</source>
+      <translation>%1 Dateien in den Album-Cover-Ordnern von %2 sind Verknüpfungen oder größer als %3 MB, sie wurden nicht kopiert.</translation>
+    </message>
+    <message>
+      <source>No Strawberry or Clementine settings or collection were found.</source>
+      <translation>Es wurden keine Einstellungen oder Sammlung von Strawberry oder Clementine gefunden.</translation>
+    </message>
+    <message>
+      <source>Unknown player &quot;%1&quot;, use strawberry, clementine or auto.</source>
+      <translation>Unbekannter Spieler „%1“, bitte strawberry, clementine oder auto verwenden.</translation>
+    </message>
+    <message>
+      <source>No %1 settings or collection were found.</source>
+      <translation>Es wurden keine Einstellungen oder Sammlung von %1 gefunden.</translation>
+    </message>
+  </context>
+  <context>
+    <name>SettingsTransfer</name>
+    <message>
+      <source>Importing and resetting all settings only works in a portable copy of Strawberrytag, with a folder named &quot;%1&quot; next to the program. An installed Strawberrytag uses the same settings as Strawberry. Exporting the settings works everywhere.</source>
+      <translation>Import und Zurücksetzen aller Einstellungen funktionieren nur in einer portablen Kopie von Strawberrytag, mit einem Ordner „%1“ neben dem Programm. Ein installiertes Strawberrytag nutzt dieselben Einstellungen wie Strawberry. Der Export der Einstellungen funktioniert überall.</translation>
+    </message>
+    <message>
+      <source>(not set)</source>
+      <translation>(nicht gesetzt)</translation>
+    </message>
+    <message>
+      <source>(%1 value)</source>
+      <translation>(%1-Wert)</translation>
+    </message>
+    <message>
+      <source>(empty)</source>
+      <translation>(leer)</translation>
+    </message>
+    <message>
+      <source>%1: %2 → %3</source>
+      <translation>%1: %2 → %3</translation>
+    </message>
+    <message>
+      <source>No file name given.</source>
+      <translation>Kein Dateiname angegeben.</translation>
+    </message>
+    <message>
+      <source>Could not create the folder %1.</source>
+      <translation>Der Ordner %1 konnte nicht angelegt werden.</translation>
+    </message>
+    <message>
+      <source>Could not replace %1.</source>
+      <translation>%1 konnte nicht ersetzt werden.</translation>
+    </message>
+    <message>
+      <source>Could not write %1.</source>
+      <translation>%1 konnte nicht geschrieben werden.</translation>
+    </message>
+    <message>
+      <source>%1 does not exist.</source>
+      <translation>%1 existiert nicht.</translation>
+    </message>
+    <message>
+      <source>%1 is too large for a settings export.</source>
+      <translation>%1 ist zu groß für einen Einstellungsexport.</translation>
+    </message>
+    <message>
+      <source>%1 could not be read.</source>
+      <translation>%1 konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+      <source>%1 is not a Strawberrytag settings export.</source>
+      <translation>%1 ist kein Einstellungsexport von Strawberrytag.</translation>
+    </message>
+    <message>
+      <source>%1 was exported by a newer Strawberrytag, it can&apos;t be imported.</source>
+      <translation>%1 wurde von einem neueren Strawberrytag exportiert und kann nicht importiert werden.</translation>
+    </message>
+    <message>
+      <source>Could not write the settings.</source>
+      <translation>Die Einstellungen konnten nicht geschrieben werden.</translation>
+    </message>
+    <message>
+      <source>Reset all settings</source>
+      <translation>Alle Einstellungen zurücksetzen</translation>
+    </message>
+    <message>
+      <source>Import settings</source>
+      <translation>Einstellungen importieren</translation>
+    </message>
+    <message>
+      <source>All settings were reset to the defaults.</source>
+      <translation>Alle Einstellungen wurden auf die Standardwerte zurückgesetzt.</translation>
+    </message>
+    <message>
+      <source>The settings from %1 were imported.</source>
+      <translation>Die Einstellungen aus %1 wurden importiert.</translation>
+    </message>
+    <message>
+      <source>These connection settings were not imported, the current ones were kept: %1</source>
+      <translation>Diese Verbindungseinstellungen wurden nicht importiert, die aktuellen wurden behalten: %1</translation>
+    </message>
+    <message>
+      <source>These parts of the file are unknown to this version of Strawberrytag and were not imported: %1</source>
+      <translation>Diese Teile der Datei kennt diese Version von Strawberrytag nicht, sie wurden nicht importiert: %1</translation>
+    </message>
+    <message>
+      <source>The previous settings were backed up to %1.</source>
+      <translation>Die bisherigen Einstellungen wurden nach %1 gesichert.</translation>
+    </message>
+    <message>
+      <source>The settings were not changed.</source>
+      <translation>Die Einstellungen wurden nicht geändert.</translation>
+    </message>
+    <message>
+      <source>Strawberrytag has to restart for this. Restart Strawberrytag now?</source>
+      <translation>Strawberrytag muss dafür neu starten. Strawberrytag jetzt neu starten?</translation>
+    </message>
+    <message>
+      <source>&amp;Restart now</source>
+      <translation>Jetzt &amp;neu starten</translation>
+    </message>
+    <message>
+      <source>&amp;Later</source>
+      <translation>&amp;Später</translation>
+    </message>
+    <message>
+      <source>This is done the next time Strawberrytag starts.</source>
+      <translation>Das erfolgt beim nächsten Start von Strawberrytag.</translation>
+    </message>
+    <message>
+      <source>Export settings</source>
+      <translation>Einstellungen exportieren</translation>
+    </message>
+    <message>
+      <source>Strawberrytag settings (*.ini)</source>
+      <translation>Strawberrytag-Einstellungen (*.ini)</translation>
+    </message>
+    <message>
+      <source>%1 settings were exported to %2.</source>
+      <translation>%1 Einstellungen wurden nach %2 exportiert.</translation>
+    </message>
+    <message>
+      <source>Passwords and logins are not in the file, they stay in the keyring and in this installation.</source>
+      <translation>Passwörter und Anmeldungen sind nicht in der Datei, sie bleiben im Schlüsselbund und in dieser Installation.</translation>
+    </message>
+    <message>
+      <source>Replace the current settings with the settings in %1 (exported from Strawberrytag %2)?</source>
+      <translation>Die aktuellen Einstellungen durch die Einstellungen in %1 ersetzen (exportiert aus Strawberrytag %2)?</translation>
+    </message>
+    <message>
+      <source>The current settings are backed up first. The collection, playlists, album covers and saved passwords are not changed.</source>
+      <translation>Die aktuellen Einstellungen werden vorher gesichert. Sammlung, Wiedergabelisten, Album-Cover und gespeicherte Passwörter bleiben unverändert.</translation>
+    </message>
+    <message>
+      <source>These parts of the file are unknown to this version of Strawberrytag and are not imported: %1</source>
+      <translation>Diese Teile der Datei kennt diese Version von Strawberrytag nicht, sie werden nicht importiert: %1</translation>
+    </message>
+    <message>
+      <source>The file changes how Strawberrytag connects to servers and logs in.</source>
+      <translation>Die Datei ändert, wie sich Strawberrytag mit Servern verbindet und anmeldet.</translation>
+    </message>
+    <message>
+      <source>Your saved passwords and logins would be sent to the servers in the file. Only import these changes if you trust the file and know the servers:</source>
+      <translation>Ihre gespeicherten Passwörter und Anmeldungen würden an die Server in der Datei gesendet. Diese Änderungen nur importieren, wenn Sie der Datei vertrauen und die Server kennen:</translation>
+    </message>
+    <message>
+      <source>If you keep your connection settings, everything else in the file is imported.</source>
+      <translation>Wenn Sie Ihre Verbindungseinstellungen behalten, wird alles andere aus der Datei importiert.</translation>
+    </message>
+    <message>
+      <source>&amp;Keep my connection settings</source>
+      <translation>Meine Verbindungseinstellungen &amp;behalten</translation>
+    </message>
+    <message>
+      <source>&amp;Import the connection settings too</source>
+      <translation>Die Verbindungseinstellungen auch &amp;importieren</translation>
+    </message>
+    <message>
+      <source>The settings are imported when Strawberrytag starts again.</source>
+      <translation>Die Einstellungen werden beim nächsten Start von Strawberrytag importiert.</translation>
+    </message>
+    <message>
+      <source>Reset all settings to the defaults?</source>
+      <translation>Alle Einstellungen auf die Standardwerte zurücksetzen?</translation>
+    </message>
+    <message>
+      <source>All settings, including the layout, are set back to Strawberrytag&apos;s defaults. The current settings are backed up first.</source>
+      <translation>Alle Einstellungen, auch die Anordnung, werden auf die Standardwerte von Strawberrytag zurückgesetzt. Die aktuellen Einstellungen werden vorher gesichert.</translation>
+    </message>
+    <message>
+      <source>The collection, playlists, smart playlists, album covers and saved passwords and logins are not changed.</source>
+      <translation>Sammlung, Wiedergabelisten, intelligente Wiedergabelisten, Album-Cover sowie gespeicherte Passwörter und Anmeldungen bleiben unverändert.</translation>
+    </message>
+    <message>
+      <source>Export my current settings first</source>
+      <translation>Meine aktuellen Einstellungen vorher exportieren</translation>
+    </message>
+    <message>
+      <source>The settings were not reset.</source>
+      <translation>Die Einstellungen wurden nicht zurückgesetzt.</translation>
+    </message>
+    <message>
+      <source>Your current settings were exported to %1.</source>
+      <translation>Ihre aktuellen Einstellungen wurden nach %1 exportiert.</translation>
+    </message>
+    <message>
+      <source>The settings are reset when Strawberrytag starts again.</source>
+      <translation>Die Einstellungen werden beim nächsten Start von Strawberrytag zurückgesetzt.</translation>
     </message>
   </context>
 </TS>

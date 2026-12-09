@@ -84,6 +84,17 @@ class CommandlineOptions {
   QString playlist_name() const { return playlist_name_; }
   QString window_size() const { return window_size_; }
 
+  // Importing from Strawberry or Clementine at startup. These are not sent to a running instance, the import needs Strawberrytag to be closed.
+  QString import_from() const { return import_from_; }
+  QString import_items() const { return import_items_; }
+  bool import_quiet() const { return import_quiet_; }
+  // Settings export, import and reset from the command line. Import and reset need Strawberrytag to be closed.
+  QString export_settings() const { return export_settings_; }
+  QString import_settings() const { return import_settings_; }
+  bool reset_settings() const { return reset_settings_; }
+  // Started again by Strawberrytag itself: wait for the previous instance to exit.
+  bool restarted() const { return restarted_; }
+
   QByteArray Serialize() const;
   void Load(const QByteArray &serialized);
 
@@ -102,6 +113,13 @@ class CommandlineOptions {
     VolumeDecreaseBy,
     RestartOrPrevious,
     CreateFingerPrint,
+    ImportFrom,
+    ImportItems,
+    ImportQuiet,
+    ExportSettings,
+    ImportSettings,
+    ResetSettings,
+    Restarted,
   };
 
   void RemoveArg(const QString &starts_with, int count);
@@ -139,6 +157,14 @@ class CommandlineOptions {
   QString window_size_;
 
   QList<QUrl> urls_;
+
+  QString import_from_;
+  QString import_items_;
+  bool import_quiet_;
+  QString export_settings_;
+  QString import_settings_;
+  bool reset_settings_;
+  bool restarted_;
 };
 
 QDataStream &operator<<(QDataStream &s, const CommandlineOptions &a);

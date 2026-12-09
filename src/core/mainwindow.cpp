@@ -116,6 +116,8 @@
 #include "engine/enginebase.h"
 #include "dialogs/errordialog.h"
 #include "dialogs/aboutdialog.h"
+#include "import/importdialog.h"
+#include "import/playerimporter.h"
 #include "dialogs/console.h"
 #include "dialogs/addstreamdialog.h"
 #include "dialogs/deleteconfirmationdialog.h"
@@ -147,6 +149,7 @@
 #include "playlist/playlistlistcontainer.h"
 #include "playlist/playlistmanager.h"
 #include "playlist/playlistsequence.h"
+#include "core/settingstransfer.h"
 #include "playlist/playlistview.h"
 #include "playlist/playlistfilter.h"
 #include "queue/queue.h"
@@ -629,6 +632,30 @@ MainWindow::MainWindow(Application *app,
   QObject::connect(ui_->action_auto_complete_tags, &QAction::triggered, this, &MainWindow::AutoCompleteTags);
 #endif
   QObject::connect(ui_->action_settings, &QAction::triggered, this, &MainWindow::OpenSettingsDialog);
+  QAction *action_import = new QAction(IconLoader::Load(u"document-download"_s), tr("&Import from Strawberry / Clementine..."), this);
+  ui_->menu_tools->insertAction(ui_->action_settings, action_import);
+  QObject::connect(action_import, &QAction::triggered, this, &MainWindow::ShowImportDialog);
+  // An installed Strawberrytag uses the same settings and collection as Strawberry, only a portable copy imports.
+  action_import->setVisible(PlayerImporter::ImportAllowed());
+
+  // Export, import and reset of all settings (also in Settings > Behavior).
+  QMenu *menu_settings_transfer = new QMenu(tr("All settings"), this);
+  menu_settings_transfer->setIcon(IconLoader::Load(u"configure"_s));
+  QAction *action_export_settings = menu_settings_transfer->addAction(tr("&Export settings..."));
+  QAction *action_import_settings = menu_settings_transfer->addAction(tr("&Import settings..."));
+  menu_settings_transfer->addSeparator();
+  QAction *action_reset_settings = menu_settings_transfer->addAction(tr("&Reset all settings to defaults..."));
+  ui_->menu_tools->insertMenu(ui_->action_settings, menu_settings_transfer);
+  // Export works everywhere, import and reset only change the settings of a portable copy.
+  action_import_settings->setEnabled(SettingsTransfer::ChangeAllowed());
+  action_reset_settings->setEnabled(SettingsTransfer::ChangeAllowed());
+  QObject::connect(action_export_settings, &QAction::triggered, this, [this]() { SettingsTransfer::ExportWithDialog(this); });
+  QObject::connect(action_import_settings, &QAction::triggered, this, [this]() {
+    if (SettingsTransfer::ImportWithDialog(this)) RestartForSettingsChange();
+  });
+  QObject::connect(action_reset_settings, &QAction::triggered, this, [this]() {
+    if (SettingsTransfer::ResetWithDialog(this)) RestartForSettingsChange();
+  });
   QObject::connect(ui_->action_toggle_show_sidebar, &QAction::triggered, this, &MainWindow::ToggleSidebar);
   QObject::connect(ui_->action_about_strawberry, &QAction::triggered, this, &MainWindow::ShowAboutDialog);
   QObject::connect(ui_->action_about_qt, &QAction::triggered, qApp, &QApplication::aboutQt);
@@ -3347,6 +3374,7 @@ SettingsDialog *MainWindow::CreateSettingsDialog() {
 
   // Settings
   QObject::connect(settings_dialog, &SettingsDialog::ReloadSettings, this, &MainWindow::ReloadAllSettings);
+  QObject::connect(settings_dialog, &SettingsDialog::RestartRequested, this, &MainWindow::RestartForSettingsChange);
 
   // Allows custom notification preview
   QObject::connect(settings_dialog, &SettingsDialog::NotificationPreview, this, &MainWindow::HandleNotificationPreview);
@@ -3466,6 +3494,26 @@ void MainWindow::ShowAboutDialog() {
 
   about_dialog_->show();
   about_dialog_->raise();
+
+}
+
+void MainWindow::ShowImportDialog() {
+
+  ImportDialog dialog(ImportDialog::Mode::Running, this);
+  dialog.exec();
+  if (dialog.restart_now()) {
+    PlayerImporter::SetRestartRequested(true);
+    Exit();
+  }
+
+}
+
+// A settings import or reset is done when Strawberrytag starts again.
+void MainWindow::RestartForSettingsChange() {
+
+  if (settings_dialog_) settings_dialog_->hide();
+  PlayerImporter::SetRestartRequested(true);
+  Exit();
 
 }
 

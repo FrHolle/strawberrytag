@@ -45,6 +45,7 @@
 #include <glib.h>
 
 #include <utility>
+#include <iostream>
 #include <memory>
 
 #include <QObject>
@@ -65,6 +66,8 @@
 #include <QStyle>
 #include <QStyleHints>
 #include <QMessageBox>
+#include <QProcess>
+#include <QElapsedTimer>
 #ifdef HAVE_TRANSLATIONS
 #  include <QTranslator>
 #endif
@@ -137,6 +140,10 @@
 
 #include "engine/gststartup.h"
 
+#include "import/playerimporter.h"
+#include "core/settingstransfer.h"
+#include "import/importdialog.h"
+
 using namespace Qt::Literals::StringLiterals;
 using std::as_const;
 using std::make_unique;
@@ -186,18 +193,81 @@ int main(int argc, char *argv[]) {
     if (!portable_directory.isEmpty()) {
       single_app_name += "-portable-"_L1 + QString::fromLatin1(QCryptographicHash::hash(portable_directory.toUtf8(), QCryptographicHash::Sha1).toHex().left(12));
     }
-    KDSingleApplication single_app(single_app_name, KDSingleApplication::Option::IncludeUsernameInSocketName);
     // Parse commandline options - need to do this before starting the full QApplication, so it works without an X server
     if (!options.Parse()) return 1;
     logging::SetLevels(options.log_levels());
-    if (!single_app.isPrimaryInstance()) {
+    // Imports and settings changes only go into a portable copy: an installed Strawberrytag uses the same settings and collection as Strawberry.
+    if (!options.import_from().isEmpty() || !options.import_settings().isEmpty() || options.reset_settings()) {
+      QString error;
+      if (!options.import_from().isEmpty() ? !PlayerImporter::ImportAllowed(&error) : !SettingsTransfer::ChangeAllowed(&error)) {
+        std::cerr << error.toLocal8Bit().constData() << std::endl;
+        return 1;
+      }
+    }
+    if (!options.export_settings().isEmpty()) {
+      // Reading the settings is safe while Strawberrytag runs.
+      const SettingsTransfer::Result result = SettingsTransfer::Export(options.export_settings());
+      if (!result.success) {
+        std::cerr << result.error.toLocal8Bit().constData() << std::endl;
+        return 1;
+      }
+      std::cout << QObject::tr("%1 settings exported to %2, %3 passwords and logins left out.").arg(result.count).arg(options.export_settings()).arg(result.secrets).toLocal8Bit().constData() << std::endl;
+      return 0;
+    }
+    ScopedPtr<KDSingleApplication> single_app = make_unique<KDSingleApplication>(single_app_name, KDSingleApplication::Option::IncludeUsernameInSocketName);
+    if (options.restarted()) {
+      // Strawberrytag started itself again, for example to import from Strawberry or Clementine. Wait until the previous instance has exited.
+      QElapsedTimer timer;
+      timer.start();
+      while (!single_app->isPrimaryInstance() && timer.elapsed() < 30000) {
+        single_app.reset();
+        QThread::msleep(250);
+        single_app = make_unique<KDSingleApplication>(single_app_name, KDSingleApplication::Option::IncludeUsernameInSocketName);
+      }
+    }
+    if (!single_app->isPrimaryInstance()) {
+      if (!options.import_from().isEmpty()) {
+        qLog(Error) << "Strawberrytag is already running, close it to import from" << options.import_from();
+        return 1;
+      }
+      if (!options.import_settings().isEmpty() || options.reset_settings()) {
+        std::cerr << "Strawberrytag is already running, close it to import or reset the settings." << std::endl;
+        return 1;
+      }
       if (options.is_empty()) {
         qLog(Info) << "Strawberry is already running - activating existing window (1)";
       }
-      if (!single_app.sendMessage(options.Serialize())) {
+      if (!single_app->sendMessage(options.Serialize())) {
         qLog(Error) << "Could not send message to primary instance.";
       }
       return 0;
+    }
+    if (!options.import_settings().isEmpty() || options.reset_settings()) {
+      // Import or reset the settings and exit. The collection, playlists, covers and saved passwords are not changed.
+      const SettingsTransfer::Result result = options.reset_settings() ? SettingsTransfer::Reset() : SettingsTransfer::Import(options.import_settings());
+      if (!result.success) {
+        std::cerr << result.error.toLocal8Bit().constData() << std::endl;
+        return 1;
+      }
+      std::cout << (options.reset_settings() ? QObject::tr("All settings were reset to the defaults.") : QObject::tr("%1 settings imported from %2.").arg(result.count).arg(options.import_settings())).toLocal8Bit().constData() << std::endl;
+      // No one is asked here, so the connection settings in the file (server addresses, user names, proxy, certificate checks) are not
+      // imported: the saved passwords and logins would be sent to them. Importing in Strawberrytag shows them and asks.
+      if (!result.held_back.isEmpty()) {
+        std::cout << QObject::tr("These connection settings were not imported, the current ones were kept: %1. Import the file in Strawberrytag to review and accept them.").arg(result.held_back.join(u", "_s)).toLocal8Bit().constData() << std::endl;
+      }
+      if (!result.refused.isEmpty()) {
+        std::cout << QObject::tr("These parts of the file are unknown to this version of Strawberrytag and were not imported: %1").arg(result.refused.join(u", "_s)).toLocal8Bit().constData() << std::endl;
+      }
+      std::cout << QObject::tr("The previous settings were backed up to %1.").arg(QDir::toNativeSeparators(result.backup_dir)).toLocal8Bit().constData() << std::endl;
+      return 0;
+    }
+    if (options.import_quiet() && !options.import_from().isEmpty()) {
+      // Import without a user interface and exit, used by the Windows installer.
+      Q_INIT_RESOURCE(data);
+#if defined(HAVE_TRANSLATIONS) && !defined(INSTALL_TRANSLATIONS)
+      Q_INIT_RESOURCE(translations);
+#endif
+      return PlayerImporter::ImportQuiet(options.import_from(), options.import_items());
     }
   }
 
@@ -248,6 +318,12 @@ int main(int argc, char *argv[]) {
   }
 
   QThread::currentThread()->setObjectName(u"Main"_s);
+
+  // A settings reset or import chosen in the running application before it restarted, done before anything reads the settings.
+  SettingsTransfer::RunPendingAction();
+
+  // Whether this is the first start of Strawberrytag, checked before anything writes settings.
+  const bool first_start = !PlayerImporter::TargetHasData();
 
   if (QGuiApplication::platformName() != "wayland"_L1) {
     QGuiApplication::setWindowIcon(IconLoader::Load(u"strawberry"_s));
@@ -389,6 +465,14 @@ int main(int argc, char *argv[]) {
 
 #endif  // HAVE_TRANSLATIONS
 
+  // Import from Strawberry or Clementine: an import chosen before Strawberrytag restarted, one requested with --import-from, or the offer on the first start.
+  // This has to be done before the collection database is opened.
+  if (ImportDialog::ImportAtStartup(options, first_start)) {
+    // Imported settings like the style and language are read before this, start again to use them.
+    PlayerImporter::StartAgain();
+    return 0;
+  }
+
   Application app;
 
   const QString database_error = app.database()->startup_error();
@@ -450,6 +534,11 @@ int main(int argc, char *argv[]) {
   QObject::connect(&single_app, &KDSingleApplication::messageReceived, &w, QOverload<const QByteArray&>::of(&MainWindow::CommandlineOptionsReceived));
 
   int ret = QCoreApplication::exec();
+
+  if (PlayerImporter::RestartRequested()) {
+    // The import dialog asked to restart, the import is done at the start.
+    PlayerImporter::StartAgain();
+  }
 
 #if defined(__MINGW32__) && !defined(HAVE_WINPTHREADS)
   // Workaround crash on exit with the GCC win32 threading model (not needed with winpthreads).

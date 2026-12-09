@@ -998,6 +998,8 @@ MainWindow::MainWindow(Application *app,
   QObject::connect(&*app_->player(), &Player::Stopped, &*app_->moodbar_controller(), &MoodbarController::PlaybackStopped);
   QObject::connect(ui_->track_slider->moodbar_proxy_style(), &MoodbarProxyStyle::StyleChanged, &*app_->moodbar_loader(), &MoodbarLoader::StyleChanged);
   QObject::connect(ui_->track_slider->moodbar_proxy_style(), &MoodbarProxyStyle::MoodbarShow, &*app_->moodbar_controller(), &MoodbarController::SetEnabled);
+  QObject::connect(&*app_->moodbar_controller(), &MoodbarController::AnalyzerMoodbarDataChanged, ui_->analyzer, &AnalyzerContainer::SetMoodbarData);
+  QObject::connect(ui_->analyzer, &AnalyzerContainer::MoodbarColorsToggled, &*app_->moodbar_controller(), &MoodbarController::SetAnalyzerEnabled);
 #endif
 
 #ifdef HAVE_WAVEFORM

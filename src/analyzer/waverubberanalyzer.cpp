@@ -18,6 +18,8 @@
 
 #include <QPainter>
 #include <QResizeEvent>
+#include <QPen>
+#include <QPainter>
 #include "engine/enginebase.h"
 #include "waverubberanalyzer.h"
 
@@ -42,11 +44,20 @@ void WaveRubberAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_fra
     return;
   }
 
+  FollowMoodColor(built_mood_);
+  const bool mood = built_mood_.isValid();
+
   // Clear the canvas
   canvas_ = QPixmap(size());
   canvas_.fill(palette().color(QPalette::Window));
 
-  QPainter canvas_painter(&canvas_);
+  // With moodbar colors the wave goes on a transparent layer first, so the glow is made from the wave alone.
+  if (mood) {
+    layer_ = QPixmap(size());
+    layer_.fill(Qt::transparent);
+  }
+  QPainter canvas_painter(mood ? &layer_ : &canvas_);
+  canvas_painter.setRenderHint(QPainter::Antialiasing, mood);
 
   // Set the pen color to the QT palette highlight color
   canvas_painter.setPen(palette().color(QPalette::Highlight));
@@ -65,10 +76,16 @@ void WaveRubberAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_fra
     // Normalize amplitude to 0-1 range
     const float color_factor = amplitude_data[i] / 2.0F + 0.5F;
     const int rgb_value = static_cast<int>(255 - color_factor * 255);
-    QColor highlight_color = palette().color(QPalette::Highlight);
-    // Blend blue and green with highlight color from QT palette based on amplitude
-    QColor blended_color = QColor(rgb_value, highlight_color.green(), highlight_color.blue());
-    canvas_painter.setPen(blended_color);
+    if (mood) {
+      // Louder samples are lighter.
+      canvas_painter.setPen(QPen(built_mood_.lighter(100 + static_cast<int>(qMin(1.0F, qAbs(amplitude_data[i])) * 80.0F)), 1.5));
+    }
+    else {
+      QColor highlight_color = palette().color(QPalette::Highlight);
+      // Blend blue and green with highlight color from QT palette based on amplitude
+      QColor blended_color = QColor(rgb_value, highlight_color.green(), highlight_color.blue());
+      canvas_painter.setPen(blended_color);
+    }
 
     const int x = static_cast<int>(static_cast<float>(i) * x_scale);
     const int y = static_cast<int>(static_cast<float>(mid_y) - (s[i] * static_cast<float>(mid_y)));
@@ -78,6 +95,12 @@ void WaveRubberAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_fra
   }
 
   canvas_painter.end();
+
+  if (mood) {
+    QPainter composite_painter(&canvas_);
+    DrawLayerWithBloom(composite_painter, layer_);
+  }
+
   p.drawPixmap(0, 0, canvas_);
 
 }

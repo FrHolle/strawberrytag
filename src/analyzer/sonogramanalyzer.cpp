@@ -53,6 +53,9 @@ void SonogramAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame
     return;
   }
 
+  FollowMoodColor(built_mood_);
+  const QColor background = palette().color(QPalette::Window);
+
   QPainter canvas_painter(&canvas_);
   canvas_painter.drawPixmap(0, 0, canvas_, 1, 0, width() - 1, -1);
 
@@ -60,7 +63,20 @@ void SonogramAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame
 
   for (int y = height() - 1; y;) {
     QColor c;
-    if (it >= end || *it < .005) {
+    if (built_mood_.isValid()) {
+      // Quiet parts fade from the background into the mood color, loud parts glow from it towards white.
+      if (it >= end || *it < .005) {
+        c = background;
+      }
+      else {
+        const double level = *it < .05 ? static_cast<double>(*it) / .05 * 0.5 : 0.5 + 0.5 * qMin(1.0, static_cast<double>(*it));
+        const QColor from = level < 0.5 ? background : built_mood_;
+        const QColor to = level < 0.5 ? built_mood_ : built_mood_.lighter(170);
+        const double f = level < 0.5 ? level * 2.0 : (level - 0.5) * 2.0;
+        c = QColor(from.red() + static_cast<int>((to.red() - from.red()) * f), from.green() + static_cast<int>((to.green() - from.green()) * f), from.blue() + static_cast<int>((to.blue() - from.blue()) * f));
+      }
+    }
+    else if (it >= end || *it < .005) {
       c = palette().color(QPalette::Window);
     }
     else if (*it < .05) {

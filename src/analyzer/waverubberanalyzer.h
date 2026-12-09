@@ -18,6 +18,7 @@
 
 
 #include <QPixmap>
+#include <QColor>
 #include <QPainter>
 
 #include "analyzerbase.h"
@@ -38,4 +39,6 @@ class WaveRubberAnalyzer : public AnalyzerBase {
 
  private:
   QPixmap canvas_;
+  QPixmap layer_;
+  QColor built_mood_;  // Invalid while the palette colors are used.
 };

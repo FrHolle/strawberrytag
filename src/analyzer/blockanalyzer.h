@@ -29,6 +29,7 @@
 #include <QList>
 #include <QString>
 #include <QPixmap>
+#include <QColor>
 #include <QPainter>
 #include <QPalette>
 
@@ -53,6 +54,8 @@ class BlockAnalyzer : public AnalyzerBase {
   void framerateChanged() override;
 
   void drawBackground();
+  // Builds the bar, top bar and fade pixmaps, from the moodbar color when enabled.
+  void BuildPixmaps();
   void determineStep();
 
  private:
@@ -64,6 +67,8 @@ class BlockAnalyzer : public AnalyzerBase {
   QPixmap topbarpixmap_;
   QPixmap background_;
   QPixmap canvas_;
+  QPixmap layer_;
+  QColor built_mood_;  // Invalid while the palette colors are used.
   Scope scope_;  // so we don't create a vector every frame
   QList<double> store_;  // current bar heights
   QList<double> yscale_;

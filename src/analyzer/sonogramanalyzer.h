@@ -25,6 +25,7 @@
 #define SONOGRAMANALYZER_H
 
 #include <QPixmap>
+#include <QColor>
 #include <QPainter>
 
 #include "analyzerbase.h"
@@ -46,6 +47,7 @@ class SonogramAnalyzer : public AnalyzerBase {
 
  private:
   QPixmap canvas_;
+  QColor built_mood_;  // Invalid while the classic colors are used.
 };
 
 #endif  // SONOGRAMANALYZER_H

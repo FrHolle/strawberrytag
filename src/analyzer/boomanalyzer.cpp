@@ -28,6 +28,7 @@
 
 #include <QWidget>
 #include <QPixmap>
+#include <QImage>
 #include <QPainter>
 #include <QPalette>
 #include <QColor>
@@ -72,18 +73,44 @@ void BoomAnalyzer::resizeEvent(QResizeEvent *e) {
   QWidget::resizeEvent(e);
 
   const int HEIGHT = height() - 2;
-  const double h = 1.2 / HEIGHT;
 
   bands_ = qMin(static_cast<int>(static_cast<double>(width() + 1) / (kColumnWidth + 1)) + 1, kMaxBandCount);
   scope_.resize(static_cast<size_t>(bands_));
 
   F_ = static_cast<double>(HEIGHT) / (log10(256) * 1.1 /*<- max. amplitude*/);
 
-  barPixmap_ = QPixmap(kColumnWidth - 2, HEIGHT);
   canvas_ = QPixmap(size());
   canvas_.fill(palette().color(QPalette::Window));
+  layer_ = QPixmap(size());
+  layer_.fill(Qt::transparent);
+
+  BuildBarPixmap();
+
+}
+
+void BoomAnalyzer::BuildBarPixmap() {
+
+  const int HEIGHT = height() - 2;
+  if (HEIGHT <= 0) return;
+  const double h = 1.2 / HEIGHT;
+
+  barPixmap_ = QPixmap(kColumnWidth - 2, HEIGHT);
 
   QPainter p(&barPixmap_);
+  if (built_mood_.isValid()) {
+    // Light at the top of a bar, deeper towards the bottom.
+    const QColor top = built_mood_.lighter(160);
+    const QColor bottom = built_mood_.darker(150);
+    for (int y = 0; y < HEIGHT; ++y) {
+      const double f = HEIGHT > 1 ? static_cast<double>(y) / (HEIGHT - 1) : 0.0;
+      p.setPen(QColor(top.red() + static_cast<int>((bottom.red() - top.red()) * f),
+                      top.green() + static_cast<int>((bottom.green() - top.green()) * f),
+                      top.blue() + static_cast<int>((bottom.blue() - top.blue()) * f)));
+      p.drawLine(0, y, kColumnWidth - 2, y);
+    }
+    return;
+  }
+
   for (int y = 0; y < HEIGHT; ++y) {
     const double F = static_cast<double>(y) * h;
 
@@ -92,6 +119,20 @@ void BoomAnalyzer::resizeEvent(QResizeEvent *e) {
                     qMax(0, 255 - static_cast<int>(191.0 * F))));
     p.drawLine(0, y, kColumnWidth - 2, y);
   }
+
+}
+
+void BoomAnalyzer::UpdateMoodVisuals() {
+
+  if (FollowMoodColor(built_mood_)) BuildBarPixmap();
+
+}
+
+void BoomAnalyzer::CompositeWithBloom() {
+
+  canvas_.fill(palette().color(QPalette::Window));
+  QPainter p(&canvas_);
+  DrawLayerWithBloom(p, layer_);
 
 }
 
@@ -117,6 +158,8 @@ void BoomAnalyzer::analyze(QPainter &p, const Scope &scope, const bool new_frame
     p.drawPixmap(0, 0, canvas_);
     return;
   }
+
+  UpdateMoodVisuals();
 
   const uint MAX_HEIGHT = static_cast<uint>(height() - 1);
 
@@ -165,21 +208,29 @@ void BoomAnalyzer::DrawCanvas() {
 
   if (canvas_.isNull()) return;
 
-  canvas_.fill(palette().color(QPalette::Window));
-  QPainter canvas_painter(&canvas_);
+  const bool mood = built_mood_.isValid() && !layer_.isNull();
+  QPixmap &target = mood ? layer_ : canvas_;
+  target.fill(mood ? QColor(Qt::transparent) : palette().color(QPalette::Window));
+  QPainter canvas_painter(&target);
+
+  const QColor outline = mood ? built_mood_.lighter(130) : palette().color(QPalette::Active, QPalette::Highlight);
+  const QColor peak = mood ? built_mood_.lighter(190) : palette().color(QPalette::Midlight);
 
   int x = 0;
   for (size_t i = 0; i < static_cast<size_t>(bands_); ++i, x += kColumnWidth + 1) {
     int y = height() - static_cast<int>(bar_height_[i]);
     canvas_painter.drawPixmap(x + 1, y, barPixmap_, 0, y, -1, -1);
-    canvas_painter.setPen(palette().color(QPalette::Active, QPalette::Highlight));
+    canvas_painter.setPen(outline);
     if (bar_height_[i] > 0) {
       canvas_painter.drawRect(x, y, kColumnWidth - 1, height() - y - 1);
     }
 
     y = height() - static_cast<int>(peak_height_[i]);
-    canvas_painter.setPen(palette().color(QPalette::Midlight));
+    canvas_painter.setPen(peak);
     canvas_painter.drawLine(x, y, x + kColumnWidth - 1, y);
   }
+
+  canvas_painter.end();
+  if (mood) CompositeWithBloom();
 
 }

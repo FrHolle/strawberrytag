@@ -118,6 +118,9 @@ void RainbowAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame)
   const int scope_size = static_cast<int>(s.size() / 2);
 
   if ((new_frame && is_playing_) || (buffer_[0].isNull() && buffer_[1].isNull())) {
+    // Only the newest part of the rainbow is drawn each frame, so the trail keeps the colors of the moments it passed.
+    if (FollowMoodColor(built_mood_)) UpdateBandColors();
+
     // Transform the music into rainbows!
     for (int band = 0; band < kRainbowBands; ++band) {
       float *band_start = history_ + band * kHistorySize;
@@ -202,6 +205,22 @@ void RainbowAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame)
   }
   else {
     p.drawPixmap(DestRect(rainbowtype_), cat_dash_[rainbowtype_], SourceRect(rainbowtype_));
+  }
+
+}
+
+void RainbowAnalyzer::UpdateBandColors() {
+
+  for (int i = 0; i < kRainbowBands; ++i) {
+    if (built_mood_.isValid()) {
+      int h = 0, s = 0, v = 0;
+      built_mood_.getHsv(&h, &s, &v);
+      const int hue = (qMax(0, h) + static_cast<int>((static_cast<double>(i) - (kRainbowBands - 1) / 2.0) * 14.0) + 360) % 360;
+      colors_[i].setColor(QColor::fromHsv(hue, qMax(s, 160), 255));
+    }
+    else {
+      colors_[i].setColor(QColor::fromHsv(i * 255 / kRainbowBands, 255, 255));
+    }
   }
 
 }

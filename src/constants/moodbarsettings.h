@@ -36,8 +36,13 @@ enum class Style {
 constexpr char kStyle[] = "style";
 constexpr char kSave[] = "save";
 
+// The analyzer can take its colors from the moodbar, this is stored in the analyzer's settings group.
+constexpr char kAnalyzerSettingsGroup[] = "Analyzer";
+constexpr char kAnalyzerColors[] = "moodbar_colors";
+
 constexpr Style kDefaultStyle = Style::Normal;
 constexpr bool kDefaultSave = false;
+constexpr bool kDefaultAnalyzerColors = false;
 
 }  // namespace MoodbarSettings
 

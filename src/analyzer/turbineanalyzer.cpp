@@ -43,6 +43,8 @@ void TurbineAnalyzer::analyze(QPainter &p, const Scope &scope, const bool new_fr
     return;
   }
 
+  UpdateMoodVisuals();
+
   const uint hd2 = static_cast<uint>(height() / 2);
   const uint kMaxHeight = hd2 - 1;
 
@@ -87,25 +89,33 @@ void TurbineAnalyzer::DrawCanvas() {
 
   const uint hd2 = static_cast<uint>(height() / 2);
 
-  canvas_.fill(palette().color(QPalette::Window));
-  QPainter canvas_painter(&canvas_);
+  const bool mood = built_mood_.isValid() && !layer_.isNull();
+  QPixmap &target = mood ? layer_ : canvas_;
+  target.fill(mood ? QColor(Qt::transparent) : palette().color(QPalette::Window));
+  QPainter canvas_painter(&target);
+
+  const QColor outline = mood ? built_mood_.lighter(130) : palette().color(QPalette::Active, QPalette::Highlight);
+  const QColor peak = mood ? built_mood_.lighter(190) : palette().color(QPalette::Midlight);
 
   for (uint i = 0, x = 0, y = 0; i < static_cast<uint>(bands_); ++i, x += kColumnWidth + 1) {
     y = hd2 - static_cast<uint>(bar_height_[i]);
     canvas_painter.drawPixmap(static_cast<int>(x + 1), static_cast<int>(y), barPixmap_, 0, static_cast<int>(y), -1, -1);
     canvas_painter.drawPixmap(static_cast<int>(x + 1), static_cast<int>(hd2), barPixmap_, 0, static_cast<int>(bar_height_[i]), -1, -1);
 
-    canvas_painter.setPen(palette().color(QPalette::Active, QPalette::Highlight));
+    canvas_painter.setPen(outline);
     if (bar_height_[i] > 0) {
       canvas_painter.drawRect(static_cast<int>(x), static_cast<int>(y), kColumnWidth - 1, static_cast<int>(bar_height_[i]) * 2 - 1);
     }
 
     const uint x2 = x + kColumnWidth - 1;
-    canvas_painter.setPen(palette().color(QPalette::Midlight));
+    canvas_painter.setPen(peak);
     y = hd2 - static_cast<uint>(peak_height_[i]);
     canvas_painter.drawLine(static_cast<int>(x), static_cast<int>(y), static_cast<int>(x2), static_cast<int>(y));
     y = hd2 + static_cast<uint>(peak_height_[i]);
     canvas_painter.drawLine(static_cast<int>(x), static_cast<int>(y), static_cast<int>(x2), static_cast<int>(y));
   }
+
+  canvas_painter.end();
+  if (mood) CompositeWithBloom();
 
 }

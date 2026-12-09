@@ -31,6 +31,7 @@
 #include <QWidget>
 #include <QList>
 #include <QPainter>
+#include <QImage>
 #include <QPalette>
 #include <QBasicTimer>
 #include <QShowEvent>
@@ -56,6 +57,7 @@ AnalyzerBase::AnalyzerBase(QWidget *parent, const uint scope_size)
       fht_(new FHT(scope_size)),
       engine_(nullptr),
       lastscope_(512),
+      mood_enabled_(false),
       new_frame_(false),
       is_playing_(false),
       timeout_(40) {
@@ -214,6 +216,88 @@ void AnalyzerBase::demo(QPainter &p) {
   }
 
   ++t;
+
+}
+
+void AnalyzerBase::SetMoodColors(const QList<QColor> &colors, const bool enabled) {
+
+  mood_colors_ = colors;
+  mood_enabled_ = enabled;
+  if (!MoodColorsActive()) mood_color_ = QColor();
+
+}
+
+QColor AnalyzerBase::CurrentMoodColor() {
+
+  if (!MoodColorsActive()) return QColor();
+
+  const qint64 length = engine_ ? engine_->length_nanosec() : 0;
+  const qint64 position = engine_ ? engine_->position_nanosec() : 0;
+  const int count = static_cast<int>(mood_colors_.size());
+  const int center = length > 0 ? qBound(0, static_cast<int>(static_cast<double>(position) / static_cast<double>(length) * count), count - 1) : 0;
+
+  // Average a few neighbouring slices so single outliers don't flicker.
+  int r = 0, g = 0, b = 0, n = 0;
+  for (int i = qMax(0, center - 2); i <= qMin(count - 1, center + 2); ++i, ++n) {
+    r += mood_colors_[i].red();
+    g += mood_colors_[i].green();
+    b += mood_colors_[i].blue();
+  }
+  n = qMax(1, n);
+
+  // Keep the color vivid enough to read as a bar on dark and light backgrounds.
+  int h = 0, s = 0, v = 0;
+  QColor(r / n, g / n, b / n).getHsv(&h, &s, &v);
+  const QColor target = QColor::fromHsv(qMax(0, h), qMax(s, 110), qMax(v, 190));
+
+  if (!mood_color_.isValid()) {
+    mood_color_ = target;
+  }
+  else {
+    constexpr double kBlend = 0.12;
+    mood_color_ = QColor(mood_color_.red() + static_cast<int>((target.red() - mood_color_.red()) * kBlend),
+                         mood_color_.green() + static_cast<int>((target.green() - mood_color_.green()) * kBlend),
+                         mood_color_.blue() + static_cast<int>((target.blue() - mood_color_.blue()) * kBlend));
+  }
+
+  return mood_color_;
+
+}
+
+bool AnalyzerBase::FollowMoodColor(QColor &built) {
+
+  if (MoodColorsActive()) {
+    const QColor color = CurrentMoodColor();
+    if (!built.isValid() || qAbs(color.red() - built.red()) + qAbs(color.green() - built.green()) + qAbs(color.blue() - built.blue()) > 6) {
+      built = color;
+      return true;
+    }
+    return false;
+  }
+
+  if (built.isValid()) {
+    built = QColor();
+    return true;
+  }
+
+  return false;
+
+}
+
+void AnalyzerBase::DrawLayerWithBloom(QPainter &p, const QPixmap &layer) {
+
+  p.drawPixmap(0, 0, layer);
+
+  // Blur by scaling down and up again: cheap, and soft enough for a glow.
+  const QImage source = layer.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+  const QImage small = source.scaled(qMax(1, source.width() / 4), qMax(1, source.height() / 4), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+  const QImage glow = small.scaled(source.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+
+  p.save();
+  p.setCompositionMode(QPainter::CompositionMode_Plus);
+  p.setOpacity(0.75);
+  p.drawImage(0, 0, glow);
+  p.restore();
 
 }
 

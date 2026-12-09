@@ -24,6 +24,9 @@
 
 #include <QWidget>
 #include <QList>
+#include <QColor>
+#include <QByteArray>
+#include <QList>
 #include <QString>
 #include <QPoint>
 #include <QMenu>
@@ -47,8 +50,12 @@ class AnalyzerContainer : public QWidget {
 
   void SetEngine(SharedPtr<EngineBase> engine);
 
+  // Moodbar data of the current song, empty when there is none.
+  void SetMoodbarData(const QByteArray &moodbar_data);
+
  Q_SIGNALS:
   void WheelEvent(const int delta);
+  void MoodbarColorsToggled(const bool enabled);
 
  protected:
   void mouseReleaseEvent(QMouseEvent *e) override;
@@ -63,6 +70,7 @@ class AnalyzerContainer : public QWidget {
 
  private:
   void Load();
+  void PushMoodColors();
   void Save();
   void SaveFramerate();
   template<typename T>
@@ -80,6 +88,9 @@ class AnalyzerContainer : public QWidget {
   QList<int> framerate_list_;
   QList<QAction*> actions_;
   QAction *disable_action_;
+  QAction *mood_action_;
+  bool mood_enabled_;
+  QList<QColor> mood_colors_;
 
   QTimer *double_click_timer_;
   QPoint last_click_pos_;

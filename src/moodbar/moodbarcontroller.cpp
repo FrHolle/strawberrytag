@@ -29,6 +29,7 @@
 #include "core/player.h"
 #include "engine/enginebase.h"
 #include "constants/seekbarsettings.h"
+#include "constants/moodbarsettings.h"
 
 #include "moodbarcontroller.h"
 #include "moodbarloader.h"
@@ -39,7 +40,8 @@ MoodbarController::MoodbarController(const SharedPtr<Player> player, const Share
     : QObject(parent),
       player_(player),
       moodbar_loader_(moodbar_loader),
-      enabled_(false) {
+      seekbar_enabled_(false),
+      analyzer_enabled_(false) {
 
   ReloadSettings();
 
@@ -49,39 +51,64 @@ void MoodbarController::ReloadSettings() {
 
   Settings s;
   s.beginGroup(SeekbarSettings::kSettingsGroup);
-  const bool enabled = static_cast<SeekbarSettings::Mode>(s.value(QLatin1String(SeekbarSettings::kMode), static_cast<int>(SeekbarSettings::kDefaultMode)).toInt()) == SeekbarSettings::Mode::Moodbar;
+  const bool seekbar = static_cast<SeekbarSettings::Mode>(s.value(QLatin1String(SeekbarSettings::kMode), static_cast<int>(SeekbarSettings::kDefaultMode)).toInt()) == SeekbarSettings::Mode::Moodbar;
   s.endGroup();
 
-  const bool was_enabled = enabled_;
-  enabled_ = enabled;
+  s.beginGroup(MoodbarSettings::kAnalyzerSettingsGroup);
+  const bool analyzer = s.value(MoodbarSettings::kAnalyzerColors, MoodbarSettings::kDefaultAnalyzerColors).toBool();
+  s.endGroup();
 
-  ApplyEnabledTransition(was_enabled);
+  const bool was_seekbar = seekbar_enabled_;
+  const bool was_analyzer = analyzer_enabled_;
+  seekbar_enabled_ = seekbar;
+  analyzer_enabled_ = analyzer;
+
+  ApplyEnabledTransition(was_seekbar, was_analyzer);
 
 }
 
 void MoodbarController::SetEnabled(const bool enabled) {
 
-  if (enabled == enabled_) return;
+  if (enabled == seekbar_enabled_) return;
 
-  const bool was_enabled = enabled_;
-  enabled_ = enabled;
+  const bool was_seekbar = seekbar_enabled_;
+  seekbar_enabled_ = enabled;
 
-  ApplyEnabledTransition(was_enabled);
+  ApplyEnabledTransition(was_seekbar, analyzer_enabled_);
 
 }
 
-void MoodbarController::ApplyEnabledTransition(const bool was_enabled) {
+void MoodbarController::SetAnalyzerEnabled(const bool enabled) {
 
-  if (enabled_ && !was_enabled) {
-    // Enabling mid-track: generate for whatever song is currently playing.
-    if (!current_song_.url().isEmpty()) {
-      GenerateMoodbar(current_song_);
-    }
+  if (enabled == analyzer_enabled_) return;
+
+  const bool was_analyzer = analyzer_enabled_;
+  analyzer_enabled_ = enabled;
+
+  ApplyEnabledTransition(seekbar_enabled_, was_analyzer);
+
+}
+
+void MoodbarController::ApplyEnabledTransition(const bool was_seekbar, const bool was_analyzer) {
+
+  const bool newly_enabled = (seekbar_enabled_ && !was_seekbar) || (analyzer_enabled_ && !was_analyzer);
+
+  // Enabling mid-track: generate for whatever song is currently playing.
+  // The loader caches the result, so a consumer that is already running just gets the same data again.
+  if (newly_enabled && !current_song_.url().isEmpty()) {
+    GenerateMoodbar(current_song_);
   }
-  else if (!enabled_ && was_enabled) {
-    // Disabling reverts the seekbar to a normal slider and stops generation.
-    Q_EMIT CurrentMoodbarDataChanged();
-  }
+
+  // Disabling reverts the seekbar to a normal slider and the analyzer to its normal colors.
+  if (!seekbar_enabled_ && was_seekbar) Q_EMIT CurrentMoodbarDataChanged();
+  if (!analyzer_enabled_ && was_analyzer) Q_EMIT AnalyzerMoodbarDataChanged();
+
+}
+
+void MoodbarController::EmitData(const QByteArray &data) {
+
+  if (seekbar_enabled_) Q_EMIT CurrentMoodbarDataChanged(data);
+  if (analyzer_enabled_) Q_EMIT AnalyzerMoodbarDataChanged(data);
 
 }
 
@@ -90,7 +117,7 @@ void MoodbarController::CurrentSongChanged(const Song &song) {
   // Track the playing song even while disabled so enabling mid-track can generate the moodbar for it without waiting for the next song change.
   current_song_ = song;
 
-  if (!enabled_) return;
+  if (!Active()) return;
 
   GenerateMoodbar(song);
 
@@ -101,16 +128,16 @@ void MoodbarController::GenerateMoodbar(const Song &song) {
   const MoodbarLoader::LoadResult load_result = moodbar_loader_->Load(song.url(), song.has_cue());
   switch (load_result.status) {
     case MoodbarLoader::LoadStatus::CannotLoad:
-      Q_EMIT CurrentMoodbarDataChanged();
+      EmitData(QByteArray());
       break;
 
     case MoodbarLoader::LoadStatus::Loaded:
-      Q_EMIT CurrentMoodbarDataChanged(load_result.data);
+      EmitData(load_result.data);
       break;
 
     case MoodbarLoader::LoadStatus::WillLoadAsync:
       // Emit an empty array for now so the GUI reverts to a normal progressbar.  Our slot will be called when the data is actually loaded.
-      Q_EMIT CurrentMoodbarDataChanged();
+      EmitData(QByteArray());
 
       MoodbarPipelinePtr pipeline = load_result.pipeline;
       Q_ASSERT(pipeline);
@@ -125,16 +152,16 @@ void MoodbarController::PlaybackStopped() {
 
   current_song_ = Song();
 
-  if (enabled_) {
-    Q_EMIT CurrentMoodbarDataChanged();
+  if (Active()) {
+    EmitData(QByteArray());
   }
 
 }
 
 void MoodbarController::AsyncLoadComplete(MoodbarPipelinePtr pipeline, const QUrl &url) {
 
-  // If the seekbar mode changed while the pipeline was in flight, suppress the emission — the seekbar should stay plain.
-  if (!enabled_) return;
+  // If the seekbar mode or analyzer colors changed while the pipeline was in flight, suppress the emission — the seekbar should stay plain.
+  if (!Active()) return;
 
   // Is this song still playing?
   PlaylistItemPtr current_item = player_->GetCurrentItem();
@@ -152,6 +179,6 @@ void MoodbarController::AsyncLoadComplete(MoodbarPipelinePtr pipeline, const QUr
       break;
   }
 
-  Q_EMIT CurrentMoodbarDataChanged(pipeline->data());
+  EmitData(pipeline->data());
 
 }

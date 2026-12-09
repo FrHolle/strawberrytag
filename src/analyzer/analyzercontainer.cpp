@@ -47,6 +47,10 @@
 #include "includes/shared_ptr.h"
 #include "core/logging.h"
 #include "core/settings.h"
+#include "constants/moodbarsettings.h"
+#ifdef HAVE_MOODBAR
+#  include "moodbar/moodbarrenderer.h"
+#endif
 #include "engine/enginebase.h"
 
 using namespace std::chrono_literals;
@@ -69,6 +73,8 @@ AnalyzerContainer::AnalyzerContainer(QWidget *parent)
       context_menu_framerate_(new QMenu(tr("Framerate"), this)),
       group_(new QActionGroup(this)),
       group_framerate_(new QActionGroup(this)),
+      mood_action_(nullptr),
+      mood_enabled_(false),
       double_click_timer_(new QTimer(this)),
       ignore_next_click_(false),
       current_analyzer_(nullptr),
@@ -104,6 +110,21 @@ AnalyzerContainer::AnalyzerContainer(QWidget *parent)
 
   context_menu_->addSeparator();
 
+#ifdef HAVE_MOODBAR
+  mood_action_ = context_menu_->addAction(tr("Colors from moodbar"));
+  mood_action_->setCheckable(true);
+  QObject::connect(mood_action_, &QAction::toggled, this, [this](const bool checked) {
+    mood_enabled_ = checked;
+    Settings s;
+    s.beginGroup(MoodbarSettings::kAnalyzerSettingsGroup);
+    s.setValue(MoodbarSettings::kAnalyzerColors, checked);
+    s.endGroup();
+    PushMoodColors();
+    Q_EMIT MoodbarColorsToggled(checked);
+  });
+  context_menu_->addSeparator();
+#endif
+
   double_click_timer_->setSingleShot(true);
   double_click_timer_->setInterval(250ms);
   QObject::connect(double_click_timer_, &QTimer::timeout, this, &AnalyzerContainer::ShowPopupMenu);
@@ -135,6 +156,32 @@ void AnalyzerContainer::SetEngine(SharedPtr<EngineBase> engine) {
 
 }
 
+void AnalyzerContainer::PushMoodColors() {
+
+  if (current_analyzer_) current_analyzer_->SetMoodColors(mood_colors_, mood_enabled_);
+
+}
+
+void AnalyzerContainer::SetMoodbarData(const QByteArray &moodbar_data) {
+
+#ifdef HAVE_MOODBAR
+  if (moodbar_data.isEmpty()) {
+    mood_colors_.clear();
+  }
+  else {
+    Settings s;
+    s.beginGroup(MoodbarSettings::kSettingsGroup);
+    const MoodbarSettings::Style style = static_cast<MoodbarSettings::Style>(s.value(MoodbarSettings::kStyle, static_cast<int>(MoodbarSettings::kDefaultStyle)).toInt());
+    s.endGroup();
+    mood_colors_ = MoodbarRenderer::Colors(moodbar_data, style, palette());
+  }
+  PushMoodColors();
+#else
+  Q_UNUSED(moodbar_data)
+#endif
+
+}
+
 void AnalyzerContainer::DisableAnalyzer() {
 
   delete current_analyzer_;
@@ -154,6 +201,7 @@ bool AnalyzerContainer::ChangeAnalyzer(const int id) {
   delete current_analyzer_;
   current_analyzer_ = qobject_cast<AnalyzerBase*>(instance);
   current_analyzer_->set_engine(engine_);
+  current_analyzer_->SetMoodColors(mood_colors_, mood_enabled_);
   // Even if it is not supposed to happen, I don't want to get a dbz error
   current_framerate_ = current_framerate_ == 0 ? kMediumFramerate : current_framerate_;
   current_analyzer_->ChangeTimeout(1000 / current_framerate_);
@@ -186,6 +234,11 @@ void AnalyzerContainer::Load() {
   QString type = s.value(kSettingsType, u"BlockAnalyzer"_s).toString();
   current_framerate_ = s.value(kSettingsFramerate, kMediumFramerate).toInt();
   s.endGroup();
+
+  s.beginGroup(MoodbarSettings::kAnalyzerSettingsGroup);
+  mood_enabled_ = s.value(MoodbarSettings::kAnalyzerColors, MoodbarSettings::kDefaultAnalyzerColors).toBool();
+  s.endGroup();
+  if (mood_action_) mood_action_->setChecked(mood_enabled_);
 
   // Analyzer
   if (type.isEmpty()) {

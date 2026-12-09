@@ -75,6 +75,8 @@ void BlockAnalyzer::resizeEvent(QResizeEvent *e) {
 
   background_ = QPixmap(size());
   canvas_ = QPixmap(size());
+  layer_ = QPixmap(size());
+  layer_.fill(Qt::transparent);
 
   const int oldRows = rows_;
 
@@ -159,12 +161,17 @@ void BlockAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame) {
     return;
   }
 
-  QPainter canvas_painter(&canvas_);
+  if (FollowMoodColor(built_mood_)) BuildPixmaps();
+
+  // With moodbar colors the blocks go on a transparent layer first, so the glow is made from the blocks alone.
+  const bool mood = built_mood_.isValid() && !layer_.isNull();
+  if (mood) layer_.fill(Qt::transparent);
+  QPainter canvas_painter(mood ? &layer_ : &canvas_);
 
   interpolate(s, scope_);
 
   // Paint the background
-  canvas_painter.drawPixmap(0, 0, background_);
+  if (!mood) canvas_painter.drawPixmap(0, 0, background_);
 
   for (qint64 x = 0, y = 0; x < static_cast<qint64>(scope_.size()); ++x) {
     // determine y
@@ -202,6 +209,14 @@ void BlockAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame) {
 
   for (int x = 0; x < store_.size(); ++x) {
     canvas_painter.drawPixmap(x * (kWidth + 1), static_cast<int>(store_[x]) * (kHeight + 1) + y_, topbarpixmap_);
+  }
+
+  canvas_painter.end();
+
+  if (mood) {
+    QPainter composite_painter(&canvas_);
+    composite_painter.drawPixmap(0, 0, background_);
+    DrawLayerWithBloom(composite_painter, layer_);
   }
 
   p.drawPixmap(0, 0, canvas_);
@@ -344,33 +359,67 @@ QColor ensureContrast(const QColor &bg, const QColor &fg, int amount) {
 
 void BlockAnalyzer::paletteChange() {
 
+  BuildPixmaps();
+  drawBackground();
+
+}
+
+void BlockAnalyzer::BuildPixmaps() {
+
   // The pixmaps are kept when the window is activated or deactivated, so the colors of the active window are used.
   const QColor bg = palette().color(QPalette::Active, QPalette::Window);
-  const QColor fg = ensureContrast(bg, palette().color(QPalette::Active, QPalette::Highlight));
+  const bool mood = built_mood_.isValid();
 
-  topbarpixmap_.fill(fg);
+  // With moodbar colors the pixmaps are transparent between the blocks, they are drawn on a layer above the background.
+  const QColor fill = mood ? QColor(Qt::transparent) : bg;
 
-  const double dr = 15 * static_cast<double>(bg.red() - fg.red()) / (rows_ * 16);
-  const double dg = 15 * static_cast<double>(bg.green() - fg.green()) / (rows_ * 16);
-  const double db = 15 * static_cast<double>(bg.blue() - fg.blue()) / (rows_ * 16);
-  const int r = fg.red(), g = fg.green(), b = fg.blue();
+  if (mood) {
+    topbarpixmap_.fill(built_mood_.lighter(180));
 
-  bar()->fill(bg);
+    // Light at the top of a bar, deeper towards the bottom.
+    const QColor top = built_mood_.lighter(140);
+    const QColor bottom = built_mood_.darker(250);
+    bar()->fill(fill);
+    QPainter p(bar());
+    for (int y = 0; y < rows_; ++y) {
+      const double f = rows_ > 1 ? static_cast<double>(y) / (rows_ - 1) : 0.0;
+      p.fillRect(0, y * (kHeight + 1), kWidth, kHeight, QColor(top.red() + static_cast<int>((bottom.red() - top.red()) * f), top.green() + static_cast<int>((bottom.green() - top.green()) * f), top.blue() + static_cast<int>((bottom.blue() - top.blue()) * f)));
+    }
+  }
+  else {
+    const QColor fg = ensureContrast(bg, palette().color(QPalette::Active, QPalette::Highlight));
 
-  QPainter p(bar());
-  for (int y = 0; y < rows_; ++y) {
-    // graduate the fg color
-    p.fillRect(0, y * (kHeight + 1), kWidth, kHeight, QColor(r + static_cast<int>(dr * y), g + static_cast<int>(dg * y), b + static_cast<int>(db * y)));
+    topbarpixmap_.fill(fg);
+
+    const double dr = 15 * static_cast<double>(bg.red() - fg.red()) / (rows_ * 16);
+    const double dg = 15 * static_cast<double>(bg.green() - fg.green()) / (rows_ * 16);
+    const double db = 15 * static_cast<double>(bg.blue() - fg.blue()) / (rows_ * 16);
+    const int r = fg.red(), g = fg.green(), b = fg.blue();
+
+    bar()->fill(fill);
+
+    QPainter p(bar());
+    for (int y = 0; y < rows_; ++y) {
+      // graduate the fg color
+      p.fillRect(0, y * (kHeight + 1), kWidth, kHeight, QColor(r + static_cast<int>(dr * y), g + static_cast<int>(dg * y), b + static_cast<int>(db * y)));
+    }
   }
 
   {
     const QColor bg2 = palette().color(QPalette::Active, QPalette::Window).darker(112);
 
-    // make a complimentary fadebar colour
-    // TODO dark is not always correct, dumbo!
-    int h = 0, s = 0, v = 0;
-    palette().color(QPalette::Active, QPalette::Window).darker(150).getHsv(&h, &s, &v);
-    const QColor fg2(QColor::fromHsv(h + 120, s, v));
+    QColor fg2;
+    if (mood) {
+      // The falling ghost of a bar takes a dim version of the mood color.
+      fg2 = built_mood_.darker(220);
+    }
+    else {
+      // make a complimentary fadebar colour
+      // TODO dark is not always correct, dumbo!
+      int h = 0, s = 0, v = 0;
+      palette().color(QPalette::Active, QPalette::Window).darker(150).getHsv(&h, &s, &v);
+      fg2 = QColor::fromHsv(h + 120, s, v);
+    }
 
     const double dr2 = fg2.red() - bg2.red();
     const double dg2 = fg2.green() - bg2.green();
@@ -379,7 +428,7 @@ void BlockAnalyzer::paletteChange() {
 
     // Precalculate all fade-bar pixmaps
     for (int y = 0; y < kFadeSize; ++y) {
-      fade_bars_[y].fill(palette().color(QPalette::Active, QPalette::Window));
+      fade_bars_[y].fill(fill);
       QPainter f(&fade_bars_[y]);
       for (int z = 0; z < rows_; ++z) {
         const double Y = 1.0 - (log10(kFadeSize - y) / log10(kFadeSize));
@@ -387,8 +436,6 @@ void BlockAnalyzer::paletteChange() {
       }
     }
   }
-
-  drawBackground();
 
 }
 

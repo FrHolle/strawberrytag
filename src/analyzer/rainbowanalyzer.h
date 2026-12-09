@@ -87,6 +87,10 @@ class RainbowAnalyzer : public AnalyzerBase {
   // "constants" that get initialized in the constructor
   float band_scale_[kRainbowBands]{};
   QPen colors_[kRainbowBands];
+  QColor built_mood_;  // Invalid while the rainbow colors are used.
+
+  // Sets the band colors, a narrow fan of hues around the moodbar color when enabled.
+  void UpdateBandColors();
 
   // Rainbow Nyancat & Dash
   QPixmap cat_dash_[2];

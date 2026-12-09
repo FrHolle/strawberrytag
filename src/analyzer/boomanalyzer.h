@@ -55,6 +55,13 @@ class BoomAnalyzer : public AnalyzerBase {
   void resizeEvent(QResizeEvent *e) override;
   void paletteChange() override;
 
+  // Rebuilds the bar gradient, from the moodbar color when enabled, else from the classic colors.
+  void BuildBarPixmap();
+  // Follows the moodbar color and rebuilds the bar gradient when it moved noticeably.
+  void UpdateMoodVisuals();
+  // Puts the transparent bar layer on the canvas with a soft glow around the bars.
+  void CompositeWithBloom();
+
   // Draws the bars and peaks with their current heights on the canvas.
   virtual void DrawCanvas();
 
@@ -73,6 +80,8 @@ class BoomAnalyzer : public AnalyzerBase {
 
   QPixmap barPixmap_;
   QPixmap canvas_;
+  QPixmap layer_;
+  QColor built_mood_;  // Invalid while the classic colors are used.
 };
 
 #endif  // BOOMANALYZER_H

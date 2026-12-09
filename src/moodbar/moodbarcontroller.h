@@ -44,6 +44,8 @@ class MoodbarController : public QObject {
 
  Q_SIGNALS:
   void CurrentMoodbarDataChanged(const QByteArray &data = QByteArray());
+  // Same data for the analyzer colors, sent only while those are enabled.
+  void AnalyzerMoodbarDataChanged(const QByteArray &data = QByteArray());
   void StyleChanged();
 
  public Q_SLOTS:
@@ -54,16 +56,23 @@ class MoodbarController : public QObject {
   // Driven by MoodbarProxyStyle::MoodbarShow when the seekbar mode changes.
   void SetEnabled(const bool enabled);
 
+  // Starts or stops generating the current song's moodbar for the analyzer colors.
+  void SetAnalyzerEnabled(const bool enabled);
+
  private:
   // Called by both SetEnabled() and ReloadSettings() so the "generate vs clear vs no-op" decision lives in one place.
-  void ApplyEnabledTransition(const bool was_enabled);
+  void ApplyEnabledTransition(const bool was_seekbar, const bool was_analyzer);
+  bool Active() const { return seekbar_enabled_ || analyzer_enabled_; }
+  // Sends the data to everything that currently uses the moodbar.
+  void EmitData(const QByteArray &data);
   void GenerateMoodbar(const Song &song);
   void AsyncLoadComplete(MoodbarPipelinePtr pipeline, const QUrl &url);
 
  private:
   const SharedPtr<Player> player_;
   const SharedPtr<MoodbarLoader> moodbar_loader_;
-  bool enabled_;
+  bool seekbar_enabled_;
+  bool analyzer_enabled_;
   Song current_song_;
 };
 

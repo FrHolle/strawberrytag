@@ -232,7 +232,7 @@ class SongEditor : public QDialog {
   void CancelFetchLyricsForSong(const int row, const bool synced);
 
   static void SetAvailableStorageTypes(Song *song, const bool save_lyrics_to_tags);
-  void UpdateStorageComboBox(QComboBox *combobox, const Data &tag_data, const bool synced);
+  void UpdateStorageComboBox(QComboBox *combobox, const QModelIndexList &indexes, const bool synced);
   void StorageComboBoxChanged(QComboBox *combobox, const int index, const bool synced);
   static bool SaveSyncedLyricsToLrcFile(Song *song);
   // Writes only the lyrics and synchronized lyrics tags, first the lyrics, then the synchronized lyrics.

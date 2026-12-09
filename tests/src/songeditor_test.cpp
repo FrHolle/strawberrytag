@@ -748,6 +748,57 @@ TEST_F(SongEditorTest, LyricsEditorKeepsCollectionChangesWhenSavingLyrics) {
 
 }
 
+// The storage of the lyrics can be chosen for multiple songs at once, it is only shown when it is the same for all selected songs.
+TEST_F(SongEditorTest, LyricsStorageCanBeChosenForMultipleSongs) {
+
+  QTemporaryDir temp_dir;
+  ASSERT_TRUE(temp_dir.isValid());
+  Song song_a = CreateSong(temp_dir, u"a.mp3"_s);
+  Song song_b = CreateSong(temp_dir, u"b.mp3"_s);
+  ASSERT_TRUE(song_a.is_valid());
+  ASSERT_TRUE(song_b.is_valid());
+
+  collection_backend_->AddDirectory(temp_dir.path());
+  for (Song *song : {&song_a, &song_b}) {
+    song->set_source(Song::Source::Collection);
+    song->set_directory_id(1);
+  }
+  collection_backend_->AddOrUpdateSongs(SongList() << song_a << song_b);
+  const SongList collection_songs = collection_backend_->GetAllSongs();
+  ASSERT_EQ(2, collection_songs.count());
+
+  LyricsEditor editor(tagreader_client_, collection_backend_, lyrics_providers_);
+  ASSERT_TRUE(editor.SetSongs(collection_songs));
+  ASSERT_TRUE(WaitFor([&editor]() { return editor.songs().count() == 2; }));
+
+  QListWidget *song_list = editor.findChild<QListWidget*>(u"song_list"_s);
+  ASSERT_NE(nullptr, song_list);
+  const QList<LyricsTab*> lyrics_tabs = editor.findChildren<LyricsTab*>();
+  ASSERT_EQ(2, lyrics_tabs.count());
+  QComboBox *storage = (lyrics_tabs.at(0)->synced() ? lyrics_tabs.at(1) : lyrics_tabs.at(0))->storage();
+
+  // Choosing the storage for all songs changes it for each of them.
+  song_list->selectAll();
+  ASSERT_EQ(2, song_list->selectedItems().count());
+  EXPECT_TRUE(storage->isEnabled());
+  storage->setCurrentIndex(storage->findData(static_cast<int>(Song::StorageType::Database)));
+  EXPECT_EQ(Song::StorageType::Database, editor.songs().at(0).lyrics_storage_type());
+  EXPECT_EQ(Song::StorageType::Database, editor.songs().at(1).lyrics_storage_type());
+  storage->setCurrentIndex(storage->findData(static_cast<int>(Song::StorageType::Tag)));
+  EXPECT_EQ(Song::StorageType::Tag, editor.songs().at(0).lyrics_storage_type());
+  EXPECT_EQ(Song::StorageType::Tag, editor.songs().at(1).lyrics_storage_type());
+
+  // Different storage types are not shown.
+  song_list->clearSelection();
+  song_list->item(0)->setSelected(true);
+  storage->setCurrentIndex(storage->findData(static_cast<int>(Song::StorageType::Database)));
+  song_list->selectAll();
+  EXPECT_EQ(-1, storage->currentIndex());
+  EXPECT_EQ(Song::StorageType::Database, editor.songs().at(0).lyrics_storage_type());
+  EXPECT_EQ(Song::StorageType::Tag, editor.songs().at(1).lyrics_storage_type());
+
+}
+
 // Regression test: lyrics which could not be written to the tags were kept in the edited songs, so the playlist got lyrics which were not saved anywhere.
 TEST_F(SongEditorTest, LyricsEditorRevertsLyricsNotWrittenToTags) {
 

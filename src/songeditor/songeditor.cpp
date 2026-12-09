@@ -383,14 +383,12 @@ void SongEditor::SelectionChanged() {
     }
   }
 
-  // The storage of the lyrics can be different for each song, it is only changed for a single song, otherwise each song keeps its storage.
+  // The storage of the lyrics can be different for each song, with multiple songs it is only shown when it is the same for all of them, choosing one changes it for all songs where it is available.
   for (LyricsTab *lyrics_tab : {lyrics_tab_, synced_lyrics_tab_}) {
     const bool enabled = lyrics_tab->synced() ? synced_lyrics_enabled : lyrics_enabled;
     lyrics_tab->lyrics()->setEnabled(enabled);
-    lyrics_tab->storage()->setEnabled(enabled && indexes.count() == 1);
-    if (indexes.count() == 1) {
-      UpdateStorageComboBox(lyrics_tab->storage(), data_.at(indexes.first().row()), lyrics_tab->synced());
-    }
+    lyrics_tab->storage()->setEnabled(enabled);
+    UpdateStorageComboBox(lyrics_tab->storage(), indexes, lyrics_tab->synced());
   }
 
   // The lyrics can be completed automatically for multiple songs, choosing the lyrics from a search is only for a single song.
@@ -1143,17 +1141,22 @@ void SongEditor::StorageComboBoxChanged(QComboBox *combobox, const int index, co
   const QModelIndexList indexes = song_list_->selectionModel()->selectedIndexes();
   if (indexes.isEmpty()) return;
 
+  if (index < 0) return;
+
+  // With multiple songs the storage is only changed for the songs where it is available, the other songs keep theirs.
   const Song::StorageType storage_type = static_cast<Song::StorageType>(combobox->itemData(index).toInt());
   for (const QModelIndex &idx : indexes) {
+    Song &song = data_[idx.row()].current_;
+    if (!StorageTypeAvailable(song, storage_type, synced)) continue;
     if (synced) {
-      data_[idx.row()].current_.set_synced_lyrics_storage_type(storage_type);
+      song.set_synced_lyrics_storage_type(storage_type);
     }
     else {
-      data_[idx.row()].current_.set_lyrics_storage_type(storage_type);
+      song.set_lyrics_storage_type(storage_type);
     }
   }
 
-  UpdateStorageComboBox(combobox, data_.at(indexes.first().row()), synced);
+  UpdateStorageComboBox(combobox, indexes, synced);
 
 }
 
@@ -1212,25 +1215,47 @@ void SongEditor::SetAvailableStorageTypes(Song *song, const bool save_lyrics_to_
 
 }
 
-void SongEditor::UpdateStorageComboBox(QComboBox *combobox, const Data &tag_data, const bool synced) {
+void SongEditor::UpdateStorageComboBox(QComboBox *combobox, const QModelIndexList &indexes, const bool synced) {
 
+  // A storage type can be chosen when it is available for at least one of the songs.
   if (QStandardItemModel *model = qobject_cast<QStandardItemModel*>(combobox->model())) {
     for (int i = 0; i < combobox->count(); ++i) {
       const Song::StorageType storage_type = static_cast<Song::StorageType>(combobox->itemData(i).toInt());
-      model->item(i)->setEnabled(StorageTypeAvailable(tag_data.current_, storage_type, synced));
+      bool available = false;
+      for (const QModelIndex &idx : indexes) {
+        if (StorageTypeAvailable(data_.at(idx.row()).current_, storage_type, synced)) {
+          available = true;
+          break;
+        }
+      }
+      model->item(i)->setEnabled(available);
     }
   }
 
-  const Song::StorageType original_storage_type = synced ? tag_data.original_.synced_lyrics_storage_type() : tag_data.original_.lyrics_storage_type();
-  const Song::StorageType current_storage_type = synced ? tag_data.current_.synced_lyrics_storage_type() : tag_data.current_.lyrics_storage_type();
+  // The storage type is shown when it is the same for all songs, otherwise the combobox is empty.
+  bool changed = false;
+  bool same = true;
+  Song::StorageType current_storage_type = Song::StorageType::None;
+  for (qsizetype i = 0; i < indexes.count(); ++i) {
+    const Data &tag_data = data_.at(indexes.at(i).row());
+    const Song::StorageType original = synced ? tag_data.original_.synced_lyrics_storage_type() : tag_data.original_.lyrics_storage_type();
+    const Song::StorageType current = synced ? tag_data.current_.synced_lyrics_storage_type() : tag_data.current_.lyrics_storage_type();
+    if (current != original) changed = true;
+    if (i == 0) {
+      current_storage_type = current;
+    }
+    else if (current != current_storage_type) {
+      same = false;
+    }
+  }
   {
     const QSignalBlocker signal_blocker(combobox);
-    combobox->setCurrentIndex(combobox->findData(static_cast<int>(current_storage_type)));
+    combobox->setCurrentIndex(same && !indexes.isEmpty() ? combobox->findData(static_cast<int>(current_storage_type)) : -1);
   }
 
   // Bold when changed, like the labels of the other fields.
   QFont combobox_font(font());
-  combobox_font.setBold(current_storage_type != original_storage_type);
+  combobox_font.setBold(changed);
   combobox->setFont(combobox_font);
 
 }

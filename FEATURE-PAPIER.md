@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.3.0 (Linux-AppImage, Windows-Installer und portables ZIP)
+Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.3.0 (nur Linux-AppImage, unter Windows ist 1.2.31-tag4.2.0 aktuell)
 
 ## 1. Zusammenfassung
 
@@ -211,7 +211,7 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 
 ### 1.2.31-tag4.3.0
 
-Release-Notes: `releases/release-notes-1.2.31-tag4.3.0.md`.
+Release-Notes: `releases/release-notes-1.2.31-tag4.3.0.md`. Nur Linux: GitHub Actions ist abgeschaltet, ein Windows-Build fehlt.
 
 - Analyzer-Farben aus der Moodbar für alle Analyzer, mit Verlauf und Leuchten (Abschnitt 3.10).
 - Das Stimmungsbarometer in der Fortschrittsleiste zeigt den Fortschritt: gespielt in voller

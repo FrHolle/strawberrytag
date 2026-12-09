@@ -34,7 +34,6 @@
 #include <QWidget>
 #include <QUrl>
 #include <QImage>
-#include <QTemporaryDir>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QAbstractItemView>
@@ -43,6 +42,9 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QHostAddress>
+#include <QByteArray>
+#include <QBuffer>
+#include <QSize>
 
 #include "includes/shared_ptr.h"
 #include "core/networkaccessmanager.h"
@@ -78,6 +80,46 @@ class FakeCoverProvider : public CoverProvider {
 
   QList<int> started_ids_;
   QList<int> cancelled_ids_;
+};
+
+// Serves a small PNG for every request, except for paths starting with /loading, which never get a reply, so the image is still loading.
+// Cover providers only give http and https image URLs (UrlPolicy::IsRemoteCoverUrl()), so the images of the results are served over http.
+class CoverHttpServer : public QTcpServer {
+ public:
+  explicit CoverHttpServer() {
+    QImage image(8, 8, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QBuffer buffer(&png_);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    QObject::connect(this, &QTcpServer::newConnection, this, [this]() {
+      while (hasPendingConnections()) {
+        QTcpSocket *socket = nextPendingConnection();
+        sockets_ << socket;
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [this, socket]() { Reply(socket); });
+      }
+    });
+  }
+  QUrl ImageUrl(const QString &path) const { return QUrl(u"http://127.0.0.1:%1/%2"_s.arg(serverPort()).arg(path)); }
+  bool HasLoadingRequest() const { return loading_requests_ > 0; }
+
+ private:
+  void Reply(QTcpSocket *socket) {
+    request_ += socket->readAll();
+    if (!request_.contains("\r\n\r\n")) return;
+    const bool loading = request_.startsWith("GET /loading");
+    request_.clear();
+    if (loading) {
+      ++loading_requests_;
+      return;
+    }
+    socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: " + QByteArray::number(png_.size()) + "\r\nConnection: close\r\n\r\n" + png_);
+    socket->disconnectFromHost();
+  }
+  QByteArray png_;
+  QByteArray request_;
+  QList<QTcpSocket*> sockets_;
+  int loading_requests_ = 0;
 };
 
 class AlbumCoverSearcherTest : public ::testing::Test {
@@ -202,18 +244,14 @@ TEST_F(AlbumCoverSearcherTest, ReopeningDuringSearchStartsNewSearch) {
 // Regression test: a new search, or closing the dialog, did not cancel loading the images of the previous results, so the loader still loaded all of them.
 TEST_F(AlbumCoverSearcherTest, ThumbnailsAreCancelled) {
 
-  QTemporaryDir temp_dir;
-  ASSERT_TRUE(temp_dir.isValid());
+  CoverHttpServer server;
+  ASSERT_TRUE(server.listen(QHostAddress::LocalHost));
   CoverProviderSearchResults results;
   for (int i = 0; i < 3; ++i) {
-    const QString filename = temp_dir.filePath(u"cover%1.png"_s.arg(i));
-    QImage image(8, 8, QImage::Format_RGB32);
-    image.fill(Qt::red);
-    ASSERT_TRUE(image.save(filename, "PNG"));
     CoverProviderSearchResult result;
     result.artist = u"Artist"_s;
     result.album = u"Album"_s;
-    result.image_url = QUrl::fromLocalFile(filename);
+    result.image_url = server.ImageUrl(u"cover%1.png"_s.arg(i));
     results << result;
   }
 
@@ -285,21 +323,11 @@ TEST_F(AlbumCoverSearcherTest, ThumbnailsAreCancelled) {
 TEST_F(AlbumCoverSearcherTest, ChosenResultStillLoadingIsNotReplaced) {
 
   // The server accepts the request, but never replies, so the remote image is still loading.
-  QTcpServer server;
+  CoverHttpServer server;
   ASSERT_TRUE(server.listen(QHostAddress::LocalHost));
-  QList<QTcpSocket*> sockets;
-  QObject::connect(&server, &QTcpServer::newConnection, &server, [&server, &sockets]() {
-    while (server.hasPendingConnections()) sockets << server.nextPendingConnection();
-  });
 
-  QTemporaryDir temp_dir;
-  ASSERT_TRUE(temp_dir.isValid());
-  const QString loaded_filename = temp_dir.filePath(u"loaded.png"_s);
-  QImage loaded_image(8, 8, QImage::Format_RGB32);
-  loaded_image.fill(Qt::red);
-  ASSERT_TRUE(loaded_image.save(loaded_filename, "PNG"));
   CoverProviderSearchResults results;
-  for (const QUrl &image_url : {QUrl::fromLocalFile(loaded_filename), QUrl(u"http://127.0.0.1:%1/loading.jpg"_s.arg(server.serverPort()))}) {
+  for (const QUrl &image_url : {server.ImageUrl(u"loaded.png"_s), server.ImageUrl(u"loading.jpg"_s)}) {
     CoverProviderSearchResult result;
     result.artist = u"Artist"_s;
     result.album = u"Album"_s;
@@ -322,11 +350,11 @@ TEST_F(AlbumCoverSearcherTest, ChosenResultStillLoadingIsNotReplaced) {
   };
 
   // The result still loading is chosen.
-  QTimer::singleShot(0, &searcher, [this, &searcher, covers, &results, &sockets, &result_row]() {
+  QTimer::singleShot(0, &searcher, [this, &searcher, covers, &results, &server, &result_row]() {
     const auto close_dialog = qScopeGuard([&searcher]() { searcher.accept(); });
     ASSERT_FALSE(provider_->started_ids_.isEmpty());
     provider_->FinishSearch(provider_->started_ids_.last(), results);
-    ASSERT_TRUE(QTest::qWaitFor([&result_row, &sockets]() { return result_row(true).isValid() && !sockets.isEmpty(); }, 5000));
+    ASSERT_TRUE(QTest::qWaitFor([&result_row, &server]() { return result_row(true).isValid() && server.HasLoadingRequest(); }, 5000));
     const QModelIndex loading_index = result_row(false);
     ASSERT_TRUE(loading_index.isValid());
     covers->setCurrentIndex(loading_index);
@@ -344,7 +372,7 @@ TEST_F(AlbumCoverSearcherTest, ChosenResultStillLoadingIsNotReplaced) {
     covers->setCurrentIndex(loaded_index);
   });
   const AlbumCoverImageResult loaded_result = searcher.Exec(QString(), QString());
-  EXPECT_EQ(loaded_image.size(), loaded_result.image.size());
+  EXPECT_EQ(QSize(8, 8), loaded_result.image.size());
 
 }
 

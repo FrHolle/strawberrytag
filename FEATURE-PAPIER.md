@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.1.1 (Windows-Installer und portables ZIP mit AVIF und JPEG XL; Linux-AppImage zuletzt in tag4.1.0)
+Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.2 (Linux-AppImage, Windows-Installer und portables ZIP)
 
 ## 1. Zusammenfassung
 
@@ -8,6 +8,8 @@ Strawberrytag ist ein inoffizieller Fork des Musikplayers Strawberry. Er ergänz
 Tag-Werkzeuge direkt in der Musikverwaltung: Tabellen-Massenbearbeitung, Konverter, Aktionen,
 Online-Tag-Quellen, Export und einen Portable-Modus. Die Bearbeitung läuft über den vorhandenen
 Tag-Leser (TagLib), die Änderungen werden vor dem Speichern angezeigt und sind rückgängig machbar.
+Beim Umwandeln in ein anderes Format („Musik umwandeln“) bleiben die in die Tags eingebetteten
+Lyrics erhalten, auch synchronisierte; Strawberry selbst übernimmt dabei nur einen Teil.
 
 ## 2. Zielgruppe und Nutzen
 
@@ -79,7 +81,10 @@ Komma oder Tab (UTF-8 mit BOM) oder HTML-Tabelle.
   Anbietern. Lyrics werden standardmäßig in die Tags gespeichert, bei Mehrfachauswahl wählbar.
 - Tag-Editor mit Cover-Verwaltung: aus Datei/URL laden, online suchen, einbetten, speichern,
   löschen; automatisch gefundene Cover werden vor dem Einbetten bestätigt.
-- Der Transcoder übernimmt Lyrics und synchronisierte Lyrics in die konvertierte Datei.
+- „Musik umwandeln“ (Transcoder) übernimmt Lyrics und synchronisierte Lyrics in die umgewandelte
+  Datei, auch aus einer LRC-Datei neben dem Original. Kann das Zielformat keine synchronisierten
+  Lyrics speichern (MP4, ASF), landen sie in einer LRC-Datei daneben; eine vorhandene LRC-Datei
+  wird dabei nie überschrieben.
 
 ### 3.8 Portable-Modus
 Ordner `portable` neben dem Programm (AppImage bzw. `strawberry.exe`) → Einstellungen
@@ -144,9 +149,6 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 - Fingerabdruck-Suche (AcoustID) im Release ohne API-Key nicht nutzbar.
 - Windows-Build nicht signiert (SmartScreen-Warnung). tag4.1.0 bietet beim Start Strawberry als Update an („Diese Version überspringen“).
 - Portable: eigene Bibliothek, keine Übernahme der installierten Bibliothek.
-- Sicherheitsprüfung, Befund 12 offen: Beim Speichern von Cover (`cover.<format>`) und LRC-Datei
-  wird eine vorhandene Datei ohne Rückfrage überschrieben (Datenverlust-Risiko, keine
-  Sicherheitslücke; braucht eine Entscheidung zur Bedienung).
 - Ohne Schlüsselbund speichert der Dialog den Discogs-Token verschleiert (Base64) in der
   Einstellungsdatei, ohne vorher nachzufragen; er zeigt es nur an.
 - Cover-Formate AVIF und JPEG XL werden nur mitgebaut, wenn `libavif` bzw. `libjxl` beim
@@ -163,14 +165,15 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 | Export CSV/HTML | nein | ja | ja (mit Vorlagen) |
 | Player und Bibliothek | ja | ja | nein |
 | Portable-Modus | nein | ja | ja |
+| Lyrics beim Umwandeln erhalten | teilweise, keine synchronisierten | ja, auch synchronisierte | – (wandelt nicht um) |
 
 ## 7. Umsetzungsstand und Historie
 
 Ursprünglich geplant in sechs PRs (`releases/KONZEPT.md`): Format-Parser, Tabelle, Feld-Panel,
 Konverter, MusicBrainz, Discogs/Cover. Darüber hinaus umgesetzt: erweiterte Tags, Aktionen,
 Export, Titelsuche, Keyring, Portable-Modus, Sicherheitsbehebungen. Releases: tag1, tag2, tag3,
-tag4.1, tag4.1.0 (Release-Notizen in `releases/` liegen für tag1, tag3, tag4.1 und tag4.1.0 vor,
-für tag2 nur das AppImage).
+tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2 (Release-Notizen in `releases/` liegen für tag1, tag3, tag4.1,
+tag4.1.0 und tag4.2 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
 
 Upstream-Status (laut `releases/PR-TEXTE.md`): PR 1–9 liegen als Branches `pr/01-…` bis
 `pr/09-…` auf `origin`. Für den Cover-Formate-PR A gibt es keinen eigenen Branch
@@ -183,16 +186,17 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 
 - Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
-- Sicherheitsbefund 12 (Überschreiben ohne Rückfrage) entscheiden und beheben.
-- Windows-Installer signieren (Weg klären: SignPath Foundation, Azure Artifact Signing nur für Organisationen in der EU, oder OV-Zertifikat).
+- Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
 
-## 9. Nächstes Release (nach 1.2.31-tag4.1.1)
+## 9. Release 1.2.31-tag4.2
 
-Entwurf für die Release-Notes, in `master` seit dem Merge von `improvements`:
+Release-Notes: `releases/release-notes-1.2.31-tag4.2.md`. Inhalt:
 
 - Sicherheit: Wiedergabe, Cover, Wiedergabelisten und MPRIS nehmen nur noch passende
   Adressen an (z. B. Radiosender nur http/https, Cover nur aus dem Web oder lokal bis
   64 MiB, keine Netzwerkfreigaben aus Wiedergabelisten).
+- Tag-Tabelle: Eine vorhandene `cover.<format>` im Albumordner wird nur nach Rückfrage ersetzt.
+  „Musik umwandeln“ überschreibt eine vorhandene LRC-Datei neben der Ausgabe nie und meldet das im Log.
 - Windows-Build mit schreibgeschütztem Token und fest gepinnten Actions und Build-Image (Test-Build von `master` erfolgreich).
 - Danke an Genki ([@Genki-jp0](https://github.com/Genki-jp0)) für die Prüfung der
   Adressen (URL-Richtlinie) samt Tests.

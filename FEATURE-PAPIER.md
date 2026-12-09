@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.2.0 (Linux-AppImage, Windows-Installer und portables ZIP)
+Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.3.0 (Linux-AppImage, Windows-Installer und portables ZIP)
 
 ## 1. Zusammenfassung
 
@@ -105,6 +105,13 @@ Passwörter), importieren und zurücksetzen (nur portabel), Änderungen an Serve
 Zertifikatsprüfung nur nach Bestätigung. Herkunft: Fork Akousma von Genki (GPLv3), angepasst.
 Umsetzung: `src/import/`, `src/core/settingstransfer.*`; Bedienung in `STRAWBERRYTAG.md`.
 
+### 3.10 Analyzer und Stimmungsbarometer (Moodbar)
+Rechtsklick auf den Analyzer → „Colors from moodbar“ färbt alle Analyzer nach der Moodbar des
+aktuellen Songs an der Abspielposition, mit weichem Übergang und Leuchten (Bloom). Die Moodbar
+wird dafür auch erzeugt, wenn die Fortschrittsleiste keine Moodbar zeigt. Zeigt sie eine, ist
+der gespielte Teil in voller Farbe, der Rest mit 40 % Sättigung, die Position als helle Linie.
+Umsetzung: `src/analyzer/`, `src/moodbar/moodbarcontroller.*`, `src/moodbar/moodbarproxystyle.*`.
+
 ## 4. Querschnittsanforderungen
 
 ### 4.1 Datensicherheit und Datenschutz
@@ -183,9 +190,9 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 
 Ursprünglich geplant in sechs PRs (`releases/KONZEPT.md`): Format-Parser, Tabelle, Feld-Panel,
 Konverter, MusicBrainz, Discogs/Cover. Darüber hinaus umgesetzt: erweiterte Tags, Aktionen,
-Export, Titelsuche, Keyring, Portable-Modus, Import aus Strawberry/Clementine, Sicherheitsbehebungen. Releases: tag1, tag2, tag3,
-tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2, tag4.2.0 (Release-Notizen in `releases/` liegen für tag1, tag3,
-tag4.1, tag4.1.0, tag4.2 und tag4.2.0 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
+Export, Titelsuche, Keyring, Portable-Modus, Import aus Strawberry/Clementine, Sicherheitsbehebungen, Moodbar-Farben im Analyzer. Releases: tag1, tag2, tag3,
+tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2, tag4.2.0, tag4.3.0 (Release-Notizen in `releases/` liegen für tag1, tag3,
+tag4.1, tag4.1.0, tag4.2, tag4.2.0 und tag4.3.0 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
 
 Upstream-Status (laut `releases/PR-TEXTE.md`): PR 1–9 liegen als Branches `pr/01-…` bis
 `pr/09-…` auf `origin`. Für den Cover-Formate-PR A gibt es keinen eigenen Branch
@@ -200,7 +207,19 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
 
-## 9. Releases 1.2.31-tag4.2 und 1.2.31-tag4.2.0
+## 9. Releases
+
+### 1.2.31-tag4.3.0
+
+Release-Notes: `releases/release-notes-1.2.31-tag4.3.0.md`.
+
+- Analyzer-Farben aus der Moodbar für alle Analyzer, mit Verlauf und Leuchten (Abschnitt 3.10).
+- Das Stimmungsbarometer in der Fortschrittsleiste zeigt den Fortschritt: gespielt in voller
+  Farbe, der Rest mit 40 % Sättigung, die Position als helle Linie.
+- Tag-Editor: Bei mehreren Songs mit verschiedenem Lyrics-Speicherort zeigt das Feld den Hinweis
+  „(different across multiple songs)“.
+
+### 1.2.31-tag4.2 und 1.2.31-tag4.2.0
 
 Release-Notes: `releases/release-notes-1.2.31-tag4.2.md` und `releases/release-notes-1.2.31-tag4.2.0.md`.
 

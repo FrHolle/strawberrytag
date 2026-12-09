@@ -43,6 +43,14 @@ QString HeaderValue(const TagTableModel *model, const int column) {
 
 QString CsvValue(const QString &value, const QChar separator) {
 
+  // A spreadsheet runs a value starting with =, +, -, @, a tab or a carriage return as a formula, like =HYPERLINK(...) in a tag of a downloaded file.
+  // An apostrophe in front makes the spreadsheet show it as text.
+  if (!value.isEmpty() && (value.front() == u'=' || value.front() == u'+' || value.front() == u'-' || value.front() == u'@' || value.front() == u'\t' || value.front() == u'\r')) {
+    QString quoted = u'\'' + value;
+    quoted.replace(u'"', u"\"\""_s);
+    return u'"' + quoted + u'"';
+  }
+
   if (value.contains(separator) || value.contains(u'"') || value.contains(u'\n') || value.contains(u'\r')) {
     QString quoted = value;
     quoted.replace(u'"', u"\"\""_s);

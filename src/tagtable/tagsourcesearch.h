@@ -96,6 +96,12 @@ class TagSourceSearch : public QObject {
   static QString CleanDiscogsArtist(const QString &artist);
   // Parses a duration like "3:45" or "1:02:03".
   static qint64 ParseDuration(const QString &duration);
+  // Whether the Discogs token is sent with a request to the URL: only to the Discogs API over HTTPS, never to the image servers or over plain HTTP.
+  static bool SendsDiscogsToken(const QUrl &url);
+  // The largest reply which is read, larger replies are aborted, so a reply can't use up the memory.
+  static constexpr qint64 kMaxApiReplySize = 16LL * 1024 * 1024;
+  static constexpr qint64 kMaxCoverReplySize = 32LL * 1024 * 1024;
+
   // The index of the track of the release with the given title, ignoring case, spaces and punctuation, or -1.
   // An equal title is preferred, otherwise a title containing the other one.
   static int FindTrackByTitle(const Release &release, const QString &title);
@@ -108,10 +114,12 @@ class TagSourceSearch : public QObject {
   void CoverLoaded(const QUrl &url, const QByteArray &data, const QString &mimetype, const QString &error);
 
  private:
-  QNetworkReply *Get(const QUrl &url, const Source source);
+  // The Discogs token is only sent with authenticate, which is only used for API requests.
+  QNetworkReply *Get(const QUrl &url, const Source source, const bool authenticate);
   // Sends the request, MusicBrainz requests are delayed to send at most one per second, as MusicBrainz requires.
+  // A reply larger than max_size is aborted, it finishes with an error then.
   // The handler is not called when the requests are cancelled before the reply.
-  void Request(const QUrl &url, const Source source, const bool throttle, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler);
+  void Request(const QUrl &url, const Source source, const bool authenticate, const bool throttle, const qint64 max_size, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler);
   static QString ReplyError(QNetworkReply *reply, const QByteArray &data);
 
   QNetworkAccessManager *network_;

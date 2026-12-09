@@ -93,6 +93,10 @@ class CredentialsManager : public QObject {
   // Deletes the password for the service, finishes with Success if the password is deleted or did not exist.
   [[nodiscard]] CredentialsReplyPtr DeletePasswordAsync(const QString &service);
 
+  // Returns whether the backend which handled the last request stores passwords securely, it's false when passwords are stored in the settings file.
+  // It's meant to be called when a reply finished, before that the backend may not be initialized yet, then it's true.
+  bool SecureBackend() const;
+
  protected:
   // Returns the automatically detected backends in order of preference.
   virtual QList<BackendType> AutoBackendTypes() const;

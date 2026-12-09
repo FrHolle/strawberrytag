@@ -181,6 +181,11 @@ TEST_F(TagActionsTest, ExportCsv) {
   EXPECT_EQ(lines.at(2), u"sexy   boy ;;1"_s);
   EXPECT_EQ(TagExport::CsvValue(u"a,b"_s, u','), u"\"a,b\""_s);
   EXPECT_EQ(TagExport::CsvValue(u"a,b"_s, u';'), u"a,b"_s);
+  // Values which a spreadsheet would run as a formula are kept as text.
+  EXPECT_EQ(TagExport::CsvValue(u"=HYPERLINK(\"x\")"_s, u';'), u"\"'=HYPERLINK(\"\"x\"\")\""_s);
+  EXPECT_EQ(TagExport::CsvValue(u"+1"_s, u';'), u"\"'+1\""_s);
+  EXPECT_EQ(TagExport::CsvValue(u"@SUM(A1)"_s, u';'), u"\"'@SUM(A1)\""_s);
+  EXPECT_EQ(TagExport::CsvValue(u"a=b"_s, u';'), u"a=b"_s);
 }
 
 TEST_F(TagActionsTest, ExportHtml) {

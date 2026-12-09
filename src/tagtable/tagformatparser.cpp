@@ -168,12 +168,39 @@ QString Format(const QString &format, const std::function<std::optional<QString>
 
 QString SanitizeFilename(const QString &filename) {
 
-  QString result = filename;
-  static const QRegularExpression invalid_chars(u"[/\\\\:*?\"<>|\\x00-\\x1F]"_s);
-  result.replace(invalid_chars, u"_"_s);
+  // The maximum length of a file name on most filesystems, in bytes, the extension is added to it.
+  constexpr qsizetype kMaxBaseNameBytes = 240;
+
+  QString result;
+  result.reserve(filename.size());
+  for (const QChar c : filename) {
+    // Path separators and characters which are not allowed on Windows filesystems.
+    // Control and format characters, like the right-to-left override U+202E which makes a name look like it had another extension, and line and paragraph separators.
+    // The zero width joiner and non-joiner are kept, they are needed in some scripts and emoji.
+    const QChar::Category category = c.category();
+    const bool format = category == QChar::Other_Format && c != QChar(0x200C) && c != QChar(0x200D);
+    if (u"/\\:*?\"<>|"_s.contains(c) || category == QChar::Other_Control || format || category == QChar::Separator_Line || category == QChar::Separator_Paragraph) {
+      result += u'_';
+    }
+    else {
+      result += c;
+    }
+  }
   result = result.trimmed();
   // Trailing dots and spaces are not allowed on Windows filesystems.
   while (result.endsWith(u'.') || result.endsWith(u' ')) result.chop(1);
+  if (result.isEmpty()) return result;
+
+  // Names reserved for devices on Windows, also with an extension like "CON.mp3".
+  static const QRegularExpression reserved_names(u"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\\..*)?$"_s, QRegularExpression::CaseInsensitiveOption);
+  if (reserved_names.match(result).hasMatch()) result.prepend(u'_');
+
+  // Too long names are cut at a character boundary, renaming would fail otherwise.
+  while (result.toUtf8().size() > kMaxBaseNameBytes) {
+    result.chop(result.size() >= 2 && result.at(result.size() - 1).isLowSurrogate() ? 2 : 1);
+  }
+  while (result.endsWith(u'.') || result.endsWith(u' ')) result.chop(1);
+
   return result;
 
 }

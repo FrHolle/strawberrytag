@@ -112,13 +112,24 @@ QString TagSourceSearch::SourceName(const Source source) {
 
 }
 
-QNetworkReply *TagSourceSearch::Get(const QUrl &url, const Source source) {
+bool TagSourceSearch::SendsDiscogsToken(const QUrl &url) {
+
+  return url.isValid() && url.scheme() == "https"_L1 && url.host() == "api.discogs.com"_L1;
+
+}
+
+QNetworkReply *TagSourceSearch::Get(const QUrl &url, const Source source, const bool authenticate) {
 
   QNetworkRequest request(url);
   request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
   request.setRawHeader("Accept", "application/json");
-  if (source == Source::Discogs && !discogs_token_.isEmpty() && url.host() == "api.discogs.com"_L1) {
+  if (authenticate && source == Source::Discogs && !discogs_token_.isEmpty() && SendsDiscogsToken(url)) {
     request.setRawHeader("Authorization", "Discogs token=" + discogs_token_.trimmed().toUtf8());
+    // Qt keeps the headers when following a redirect, also to another server, so the token is only sent to the same server.
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    // The replies to authenticated requests are not stored in the disk cache.
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
   }
   QNetworkReply *reply = network_->get(request);
   replies_ << reply;
@@ -126,17 +137,26 @@ QNetworkReply *TagSourceSearch::Get(const QUrl &url, const Source source) {
 
 }
 
-void TagSourceSearch::Request(const QUrl &url, const Source source, const bool throttle, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler) {
+void TagSourceSearch::Request(const QUrl &url, const Source source, const bool authenticate, const bool throttle, const qint64 max_size, const std::function<void(QNetworkReply *reply, const QByteArray &data)> &handler) {
 
   const int generation = generation_;
-  const auto send = [this, url, source, throttle, handler, generation]() {
+  const auto send = [this, url, source, authenticate, throttle, max_size, handler, generation]() {
     if (generation != generation_) return;
     if (throttle) musicbrainz_timer_.restart();
-    QNetworkReply *reply = Get(url, source);
-    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, handler]() {
+    QNetworkReply *reply = Get(url, source, authenticate);
+    // A reply which is larger than the limit is aborted, it finishes with an error then.
+    QObject::connect(reply, &QNetworkReply::downloadProgress, this, [reply, max_size](const qint64 received, const qint64 total) {
+      if (received > max_size || total > max_size) {
+        reply->setProperty("strawberrytag_too_large", true);
+        reply->abort();
+      }
+    });
+    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, handler, max_size]() {
       replies_.removeAll(reply);
       reply->deleteLater();
-      handler(reply, reply->readAll());
+      const QByteArray data = reply->read(max_size + 1);
+      if (data.size() > max_size) reply->setProperty("strawberrytag_too_large", true);
+      handler(reply, reply->property("strawberrytag_too_large").toBool() ? QByteArray() : data);
     });
   };
 
@@ -169,6 +189,7 @@ void TagSourceSearch::CancelAll() {
 
 QString TagSourceSearch::ReplyError(QNetworkReply *reply, const QByteArray &data) {
 
+  if (reply->property("strawberrytag_too_large").toBool()) return u"The reply is too large"_s;
   if (reply->error() == QNetworkReply::NoError) return QString();
   // The APIs return the error in a JSON object.
   QString error;
@@ -220,7 +241,7 @@ void TagSourceSearch::SearchReleases(const Source source, const QString &artist,
   qLog(Debug) << "Tag source search" << url;
 
   const bool recordings = source == Source::MusicBrainz && !title.isEmpty();
-  Request(url, source, source == Source::MusicBrainz, [this, source, recordings](QNetworkReply *reply, const QByteArray &data) {
+  Request(url, source, true, source == Source::MusicBrainz, kMaxApiReplySize, [this, source, recordings](QNetworkReply *reply, const QByteArray &data) {
     QString error = ReplyError(reply, data);
     ReleaseList releases;
     if (error.isEmpty()) {
@@ -248,7 +269,7 @@ void TagSourceSearch::LoadRelease(const Release &release) {
     url = QUrl(QLatin1String(kDiscogsUrl) + u"/releases/"_s + release.id);
   }
 
-  Request(url, release.source, release.source == Source::MusicBrainz, [this, release](QNetworkReply *reply, const QByteArray &data) {
+  Request(url, release.source, true, release.source == Source::MusicBrainz, kMaxApiReplySize, [this, release](QNetworkReply *reply, const QByteArray &data) {
     QString error = ReplyError(reply, data);
     Release loaded = release;
     if (error.isEmpty()) {
@@ -268,7 +289,12 @@ void TagSourceSearch::LoadCover(const QUrl &url) {
     return;
   }
 
-  Request(url, url.host().contains("discogs"_L1) ? Source::Discogs : Source::MusicBrainz, false, [this, url](QNetworkReply *reply, const QByteArray &data) {
+  // The cover is loaded without the Discogs token, the image servers don't need it.
+  Request(url, url.host().contains("discogs"_L1) ? Source::Discogs : Source::MusicBrainz, false, false, kMaxCoverReplySize, [this, url](QNetworkReply *reply, const QByteArray &data) {
+    if (reply->property("strawberrytag_too_large").toBool()) {
+      Q_EMIT CoverLoaded(url, QByteArray(), QString(), u"The cover is too large"_s);
+      return;
+    }
     if (reply->error() != QNetworkReply::NoError) {
       Q_EMIT CoverLoaded(url, QByteArray(), QString(), reply->errorString());
       return;

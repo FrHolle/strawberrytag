@@ -126,7 +126,7 @@ TEST_F(TagTableEditorTest, FilenameToTagAndRename) {
   const QString file_a = CopyResource(u":/audio/strawberry.mp3"_s, u"03 - Air - Sexy Boy.mp3"_s);
   const QString file_b = CopyResource(u":/audio/strawberry.flac"_s, u"04 - Air - Kelly Watch the Stars.flac"_s);
 
-  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file_a) << ReadSong(file_b)));
   TagTableModel *model = Model(&editor);
   ASSERT_EQ(model->rowCount(), 2);
@@ -173,7 +173,7 @@ TEST_F(TagTableEditorTest, FilenameCantLeaveTheDirectory) {
 
   const QString file_a = CopyResource(u":/audio/strawberry.mp3"_s, u"a.mp3"_s);
 
-  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file_a)));
   TagTableModel *model = Model(&editor);
 
@@ -199,7 +199,7 @@ TEST_F(TagTableEditorTest, TagToTagKeepsOtherFields) {
   song.set_year(1998);
   ASSERT_TRUE(tagreader_client_->WriteFileBlocking(file, song).success());
 
-  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file)));
   TagTableModel *model = Model(&editor);
 
@@ -227,7 +227,7 @@ TEST_F(TagTableEditorTest, CoverCanBeDroppedAndRemoved) {
 
   const QString file = CopyResource(u":/audio/strawberry.ogg"_s, u"song.ogg"_s);
 
-  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  TagTableEditor editor(nullptr, tagreader_client_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   ASSERT_TRUE(editor.SetSongs(SongList() << ReadSong(file)));
   QTableView *table = editor.findChild<QTableView*>();
   ASSERT_NE(nullptr, table);

@@ -18,6 +18,7 @@
  */
 
 #include "extendedtagsdialog.h"
+#include "plaintextmessagebox.h"
 
 #include <QApplication>
 #include <QVBoxLayout>
@@ -66,6 +67,7 @@ ExtendedTagsDialog::ExtendedTagsDialog(const SharedPtr<TagReaderClient> tagreade
   resize(760, 560);
 
   QVBoxLayout *layout = new QVBoxLayout(this);
+  label_info_->setTextFormat(Qt::PlainText);
   label_info_->setWordWrap(true);
   layout->addWidget(label_info_);
 
@@ -313,7 +315,7 @@ void ExtendedTagsDialog::accept() {
     messages << tr("These fields are not supported by the tag format of some files and were not saved: %1").arg(keys.join(u", "_s));
   }
   if (!messages.isEmpty()) {
-    QMessageBox::warning(this, tr("Extended tags"), messages.join(u"\n"_s));
+    PlainTextMessageBox::Warning(this, tr("Extended tags"), messages.join(u"\n"_s));
   }
 
   QDialog::accept();

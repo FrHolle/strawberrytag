@@ -134,12 +134,16 @@ class TagSourceDialog : public QDialog {
   void SaveDiscogsToken();
   void DiscogsTokenRead();
   void DiscogsTokenSaved();
+  // Shows in the status when the token is not stored securely, because no system keyring is available.
+  void ShowInsecureTokenStorage();
 
   CredentialsManager *credentials_manager_;
   CredentialsReplyPtr read_token_reply_;
   CredentialsReplyPtr save_token_reply_;
   // The token which is stored in the keyring, or which is being saved there.
   QString saved_discogs_token_;
+  // Saving the token failed, it's saved again when it's changed.
+  bool save_token_failed_;
   TagSourceSearch *search_;
   TagTableModel *model_;
   const QList<int> rows_;

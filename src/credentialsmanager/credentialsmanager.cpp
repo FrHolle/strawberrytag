@@ -315,6 +315,12 @@ CredentialsReplyPtr CredentialsManager::DeletePasswordAsync(const QString &servi
 
 }
 
+bool CredentialsManager::SecureBackend() const {
+
+  return !backend_ || backend_->secure();
+
+}
+
 void CredentialsManager::AddRequest(const Request &request) {
 
   if (request.reply->service().isEmpty()) {

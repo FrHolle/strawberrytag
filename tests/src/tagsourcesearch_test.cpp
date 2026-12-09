@@ -28,6 +28,17 @@
 #include <QTreeWidget>
 #include <QLineEdit>
 #include <QNetworkProxy>
+#include <QLabel>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QMap>
+#include <QUrl>
+#include <functional>
+
+#include "includes/scoped_ptr.h"
+#include "core/settings.h"
+#include "credentialsmanager/credentialsmanager.h"
+#include "credentialsmanager/credentialsbackendinterface.h"
 
 #include "tagtable/tagsourcesearch.h"
 #include "tagtable/tagsourcedialog.h"
@@ -362,7 +373,7 @@ TEST(TagSourceSearchTest, DialogAssignsSecondDisc) {
   TagTableModel model;
   SetDisc2Files(&model, false);
   QNetworkAccessManager network;
-  TagSourceDialog dialog(&network, &model, {0, 1, 2, 3});
+  TagSourceDialog dialog(&network, nullptr, &model, {0, 1, 2, 3});
 
   TagSourceSearch::Release release = TwoDiscRelease();
   ASSERT_TRUE(QMetaObject::invokeMethod(&dialog, "ReleaseLoaded", Qt::DirectConnection, Q_ARG(TagSourceSearch::Release, release), Q_ARG(QString, QString())));
@@ -476,7 +487,7 @@ TEST(TagSourceSearchTest, DialogAssignsSingleFileToFoundTrack) {
   QNetworkAccessManager network;
   // The search is not sent anywhere, the proxy refuses the connection.
   network.setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, u"127.0.0.1"_s, 9));
-  TagSourceDialog dialog(&network, &model, {0});
+  TagSourceDialog dialog(&network, nullptr, &model, {0});
 
   // The title of a search, the release is loaded with that title searched.
   QLineEdit *lineedit_title = nullptr;
@@ -496,6 +507,15 @@ TEST(TagSourceSearchTest, DialogAssignsSingleFileToFoundTrack) {
   ASSERT_FALSE(changes.isEmpty());
   EXPECT_EQ(changes.first().row, 0);
   EXPECT_EQ(changes.first().value, u"Magic Rings"_s);
+
+  // The found title from the online source is shown as plain text, never as rich text which could load local files as images.
+  bool status_found = false;
+  for (QLabel *label : dialog.findChildren<QLabel*>()) {
+    if (!label->text().contains(u"Magic Rings"_s)) continue;
+    status_found = true;
+    EXPECT_EQ(label->textFormat(), Qt::PlainText);
+  }
+  EXPECT_TRUE(status_found);
 
 }
 
@@ -549,5 +569,200 @@ TEST(TagSourceSearchTest, AssignFileToTrack) {
   TagSourceDialog::AssignFileToTrack(&assignment, -1, 0);
   EXPECT_EQ(assignment.track_rows, QList<int>({-1, -1, -1}));
   EXPECT_EQ(assignment.unassigned, QList<int>({0, 1, 2}));
+
+}
+
+TEST(TagSourceSearchTest, DiscogsTokenOnlySentToApiOverHttps) {
+
+  EXPECT_TRUE(TagSourceSearch::SendsDiscogsToken(QUrl(u"https://api.discogs.com/database/search?q=x"_s)));
+  EXPECT_FALSE(TagSourceSearch::SendsDiscogsToken(QUrl(u"http://api.discogs.com/database/search"_s)));
+  EXPECT_FALSE(TagSourceSearch::SendsDiscogsToken(QUrl(u"https://i.discogs.com/cover.jpg"_s)));
+  EXPECT_FALSE(TagSourceSearch::SendsDiscogsToken(QUrl(u"https://api.discogs.com.example.org/x"_s)));
+  EXPECT_FALSE(TagSourceSearch::SendsDiscogsToken(QUrl(u"https://evil-api.discogs.com/x"_s)));
+  EXPECT_FALSE(TagSourceSearch::SendsDiscogsToken(QUrl()));
+
+}
+
+namespace {
+
+// A keyring in memory, saves can be held until the test runs them, like a keyring which shows a password prompt.
+class MemoryCredentialsBackend : public CredentialsBackendInterface {
+ public:
+  MemoryCredentialsBackend(QMap<QString, QString> *passwords, const bool writes_fail, QList<std::function<void()>> *pending_writes) : passwords_(passwords), writes_fail_(writes_fail), pending_writes_(pending_writes) {}
+  QString name() const override { return u"Memory"_s; }
+  void CheckAvailable(const AvailableCallback &available_callback) override { available_callback(true); }
+  void ReadPassword(const QString &service, const ResultCallback &callback) override {
+    callback(passwords_->contains(service) ? CredentialsResult::Success(passwords_->value(service)) : CredentialsResult::NotFound());
+  }
+  void SavePassword(const QString &service, const QString &password, const ResultCallback &callback) override {
+    if (writes_fail_) {
+      callback(CredentialsResult::Error(u"Save failed."_s));
+      return;
+    }
+    const auto save = [this, service, password, callback]() {
+      passwords_->insert(service, password);
+      callback(CredentialsResult::Success());
+    };
+    if (pending_writes_) pending_writes_->append(save);
+    else save();
+  }
+  void DeletePassword(const QString &service, const ResultCallback &callback) override {
+    passwords_->remove(service);
+    callback(CredentialsResult::Success());
+  }
+
+ private:
+  QMap<QString, QString> *passwords_;
+  const bool writes_fail_;
+  QList<std::function<void()>> *pending_writes_;
+};
+
+// Uses the keyring in memory as the secure backend, or only the settings file, like a system without a keyring.
+class MemoryCredentialsManager : public CredentialsManager {
+ public:
+  MemoryCredentialsManager(QMap<QString, QString> *passwords, const bool secure, const bool writes_fail = false, QList<std::function<void()>> *pending_writes = nullptr) : passwords_(passwords), secure_(secure), writes_fail_(writes_fail), pending_writes_(pending_writes) {}
+
+ protected:
+  QList<BackendType> AutoBackendTypes() const override {
+    return secure_ ? QList<BackendType>() << BackendType::KWallet << BackendType::Settings : QList<BackendType>() << BackendType::Settings;
+  }
+  ScopedPtr<CredentialsBackendInterface> CreateBackend(const BackendType backend_type) override {
+    if (backend_type == BackendType::Settings) return CredentialsManager::CreateBackend(backend_type);
+    return ScopedPtr<CredentialsBackendInterface>(new MemoryCredentialsBackend(passwords_, writes_fail_, pending_writes_));
+  }
+
+ private:
+  QMap<QString, QString> *passwords_;
+  const bool secure_;
+  const bool writes_fail_;
+  QList<std::function<void()>> *pending_writes_;
+};
+
+class TagSourceDialogTokenTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    // Settings without an organization name always have an access error, which makes the credentials manager fail to remember the backend.
+    organization_name_ = QCoreApplication::organizationName();
+    QCoreApplication::setOrganizationName(u"Strawberry"_s);
+    Settings s;
+    s.remove(u"TagTableSources"_s);
+    s.remove(QLatin1String(CredentialsManager::kSettingsGroup));
+    s.remove(u"Credentials"_s);
+    Song song;
+    song.set_url(QUrl::fromLocalFile(u"/music/01 - Title.mp3"_s));
+    song.set_valid(true);
+    model_.SetSongs(SongList() << song);
+  }
+
+  void TearDown() override {
+    QCoreApplication::setOrganizationName(organization_name_);
+  }
+
+  static void SetLegacyToken(const QString &token) {
+    Settings s;
+    s.beginGroup(u"TagTableSources"_s);
+    s.setValue(u"discogs_token"_s, token);
+    s.endGroup();
+  }
+
+  static bool HasLegacyToken() {
+    Settings s;
+    s.beginGroup(u"TagTableSources"_s);
+    const bool contains = s.contains(u"discogs_token"_s);
+    s.endGroup();
+    return contains;
+  }
+
+  static bool WaitFor(const std::function<bool()> &condition) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!condition() && timer.elapsed() < 5000) {
+      QCoreApplication::processEvents();
+    }
+    return condition();
+  }
+
+  static void ProcessEvents() {
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 200) QCoreApplication::processEvents();
+  }
+
+  static QString StatusText(const QWidget *dialog) {
+    QString text;
+    for (const QLabel *label : dialog->findChildren<QLabel*>()) text += label->text() + u'\n';
+    return text;
+  }
+
+  QNetworkAccessManager network_;
+  TagTableModel model_;
+  QMap<QString, QString> passwords_;
+  QString organization_name_;
+};
+
+}  // namespace
+
+TEST_F(TagSourceDialogTokenTest, LegacyTokenMovedToKeyring) {
+
+  SetLegacyToken(u"legacy-token"_s);
+  MemoryCredentialsManager credentials_manager(&passwords_, true);
+  TagSourceDialog dialog(&network_, &credentials_manager, &model_, {0});
+
+  ASSERT_TRUE(WaitFor([this]() { return passwords_.value(u"discogs_token"_s) == u"legacy-token"_s; }));
+  EXPECT_TRUE(WaitFor([]() { return !HasLegacyToken(); }));
+  EXPECT_FALSE(StatusText(&dialog).contains(u"keyring"_s));
+
+  // The token is read from the keyring by the next dialog.
+  TagSourceDialog dialog2(&network_, &credentials_manager, &model_, {0});
+  QLineEdit *lineedit_token = nullptr;
+  for (QLineEdit *lineedit : dialog2.findChildren<QLineEdit*>()) {
+    if (lineedit->echoMode() == QLineEdit::Password) lineedit_token = lineedit;
+  }
+  ASSERT_NE(lineedit_token, nullptr);
+  EXPECT_TRUE(WaitFor([lineedit_token]() { return lineedit_token->text() == u"legacy-token"_s; }));
+
+}
+
+TEST_F(TagSourceDialogTokenTest, LegacyTokenKeptWhenSavingFails) {
+
+  SetLegacyToken(u"legacy-token"_s);
+  MemoryCredentialsManager credentials_manager(&passwords_, true, true);
+  TagSourceDialog dialog(&network_, &credentials_manager, &model_, {0});
+
+  ASSERT_TRUE(WaitFor([&dialog]() { return StatusText(&dialog).contains(u"could not be saved"_s); }));
+  ProcessEvents();
+  EXPECT_TRUE(HasLegacyToken());
+  EXPECT_TRUE(passwords_.isEmpty());
+
+}
+
+TEST_F(TagSourceDialogTokenTest, LegacyTokenRemovedWhenDialogClosedBeforeSaved) {
+
+  SetLegacyToken(u"legacy-token"_s);
+  QList<std::function<void()>> pending_writes;
+  MemoryCredentialsManager credentials_manager(&passwords_, true, false, &pending_writes);
+  {
+    TagSourceDialog dialog(&network_, &credentials_manager, &model_, {0});
+    ASSERT_TRUE(WaitFor([&pending_writes]() { return !pending_writes.isEmpty(); }));
+  }
+  EXPECT_TRUE(HasLegacyToken());
+
+  // The keyring saves the token after the dialog was closed, the plain text copy is removed then.
+  for (const std::function<void()> &write : std::as_const(pending_writes)) write();
+  EXPECT_TRUE(WaitFor([]() { return !HasLegacyToken(); }));
+  EXPECT_EQ(passwords_.value(u"discogs_token"_s), u"legacy-token"_s);
+
+}
+
+TEST_F(TagSourceDialogTokenTest, InsecureStorageShown) {
+
+  SetLegacyToken(u"legacy-token"_s);
+  MemoryCredentialsManager credentials_manager(&passwords_, false);
+  TagSourceDialog dialog(&network_, &credentials_manager, &model_, {0});
+
+  // Without a keyring the token is moved to the obfuscated storage in the settings file, which is shown.
+  ASSERT_TRUE(WaitFor([&dialog]() { return StatusText(&dialog).contains(u"No system keyring is available"_s); }));
+  EXPECT_TRUE(WaitFor([]() { return !HasLegacyToken(); }));
+  EXPECT_TRUE(passwords_.isEmpty());
 
 }

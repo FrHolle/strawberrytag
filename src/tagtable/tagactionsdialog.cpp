@@ -18,6 +18,7 @@
  */
 
 #include "tagactionsdialog.h"
+#include "plaintextmessagebox.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -326,7 +327,7 @@ void TagActionsDialog::DeleteGroup() {
 
   const int group = CurrentGroup();
   if (group < 0) return;
-  if (QMessageBox::question(this, tr("Actions"), tr("Delete the action group \"%1\"?").arg(groups_.at(group).name), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+  if (PlainTextMessageBox::Question(this, tr("Actions"), tr("Delete the action group \"%1\"?").arg(groups_.at(group).name), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
   groups_.removeAt(group);
   FillGroups(std::min(group, static_cast<int>(groups_.count()) - 1));
   UpdatePreview();

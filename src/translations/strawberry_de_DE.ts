@@ -8840,6 +8840,10 @@ Möchten Sie wirklich fortfahren?</translation>
         <numerusform>%n Dateien exportiert nach %1</numerusform>
       </translation>
     </message>
+    <message>
+      <source>%1 is not an image file which can be used, it must be a regular file of at most %2 MB.</source>
+      <translation>%1 ist keine verwendbare Bilddatei, es muss eine normale Datei mit höchstens %2 MB sein.</translation>
+    </message>
   </context>
   <context>
     <name>TagTableModel</name>
@@ -9213,6 +9217,26 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>No track</source>
       <translation>Kein Titel</translation>
+    </message>
+    <message>
+      <source>The token is stored in the system keyring.</source>
+      <translation>Der Token wird im Schlüsselbund des Systems gespeichert.</translation>
+    </message>
+    <message>
+      <source>The Discogs token could not be read from the keyring: %1</source>
+      <translation>Der Discogs-Token konnte nicht aus dem Schlüsselbund gelesen werden: %1</translation>
+    </message>
+    <message>
+      <source>The Discogs token could not be saved in the keyring: %1</source>
+      <translation>Der Discogs-Token konnte nicht im Schlüsselbund gespeichert werden: %1</translation>
+    </message>
+    <message>
+      <source>No system keyring is available, so the Discogs token is only stored obfuscated in the settings file, not securely.</source>
+      <translation>Kein Schlüsselbund des Systems verfügbar, der Discogs-Token wird daher nur verschleiert in der Einstellungsdatei gespeichert, nicht sicher.</translation>
+    </message>
+    <message>
+      <source>No system keyring is available, the token is stored obfuscated in the settings file.</source>
+      <translation>Kein Schlüsselbund des Systems verfügbar, der Token wird verschleiert in der Einstellungsdatei gespeichert.</translation>
     </message>
   </context>
   <context>

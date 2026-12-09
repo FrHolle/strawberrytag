@@ -119,6 +119,7 @@ void FillFreeTracks(TagSourceDialog::Assignment *assignment, const QList<int> &t
 TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, CredentialsManager *credentials_manager, TagTableModel *model, const QList<int> &rows, QWidget *parent)
     : QDialog(parent),
       credentials_manager_(credentials_manager),
+      save_token_failed_(false),
       search_(new TagSourceSearch(network, this)),
       model_(model),
       rows_(rows),
@@ -168,6 +169,7 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, CredentialsMana
   lineedit_title_->setToolTip(tr("Finds the releases containing a track with this title, for example when the release has more tracks than files are selected."));
   search_layout->addWidget(label_discogs_token_, 1, 0);
   lineedit_discogs_token_->setEchoMode(QLineEdit::Password);
+  lineedit_discogs_token_->setToolTip(tr("The token is stored in the system keyring."));
   search_layout->addWidget(lineedit_discogs_token_, 1, 1, 1, 3);
   label_discogs_hint_->setWordWrap(true);
   search_layout->addWidget(label_discogs_hint_, 1, 4, 1, 5);
@@ -256,7 +258,10 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, CredentialsMana
   options_layout->addWidget(group_cover, 1);
   layout->addLayout(options_layout);
 
+  // The status shows texts from the online sources and the keyring, they are never interpreted as rich text, which could load local files like /dev/zero as images.
+  label_status_->setTextFormat(Qt::PlainText);
   label_status_->setWordWrap(true);
+  label_cover_->setTextFormat(Qt::PlainText);
   layout->addWidget(label_status_);
   button_box_->button(QDialogButtonBox::Ok)->setText(tr("Apply"));
   layout->addWidget(button_box_);
@@ -394,23 +399,34 @@ void TagSourceDialog::DiscogsTokenRead() {
 
   saved_discogs_token_ = result.password;
   lineedit_discogs_token_->setText(result.password);
+  ShowInsecureTokenStorage();
 
 }
+
+namespace {
+
+bool SettingsContainDiscogsToken() {
+
+  Settings s;
+  s.beginGroup(QLatin1String(kSettingsGroup));
+  const bool contains = s.contains("discogs_token");
+  s.endGroup();
+  return contains;
+
+}
+
+}  // namespace
 
 void TagSourceDialog::SaveDiscogsToken() {
 
   // The token is saved right away, so it's kept even when the dialog is cancelled.
-  // It's stored in the system keyring and never in plain text in the settings file.
+  // It's stored with the credentials manager in the system keyring, only when no keyring is available it's stored obfuscated in the settings file, which is shown in the status.
   if (!credentials_manager_) return;
 
   const QString token = lineedit_discogs_token_->text().trimmed();
-  if (token == saved_discogs_token_ && !save_token_reply_) {
-    Settings s;
-    s.beginGroup(QLatin1String(kSettingsGroup));
-    const bool settings_token = s.contains("discogs_token");
-    s.endGroup();
-    if (!settings_token) return;
-  }
+  // The same token is not saved again while it's being saved, or after saving it failed, so a failing keyring doesn't ask again with each search.
+  // A token stored in plain text by older versions is saved, so it's moved to the keyring.
+  if (token == saved_discogs_token_ && (save_token_reply_ || save_token_failed_ || !SettingsContainDiscogsToken())) return;
 
   // A pending read would finish with the old token and overwrite the new one.
   if (read_token_reply_) {
@@ -422,8 +438,19 @@ void TagSourceDialog::SaveDiscogsToken() {
   }
 
   saved_discogs_token_ = token;
+  save_token_failed_ = false;
   save_token_reply_ = credentials_manager_->SavePasswordAsync(QLatin1String(kDiscogsCredentialsService), token);
-  QObject::connect(&*save_token_reply_, &CredentialsReply::Finished, this, &TagSourceDialog::DiscogsTokenSaved);
+  // The plain text copy of older versions is removed from the settings file when the token is in the keyring.
+  // The credentials manager is the receiver, so it's also removed when the dialog was closed before the token was saved.
+  const CredentialsReply *reply = &*save_token_reply_;
+  QObject::connect(reply, &CredentialsReply::Finished, credentials_manager_, [reply]() {
+    if (!reply->success()) return;
+    Settings s;
+    s.beginGroup(QLatin1String(kSettingsGroup));
+    s.remove("discogs_token");
+    s.endGroup();
+  });
+  QObject::connect(reply, &CredentialsReply::Finished, this, &TagSourceDialog::DiscogsTokenSaved);
 
 }
 
@@ -435,17 +462,22 @@ void TagSourceDialog::DiscogsTokenSaved() {
   save_token_reply_.reset();
 
   if (!result.success()) {
-    // It's saved again with the next search.
-    saved_discogs_token_.clear();
+    // It's saved again when the token is changed.
+    save_token_failed_ = true;
     label_status_->setText(tr("The Discogs token could not be saved in the keyring: %1").arg(result.error));
     return;
   }
 
-  // The token is in the keyring now, the plain text copy of older versions is removed from the settings file.
-  Settings s;
-  s.beginGroup(QLatin1String(kSettingsGroup));
-  s.remove("discogs_token");
-  s.endGroup();
+  if (!saved_discogs_token_.isEmpty()) ShowInsecureTokenStorage();
+
+}
+
+void TagSourceDialog::ShowInsecureTokenStorage() {
+
+  if (!credentials_manager_ || credentials_manager_->SecureBackend()) return;
+
+  label_status_->setText(tr("No system keyring is available, so the Discogs token is only stored obfuscated in the settings file, not securely."));
+  lineedit_discogs_token_->setToolTip(tr("No system keyring is available, the token is stored obfuscated in the settings file."));
 
 }
 

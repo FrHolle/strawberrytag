@@ -79,6 +79,7 @@
 #include "songeditor/tageditor.h"
 #include "songeditor/lyricseditor.h"
 #include "tagtablemodel.h"
+#include "plaintextmessagebox.h"
 #include "tagconverterdialog.h"
 #include "extendedtagsdialog.h"
 #include "tagsourcedialog.h"
@@ -272,6 +273,10 @@ TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
   panel_layout->addWidget(button_apply);
 
   label_cover_->setFixedSize(kCoverSize, kCoverSize);
+  // The labels show file names and tags, they are never interpreted as rich text.
+  label_cover_->setTextFormat(Qt::PlainText);
+  label_cover_info_->setTextFormat(Qt::PlainText);
+  label_status_->setTextFormat(Qt::PlainText);
   label_cover_->setAlignment(Qt::AlignCenter);
   label_cover_->setFrameShape(QFrame::StyledPanel);
   label_cover_->setObjectName(u"label_cover"_s);
@@ -493,7 +498,7 @@ void TagTableEditor::ApplyFieldPanel() {
       if (value.isEmpty()) continue;
       // The same name for several files in one directory would overwrite them when renaming.
       if (rows.count() > 1) {
-        QMessageBox::warning(this, tr("Tag table"), tr("The same file name can't be set for several files, use the converter Tag - Filename instead."));
+        PlainTextMessageBox::Warning(this, tr("Tag table"), tr("The same file name can't be set for several files, use the converter Tag - Filename instead."));
         continue;
       }
     }
@@ -641,7 +646,7 @@ void TagTableEditor::TagSources() {
   // The cover is written to the files right away, the tags go to the table and are written when saving.
   if (dialog.apply_cover()) {
     const QStringList errors = WriteCover(rows, dialog.cover_data(), dialog.cover_mimetype(), dialog.embed_cover(), dialog.save_cover_file());
-    if (!errors.isEmpty()) QMessageBox::warning(this, tr("Tag sources"), errors.join(u"\n"_s));
+    if (!errors.isEmpty()) PlainTextMessageBox::Warning(this, tr("Tag sources"), errors.join(u"\n"_s));
   }
 
   model_->ApplyChanges(changes, tr("Tag sources"));
@@ -864,7 +869,7 @@ void TagTableEditor::EmbedCover(const QByteArray &image_data, const QString &mim
 
   const QStringList errors = WriteCover(rows, image_data, mimetype, true, false);
   SelectionChanged();
-  if (!errors.isEmpty()) QMessageBox::warning(this, tr("Cover"), errors.join(u"\n"_s));
+  if (!errors.isEmpty()) PlainTextMessageBox::Warning(this, tr("Cover"), errors.join(u"\n"_s));
 
 }
 
@@ -877,14 +882,21 @@ void TagTableEditor::LoadCoverFromFile() {
   const QString filename = QFileDialog::getOpenFileName(this, tr("Load cover from file"), directory, tr(kLoadImageFileFilter) + u";;"_s + tr(kAllFilesFilterSpec));
   if (filename.isEmpty()) return;
 
-  QFile file(filename);
-  if (!file.open(QIODevice::ReadOnly)) {
-    QMessageBox::warning(this, tr("Cover"), tr("Could not open %1: %2").arg(filename, file.errorString()));
+  // Like a dropped file, only a regular file up to the size limit is read, a named pipe or a device like /dev/zero would block or never end.
+  if (!IsCoverFileCandidate(filename)) {
+    PlainTextMessageBox::Warning(this, tr("Cover"), tr("%1 is not an image file which can be used, it must be a regular file of at most %2 MB.").arg(filename).arg(kMaxCoverFileSize / (1024 * 1024)));
     return;
   }
-  const QByteArray image_data = file.readAll();
-  if (QImage::fromData(image_data).isNull()) {
-    QMessageBox::warning(this, tr("Cover"), tr("%1 is not an image which can be read.").arg(filename));
+  QFile file(filename);
+  if (!file.open(QIODevice::ReadOnly)) {
+    PlainTextMessageBox::Warning(this, tr("Cover"), tr("Could not open %1: %2").arg(filename, file.errorString()));
+    return;
+  }
+  // Read at most one byte more than the limit, so the limit holds even if the file grows after its size was checked.
+  const QByteArray image_data = file.read(kMaxCoverFileSize + 1);
+  file.close();
+  if (image_data.size() > kMaxCoverFileSize || QImage::fromData(image_data).isNull()) {
+    PlainTextMessageBox::Warning(this, tr("Cover"), tr("%1 is not an image which can be read.").arg(filename));
     return;
   }
 
@@ -931,7 +943,7 @@ void TagTableEditor::SaveCoverToFile() {
 
   QSaveFile file(filename);
   if (!file.open(QIODevice::WriteOnly) || file.write(image_data) != image_data.size() || !file.commit()) {
-    QMessageBox::warning(this, tr("Cover"), tr("Could not save the cover to %1").arg(filename));
+    PlainTextMessageBox::Warning(this, tr("Cover"), tr("Could not save the cover to %1").arg(filename));
   }
 
 }
@@ -964,7 +976,7 @@ void TagTableEditor::RemoveCover() {
   }
   if (!collection_songs.isEmpty() && collection_backend_) collection_backend_->AddOrUpdateSongsAsync(collection_songs);
   SelectionChanged();
-  if (!errors.isEmpty()) QMessageBox::warning(this, tr("Cover"), errors.join(u"\n"_s));
+  if (!errors.isEmpty()) PlainTextMessageBox::Warning(this, tr("Cover"), errors.join(u"\n"_s));
 
 }
 
@@ -1065,7 +1077,7 @@ void TagTableEditor::Export(const bool html) {
 
   QFile file(filename);
   if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(content.toUtf8()) == -1) {
-    QMessageBox::warning(this, tr("Tag table"), tr("Could not write %1: %2").arg(filename, file.errorString()));
+    PlainTextMessageBox::Warning(this, tr("Tag table"), tr("Could not write %1: %2").arg(filename, file.errorString()));
     return;
   }
   file.close();
@@ -1185,11 +1197,11 @@ void TagTableEditor::Save() {
     const QString new_path = fileinfo.dir().filePath(e.new_basename + u'.' + fileinfo.suffix());
     // A file is only renamed within its directory.
     if (QFileInfo(new_path).absolutePath() != fileinfo.absolutePath()) {
-      QMessageBox::warning(this, tr("Tag table"), tr("The file %1 can't be renamed to %2, the name is not valid.").arg(fileinfo.fileName(), e.new_basename));
+      PlainTextMessageBox::Warning(this, tr("Tag table"), tr("The file %1 can't be renamed to %2, the name is not valid.").arg(fileinfo.fileName(), e.new_basename));
       return;
     }
     if ((QFile::exists(new_path) && QFileInfo(new_path).canonicalFilePath() != fileinfo.canonicalFilePath()) || new_paths.contains(new_path)) {
-      QMessageBox::warning(this, tr("Tag table"), tr("The file %1 can't be renamed to %2, the file exists already.").arg(fileinfo.fileName(), QFileInfo(new_path).fileName()));
+      PlainTextMessageBox::Warning(this, tr("Tag table"), tr("The file %1 can't be renamed to %2, the file exists already.").arg(fileinfo.fileName(), QFileInfo(new_path).fileName()));
       return;
     }
     new_paths << new_path;
@@ -1290,7 +1302,7 @@ void TagTableEditor::SaveFinished() {
   }
   else {
     model_->undo_stack()->setClean();
-    QMessageBox::warning(this, tr("Tag table"), save_errors_.join(u"\n"_s));
+    PlainTextMessageBox::Warning(this, tr("Tag table"), save_errors_.join(u"\n"_s));
   }
 
   saved_old_urls_.clear();

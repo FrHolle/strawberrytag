@@ -79,6 +79,7 @@
 #include "lyricssearchdialog.h"
 #include "lyricstab.h"
 #include "songeditor.h"
+#include "tagtable/plaintextmessagebox.h"
 
 using std::make_shared;
 using namespace Qt::Literals::StringLiterals;
@@ -283,7 +284,7 @@ void SongEditor::accept() {
     if (ref.current_.synced_lyrics() != ref.original_.synced_lyrics() && !Utilities::ParseLRC(ref.current_.synced_lyrics()).has_value()) {
       song_list_->setCurrentRow(i);
       tab_widget_->setCurrentWidget(synced_lyrics_tab_);
-      QMessageBox::critical(this, tr("Invalid synchronized lyrics"), tr("The synchronized lyrics for %1 are not valid LRC. Lyric lines must start with a timestamp, for example [01:23.45]. Only blank lines and metadata tags such as [ar:Artist] can be without one.").arg(ref.current_.basefilename()));
+      PlainTextMessageBox::Critical(this, tr("Invalid synchronized lyrics"), tr("The synchronized lyrics for %1 are not valid LRC. Lyric lines must start with a timestamp, for example [01:23.45]. Only blank lines and metadata tags such as [ar:Artist] can be without one.").arg(ref.current_.basefilename()));
       return;
     }
   }

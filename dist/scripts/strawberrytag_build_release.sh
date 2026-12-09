@@ -22,16 +22,28 @@ for var in "${API_CREDENTIALS[@]}"; do
   EMPTY_CREDENTIALS+=("-D$var=")
 done
 
+# With all credentials empty, CMake would use an existing src/apicredentials.h instead, which can hold credentials, for example from a source tarball.
+if [ -e "$SRC/src/apicredentials.h" ]; then
+  echo "Error: $SRC/src/apicredentials.h exists, it would be compiled into the release instead of empty credentials, remove it first." >&2
+  exit 1
+fi
+
 cmake -S "$SRC" -B "$BUILD" \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCREATE_SOURCE_API_CREDENTIALS=OFF \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DCMAKE_PREFIX_PATH="$HOME/.local" \
   -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
   -DENABLE_LAYERSHELLQT=OFF \
   "${EMPTY_CREDENTIALS[@]}"
 
-# Stop if the generated header still defines any credential.
-if grep -qE '^#define [A-Z_]+(KEY|SECRET|CLIENT_ID)' "$BUILD"/src/apicredentials.h 2>/dev/null; then
+# Stop unless the header generated in the build directory is used and defines no credential, only its include guard.
+CREDENTIALS_HEADER="$BUILD/apicredentials/apicredentials.h"
+if [ ! -f "$CREDENTIALS_HEADER" ] || [ -e "$SRC/src/apicredentials.h" ]; then
+  echo "Error: $CREDENTIALS_HEADER was not generated, other API credentials could be compiled into the release, aborting." >&2
+  exit 1
+fi
+if grep -E '^[[:space:]]*#[[:space:]]*define[[:space:]]' "$CREDENTIALS_HEADER" | grep -vqE '^[[:space:]]*#[[:space:]]*define[[:space:]]+APICREDENTIALS_H_IN[[:space:]]*$'; then
   echo "Error: API credentials would be compiled into the release, aborting." >&2
   exit 1
 fi
@@ -70,8 +82,11 @@ Starten:  ./strawberrytag-starten.sh
 - Ein laufendes installiertes Strawberry vorher beenden, sonst wird nur
   dieses in den Vordergrund geholt.
 - Tag-Tabelle: Rechtsklick in Bibliothek oder Playlist -> "In Tag-Tabelle bearbeiten …".
-- Discogs: den eigenen persönlichen Token im Programm eintragen. Er wird nur im
-  eigenen Ordner "profil" gespeichert. Den Ordner "profil" nicht weitergeben.
+- Discogs: den eigenen persönlichen Token im Programm eintragen. Er wird im
+  Schlüsselbund des Systems gespeichert (KWallet, GNOME-Schlüsselbund) und bleibt
+  dort auch nach dem Löschen des Ordners "profil". Ohne Schlüsselbund liegt er nur
+  verschleiert im Ordner "profil", das zeigt das Programm dann an. Entfernen: das
+  Token-Feld leeren. Den Ordner "profil" nicht weitergeben.
 - Vor dem Speichern von Tags eine Sicherung der Musikdateien anlegen.
 
 Lizenz: GNU General Public License Version 3, siehe COPYING. Ohne jede Gewährleistung.

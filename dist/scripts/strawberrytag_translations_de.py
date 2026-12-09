@@ -187,6 +187,12 @@ DE = {
   'No releases found.': 'Keine Veröffentlichungen gefunden.',
   '%1 releases found.': '%1 Veröffentlichungen gefunden.',
   'Search failed: %1': 'Suche fehlgeschlagen: %1',
+  'The token is stored in the system keyring.': 'Der Token wird im Schlüsselbund des Systems gespeichert.',
+  'The Discogs token could not be read from the keyring: %1': 'Der Discogs-Token konnte nicht aus dem Schlüsselbund gelesen werden: %1',
+  'The Discogs token could not be saved in the keyring: %1': 'Der Discogs-Token konnte nicht im Schlüsselbund gespeichert werden: %1',
+  'No system keyring is available, so the Discogs token is only stored obfuscated in the settings file, not securely.': 'Kein Schlüsselbund des Systems verfügbar, der Discogs-Token wird daher nur verschleiert in der Einstellungsdatei gespeichert, nicht sicher.',
+  'No system keyring is available, the token is stored obfuscated in the settings file.': 'Kein Schlüsselbund des Systems verfügbar, der Token wird verschleiert in der Einstellungsdatei gespeichert.',
+  '%1 is not an image file which can be used, it must be a regular file of at most %2 MB.': '%1 ist keine verwendbare Bilddatei, es muss eine normale Datei mit höchstens %2 MB sein.',
   'Select a release.': 'Bitte eine Veröffentlichung auswählen.',
   'A Discogs personal access token is needed, it can be created on discogs.com under Settings - Developers.':
     'Ein persönlicher Discogs-Zugangstoken wird benötigt, er kann auf discogs.com unter Settings - Developers erstellt werden.',

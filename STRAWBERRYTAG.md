@@ -90,9 +90,13 @@ UTF-8 mit BOM für Excel/LibreOffice) oder als HTML-Tabelle.
 - **Datensicherung:** Strawberrytag schreibt direkt in die Musikdateien. Vor
   dem Speichern eine Sicherung anlegen.
 - **Zugangsdaten:** In Strawberrytag sind keine API-Schlüssel fest eingebaut
-  (das Release-Skript erzwingt leere Werte). Den Discogs-Token trägt jeder
-  selbst im Programm ein. Er liegt nur in den eigenen Einstellungen und wird
-  nur an `api.discogs.com` gesendet. Einstellungen und den Ordner `profil`
+  (das Release-Skript und der AppImage-Build brechen ab, wenn doch welche
+  eingebaut würden). Den Discogs-Token trägt jeder selbst im Programm ein. Er
+  wird im Schlüsselbund des Systems gespeichert (KWallet, GNOME-Schlüsselbund,
+  libsecret) und nur per HTTPS an `api.discogs.com` gesendet, nie an andere
+  Server, auch nicht bei Weiterleitungen. Ist kein Schlüsselbund verfügbar,
+  liegt er nur verschleiert in der Einstellungsdatei; das zeigt der Dialog an.
+  Entfernen: das Token-Feld leeren. Einstellungen und den Ordner `profil`
   nicht weitergeben.
 - **Online-Daten:** Metadaten von MusicBrainz stehen größtenteils unter CC0,
   Discogs-Daten unterliegen den Discogs-API-Nutzungsbedingungen. Cover-Bilder

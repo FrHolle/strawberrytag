@@ -143,6 +143,7 @@ jobs:
             -DENABLE_SPOTIFY=OFF \
             -DENABLE_AVIF=ON \
             -DENABLE_JXL=ON \
+            -DENABLE_QTSPARKLE=OFF \
             -DCREATE_SOURCE_API_CREDENTIALS=OFF \
             -DAPI_CREDENTIALS_ENCRYPTION_KEY= \
             -DACOUSTID_API_KEY= -DLASTFM_API_KEY= -DLASTFM_SHARED_SECRET= \
@@ -165,8 +166,13 @@ jobs:
             exit 1
           fi
 
-      - name: Check that AVIF and JPEG XL are built in
+      # The update check of Strawberry asks strawberrymusicplayer.org and offers the official Strawberry as update, which isn't one for Strawberrytag.
+      - name: Check that AVIF and JPEG XL are built in and the update check is not
         run: |
+          if grep -qE "^#define HAVE_QTSPARKLE( |$)" build/src/config.h; then
+            echo "HAVE_QTSPARKLE is set, Strawberrytag would offer Strawberry as update." >&2
+            exit 1
+          fi
           for i in HAVE_AVIF HAVE_JXL; do
             if ! grep -qE "^#define ${i}( |$)" build/src/config.h; then
               echo "${i} is not set, the cover format would be missing." >&2

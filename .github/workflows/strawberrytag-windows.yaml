@@ -182,16 +182,37 @@ jobs:
           version="${TAG#v}"
           installer="$(ls -1t *Setup*.exe | head -n 1)"
           mv "${installer}" "strawberrytag-${version}-windows-x86_64-setup.exe"
-          for i in strawberrytag-${version}-windows-x86_64-*; do sha256sum "${i}" > "${i}.sha256"; done
-          ls -la strawberrytag-*
+          mkdir -p release-files
+          for i in "strawberrytag-${version}-windows-x86_64-setup.exe" "strawberrytag-${version}-windows-x86_64-portable.zip"; do
+            sha256sum "${i}" > "${i}.sha256"
+            mv "${i}" "${i}.sha256" release-files/
+          done
+          ls -la release-files
+
+      - name: Keep the release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: strawberrytag-windows
+          path: build/release-files/
+          if-no-files-found: error
+
+  upload:
+    name: Attach to the release
+    needs: build-windows
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+    steps:
+
+      - name: Get the release files
+        uses: actions/download-artifact@v8
+        with:
+          name: strawberrytag-windows
+          path: release-files
 
       - name: Upload to the release
-        working-directory: build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! command -v gh > /dev/null; then
-            curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz | tar -xz -C /tmp
-            export PATH="/tmp/gh_2.63.2_linux_amd64/bin:${PATH}"
-          fi
-          gh release upload "${TAG}" strawberrytag-*-windows-x86_64-* --clobber -R "${GITHUB_REPOSITORY}"
+          ls -la release-files
+          gh release upload "${TAG}" release-files/* --clobber -R "${GITHUB_REPOSITORY}"

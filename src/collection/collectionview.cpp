@@ -94,7 +94,8 @@ void CollectionView::Init(const SharedPtr<TaskManager> task_manager,
                           const SharedPtr<LyricsProviders> lyrics_providers,
                           const SharedPtr<CollectionManager> collection,
                           const SharedPtr<DeviceManager> device_manager,
-                          const SharedPtr<StreamingServices> streaming_services) {
+                          const SharedPtr<StreamingServices> streaming_services,
+                          const SharedPtr<CredentialsManager> credentials_manager) {
 
   task_manager_ = task_manager;
   tagreader_client_ = tagreader_client;
@@ -106,6 +107,7 @@ void CollectionView::Init(const SharedPtr<TaskManager> task_manager,
   collection_ = collection;
   device_manager_ = device_manager;
   streaming_services_ = streaming_services;
+  credentials_manager_ = credentials_manager;
   backend_ = collection_->backend();
   SetCollectionModel(collection_->model());
 
@@ -312,7 +314,7 @@ void CollectionView::EditLyrics() {
 void CollectionView::EditInTagTable() {
 
   if (!tag_table_editor_) {
-    tag_table_editor_ = make_unique<TagTableEditor>(network_, tagreader_client_, backend_, albumcover_loader_, current_albumcover_loader_, cover_providers_, lyrics_providers_, streaming_services_, this);
+    tag_table_editor_ = make_unique<TagTableEditor>(network_, tagreader_client_, backend_, albumcover_loader_, current_albumcover_loader_, cover_providers_, lyrics_providers_, streaming_services_, credentials_manager_, this);
     QObject::connect(&*tag_table_editor_, &TagTableEditor::Error, this, &CollectionView::EditTagError);
   }
   if (tag_table_editor_->SetSongs(GetSelectedSongs())) {

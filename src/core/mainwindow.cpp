@@ -527,7 +527,7 @@ MainWindow::MainWindow(Application *app,
                               app_->current_albumcover_loader());
 
   collection_view_->view()->setModel(app_->collection()->model()->filter());
-  collection_view_->view()->Init(app->task_manager(), app->tagreader_client(), app->network(), app->albumcover_loader(), app->current_albumcover_loader(), app->cover_providers(), app->lyrics_providers(), app->collection(), app->device_manager(), app->streaming_services());
+  collection_view_->view()->Init(app->task_manager(), app->tagreader_client(), app->network(), app->albumcover_loader(), app->current_albumcover_loader(), app->cover_providers(), app->lyrics_providers(), app->collection(), app->device_manager(), app->streaming_services(), app->credentials_manager());
   device_view_->view()->Init(app->task_manager(), app->tagreader_client(), app->device_manager(), app->collection_model()->directory_model());
   playlist_list_->Init(app_->task_manager(), app->tagreader_client(), app_->playlist_manager(), app_->playlist_backend(), app_->device_manager(), app->collection_model()->directory_model());
 
@@ -3382,7 +3382,7 @@ TagEditor *MainWindow::CreateTagEditor() {
 
 TagTableEditor *MainWindow::CreateTagTableEditor() {
 
-  TagTableEditor *tag_table_editor = new TagTableEditor(app_->network(), app_->tagreader_client(), app_->collection_backend(), app_->albumcover_loader(), app_->current_albumcover_loader(), app_->cover_providers(), app_->lyrics_providers(), app_->streaming_services());
+  TagTableEditor *tag_table_editor = new TagTableEditor(app_->network(), app_->tagreader_client(), app_->collection_backend(), app_->albumcover_loader(), app_->current_albumcover_loader(), app_->cover_providers(), app_->lyrics_providers(), app_->streaming_services(), app_->credentials_manager());
   QObject::connect(tag_table_editor, &TagTableEditor::Error, this, &MainWindow::ShowErrorDialog);
   QObject::connect(tag_table_editor, &TagTableEditor::SongsSaved, this, &MainWindow::TagTableSongsSaved);
   return tag_table_editor;

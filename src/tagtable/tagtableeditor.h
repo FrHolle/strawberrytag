@@ -51,6 +51,7 @@ class CurrentAlbumCoverLoader;
 class CoverProviders;
 class LyricsProviders;
 class StreamingServices;
+class CredentialsManager;
 class TagEditor;
 class LyricsEditor;
 class TagTableModel;
@@ -70,6 +71,7 @@ class TagTableEditor : public QDialog {
                           const SharedPtr<CoverProviders> cover_providers,
                           const SharedPtr<LyricsProviders> lyrics_providers,
                           const SharedPtr<StreamingServices> streaming_services,
+                          const SharedPtr<CredentialsManager> credentials_manager,
                           QWidget *parent = nullptr);
   ~TagTableEditor() override;
 
@@ -158,6 +160,7 @@ class TagTableEditor : public QDialog {
   const SharedPtr<CoverProviders> cover_providers_;
   const SharedPtr<LyricsProviders> lyrics_providers_;
   const SharedPtr<StreamingServices> streaming_services_;
+  const SharedPtr<CredentialsManager> credentials_manager_;
 
   TagTableModel *model_;
   QSortFilterProxyModel *proxy_;

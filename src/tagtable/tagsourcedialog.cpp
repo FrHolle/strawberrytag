@@ -52,12 +52,15 @@
 #include <limits>
 
 #include "core/settings.h"
+#include "credentialsmanager/credentialsmanager.h"
 
 using namespace Qt::Literals::StringLiterals;
 
 namespace {
 
 constexpr char kSettingsGroup[] = "TagTableSources";
+// The service name of the Discogs personal access token in the system keyring.
+constexpr char kDiscogsCredentialsService[] = "discogs_token";
 constexpr int kCoverSize = 140;
 // The data of the items of the assignment: the row of the file, the index of the track, the index in the files without a track.
 constexpr int kRowRole = Qt::UserRole;
@@ -113,8 +116,9 @@ void FillFreeTracks(TagSourceDialog::Assignment *assignment, const QList<int> &t
 
 }  // namespace
 
-TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *model, const QList<int> &rows, QWidget *parent)
+TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, CredentialsManager *credentials_manager, TagTableModel *model, const QList<int> &rows, QWidget *parent)
     : QDialog(parent),
+      credentials_manager_(credentials_manager),
       search_(new TagSourceSearch(network, this)),
       model_(model),
       rows_(rows),
@@ -163,7 +167,7 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   lineedit_title_->setPlaceholderText(tr("optional"));
   lineedit_title_->setToolTip(tr("Finds the releases containing a track with this title, for example when the release has more tracks than files are selected."));
   search_layout->addWidget(label_discogs_token_, 1, 0);
-  lineedit_discogs_token_->setEchoMode(QLineEdit::PasswordEchoOnEdit);
+  lineedit_discogs_token_->setEchoMode(QLineEdit::Password);
   search_layout->addWidget(lineedit_discogs_token_, 1, 1, 1, 3);
   label_discogs_hint_->setWordWrap(true);
   search_layout->addWidget(label_discogs_hint_, 1, 4, 1, 5);
@@ -300,6 +304,7 @@ TagSourceDialog::TagSourceDialog(QNetworkAccessManager *network, TagTableModel *
   tree_assignment_->setToolTip(tr("Double click or right click a line to choose its file or track, or drag a file onto another track to swap their files."));
   QObject::connect(checkbox_cover_, &QCheckBox::toggled, checkbox_embed_cover_, &QCheckBox::setEnabled);
   QObject::connect(checkbox_cover_, &QCheckBox::toggled, checkbox_cover_file_, &QCheckBox::setEnabled);
+  QObject::connect(lineedit_discogs_token_, &QLineEdit::editingFinished, this, &TagSourceDialog::SaveDiscogsToken);
   QObject::connect(button_box_, &QDialogButtonBox::accepted, this, &TagSourceDialog::accept);
   QObject::connect(button_box_, &QDialogButtonBox::rejected, this, &TagSourceDialog::reject);
 
@@ -320,7 +325,8 @@ void TagSourceDialog::LoadSettings() {
   s.beginGroup(QLatin1String(kSettingsGroup));
   const int source_index = combobox_source_->findData(s.value("source", static_cast<int>(TagSourceSearch::Source::MusicBrainz)).toInt());
   if (source_index >= 0) combobox_source_->setCurrentIndex(source_index);
-  lineedit_discogs_token_->setText(s.value("discogs_token").toString());
+  // Older versions stored the token in the settings file, it's moved to the keyring.
+  const QString settings_token = s.value("discogs_token").toString().trimmed();
   if (s.contains("fields")) {
     const QStringList fields = s.value("fields").toStringList();
     for (auto it = field_checkboxes_.constBegin(); it != field_checkboxes_.constEnd(); ++it) {
@@ -336,6 +342,14 @@ void TagSourceDialog::LoadSettings() {
   checkbox_embed_cover_->setEnabled(checkbox_cover_->isChecked());
   checkbox_cover_file_->setEnabled(checkbox_cover_->isChecked());
 
+  if (settings_token.isEmpty()) {
+    ReadDiscogsToken();
+  }
+  else {
+    lineedit_discogs_token_->setText(settings_token);
+    SaveDiscogsToken();
+  }
+
 }
 
 void TagSourceDialog::SaveSettings() {
@@ -343,12 +357,94 @@ void TagSourceDialog::SaveSettings() {
   Settings s;
   s.beginGroup(QLatin1String(kSettingsGroup));
   s.setValue("source", combobox_source_->currentData().toInt());
-  s.setValue("discogs_token", lineedit_discogs_token_->text().trimmed());
   s.setValue("fields", SelectedFields());
   s.setValue("cover", checkbox_cover_->isChecked());
   s.setValue("embed_cover", checkbox_embed_cover_->isChecked());
   s.setValue("cover_file", checkbox_cover_file_->isChecked());
   s.setValue("geometry", saveGeometry());
+  s.endGroup();
+
+}
+
+void TagSourceDialog::ReadDiscogsToken() {
+
+  if (!credentials_manager_) return;
+
+  read_token_reply_ = credentials_manager_->ReadPasswordAsync(QLatin1String(kDiscogsCredentialsService));
+  QObject::connect(&*read_token_reply_, &CredentialsReply::Finished, this, &TagSourceDialog::DiscogsTokenRead);
+
+}
+
+void TagSourceDialog::DiscogsTokenRead() {
+
+  if (!read_token_reply_ || sender() != &*read_token_reply_) return;
+
+  const CredentialsResult result = read_token_reply_->result();
+  read_token_reply_.reset();
+
+  if (!result.success()) {
+    if (result.status == CredentialsResult::Status::Error) {
+      label_status_->setText(tr("The Discogs token could not be read from the keyring: %1").arg(result.error));
+    }
+    return;
+  }
+
+  // Don't overwrite a token the user entered while it was being read.
+  if (!lineedit_discogs_token_->text().isEmpty()) return;
+
+  saved_discogs_token_ = result.password;
+  lineedit_discogs_token_->setText(result.password);
+
+}
+
+void TagSourceDialog::SaveDiscogsToken() {
+
+  // The token is saved right away, so it's kept even when the dialog is cancelled.
+  // It's stored in the system keyring and never in plain text in the settings file.
+  if (!credentials_manager_) return;
+
+  const QString token = lineedit_discogs_token_->text().trimmed();
+  if (token == saved_discogs_token_ && !save_token_reply_) {
+    Settings s;
+    s.beginGroup(QLatin1String(kSettingsGroup));
+    const bool settings_token = s.contains("discogs_token");
+    s.endGroup();
+    if (!settings_token) return;
+  }
+
+  // A pending read would finish with the old token and overwrite the new one.
+  if (read_token_reply_) {
+    QObject::disconnect(&*read_token_reply_, nullptr, this, nullptr);
+    read_token_reply_.reset();
+  }
+  if (save_token_reply_) {
+    QObject::disconnect(&*save_token_reply_, nullptr, this, nullptr);
+  }
+
+  saved_discogs_token_ = token;
+  save_token_reply_ = credentials_manager_->SavePasswordAsync(QLatin1String(kDiscogsCredentialsService), token);
+  QObject::connect(&*save_token_reply_, &CredentialsReply::Finished, this, &TagSourceDialog::DiscogsTokenSaved);
+
+}
+
+void TagSourceDialog::DiscogsTokenSaved() {
+
+  if (!save_token_reply_ || sender() != &*save_token_reply_) return;
+
+  const CredentialsResult result = save_token_reply_->result();
+  save_token_reply_.reset();
+
+  if (!result.success()) {
+    // It's saved again with the next search.
+    saved_discogs_token_.clear();
+    label_status_->setText(tr("The Discogs token could not be saved in the keyring: %1").arg(result.error));
+    return;
+  }
+
+  // The token is in the keyring now, the plain text copy of older versions is removed from the settings file.
+  Settings s;
+  s.beginGroup(QLatin1String(kSettingsGroup));
+  s.remove("discogs_token");
   s.endGroup();
 
 }
@@ -393,6 +489,7 @@ void TagSourceDialog::Search() {
   }
 
   search_->set_discogs_token(lineedit_discogs_token_->text().trimmed());
+  SaveDiscogsToken();
   tree_releases_->clear();
   releases_.clear();
   release_ = TagSourceSearch::Release();

@@ -44,6 +44,7 @@ class CollectionManager;
 class CollectionBackend;
 class DeviceManager;
 class StreamingServices;
+class CredentialsManager;
 class AlbumCoverLoader;
 class CurrentAlbumCoverLoader;
 class CoverProviders;
@@ -69,7 +70,8 @@ class CollectionView : public CollectionTreeView {
             const SharedPtr<LyricsProviders> lyrics_providers,
             const SharedPtr<CollectionManager> collection,
             const SharedPtr<DeviceManager> device_manager,
-            const SharedPtr<StreamingServices> streaming_services);
+            const SharedPtr<StreamingServices> streaming_services,
+            const SharedPtr<CredentialsManager> credentials_manager);
 
   int TotalArtists() const { return total_artist_count_; }
   int TotalAlbums() const { return total_album_count_; }
@@ -122,6 +124,7 @@ class CollectionView : public CollectionTreeView {
   SharedPtr<CoverProviders> cover_providers_;
   SharedPtr<LyricsProviders> lyrics_providers_;
   SharedPtr<StreamingServices> streaming_services_;
+  SharedPtr<CredentialsManager> credentials_manager_;
 
   SharedPtr<CollectionBackend> backend_;
 

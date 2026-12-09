@@ -26,10 +26,12 @@
 #include <QString>
 #include <QByteArray>
 
+#include "credentialsmanager/credentialsreply.h"
 #include "tagtablemodel.h"
 #include "tagsourcesearch.h"
 
 class QNetworkAccessManager;
+class CredentialsManager;
 class QComboBox;
 class QLineEdit;
 class QLabel;
@@ -45,7 +47,8 @@ class TagSourceDialog : public QDialog {
   Q_OBJECT
 
  public:
-  explicit TagSourceDialog(QNetworkAccessManager *network, TagTableModel *model, const QList<int> &rows, QWidget *parent = nullptr);
+  // The Discogs token is stored with the credentials manager in the system keyring, not in the settings file.
+  explicit TagSourceDialog(QNetworkAccessManager *network, CredentialsManager *credentials_manager, TagTableModel *model, const QList<int> &rows, QWidget *parent = nullptr);
   ~TagSourceDialog() override;
 
   // The tags of the assigned tracks for the selected fields.
@@ -127,7 +130,16 @@ class TagSourceDialog : public QDialog {
   QStringList SelectedFields() const;
   void LoadSettings();
   void SaveSettings();
+  void ReadDiscogsToken();
+  void SaveDiscogsToken();
+  void DiscogsTokenRead();
+  void DiscogsTokenSaved();
 
+  CredentialsManager *credentials_manager_;
+  CredentialsReplyPtr read_token_reply_;
+  CredentialsReplyPtr save_token_reply_;
+  // The token which is stored in the keyring, or which is being saved there.
+  QString saved_discogs_token_;
   TagSourceSearch *search_;
   TagTableModel *model_;
   const QList<int> rows_;

@@ -110,6 +110,7 @@ TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
                                const SharedPtr<CoverProviders> cover_providers,
                                const SharedPtr<LyricsProviders> lyrics_providers,
                                const SharedPtr<StreamingServices> streaming_services,
+                               const SharedPtr<CredentialsManager> credentials_manager,
                                QWidget *parent)
     : QDialog(parent),
       network_(network),
@@ -120,6 +121,7 @@ TagTableEditor::TagTableEditor(const SharedPtr<NetworkAccessManager> network,
       cover_providers_(cover_providers),
       lyrics_providers_(lyrics_providers),
       streaming_services_(streaming_services),
+      credentials_manager_(credentials_manager),
       model_(new TagTableModel(this)),
       proxy_(new QSortFilterProxyModel(this)),
       table_(new QTableView(this)),
@@ -631,7 +633,7 @@ void TagTableEditor::TagSources() {
   if (rows.isEmpty() || !network_) return;
   if (!MaybeSave(tr("The tag table has unsaved changes. They need to be saved before searching online. Save them now?"))) return;
 
-  TagSourceDialog dialog(&*network_, model_, rows, this);
+  TagSourceDialog dialog(&*network_, credentials_manager_ ? &*credentials_manager_ : nullptr, model_, rows, this);
   if (dialog.exec() != QDialog::Accepted) return;
 
   const QList<TagTableModel::Change> changes = dialog.Changes();

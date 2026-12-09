@@ -85,7 +85,22 @@ UTF-8 mit BOM für Excel/LibreOffice) oder als HTML-Tabelle.
   unterstützt. Sie werden nur mitgebaut, wenn beim Kompilieren `libavif`
   (≥ 1.0) bzw. `libjxl` (≥ 0.7) gefunden werden. Mit den CMake-Optionen
   `-DENABLE_AVIF=ON/OFF` und `-DENABLE_JXL=ON/OFF` lassen sie sich ein- oder
-  ausschalten.
+  ausschalten. Im Linux-AppImage und ab 1.2.31-tag4.1.1 auch im
+  Windows-Installer und im portablen ZIP sind beide enthalten.
+
+## Windows
+
+- **Installer:** Deutsch oder Englisch je nach Windows-Sprache, Installationsordner
+  frei wählbar (Vorgabe `C:\Program Files\Strawberrytag`). Ein installiertes
+  Strawberry bleibt unberührt.
+- Fehlen nach dem Kopieren die Dateien für AVIF- und JPEG-XL-Cover
+  (`libavif.dll`, `libjxl*.dll`), sagt der Installer Schritt für Schritt, was zu
+  tun ist, und bietet „Wiederholen“ an. Ohne diese Dateien startet das Programm nicht.
+- **Keine Update-Prüfung:** Ab 1.2.31-tag4.1.1 fragt Strawberrytag nicht mehr bei
+  Strawberry nach Updates. Die Version 1.2.31-tag4.1.0 bietet beim Start das
+  offizielle Strawberry als „Update“ an; das ist kein Update von Strawberrytag,
+  dort „Diese Version überspringen“ wählen.
+- Nicht digital signiert, daher warnt Windows SmartScreen beim ersten Start des Setups.
 
 ## Portable-Modus
 

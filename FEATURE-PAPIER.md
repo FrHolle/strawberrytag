@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.1.0 (Linux AppImage, Windows-Installer und portables ZIP)
+Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.1.1 (Windows-Installer und portables ZIP mit AVIF und JPEG XL; Linux-AppImage zuletzt in tag4.1.0)
 
 ## 1. Zusammenfassung
 
@@ -120,9 +120,12 @@ nicht Teil des Standardlaufs.
 - Windows x86_64: Installer und portables ZIP, per MXE-Cross-Build im Workflow
   `strawberrytag-windows.yaml` gebaut und an das GitHub-Release gehängt (erstmals für
   tag4.1.0). Eigener Installationsordner und Deinstallations-Eintrag „Strawberrytag“.
-  Nicht signiert, noch nicht auf einem Windows-Rechner getestet; unter Wine legt die
-  portable Kopie alles in `portable` ab, ohne Registry oder AppData.
-  Ohne AVIF und JPEG XL (Bibliotheken fehlen in der MXE-Umgebung), WebP über Qt.
+  Nicht signiert. Ab tag4.1.1 mit AVIF und JPEG XL (libavif 1.3.0 mit eigenem libaom und
+  libjxl 0.11.1 werden im Workflow für MXE gebaut), ohne die Update-Prüfung von Strawberry
+  (bot Strawberry als „Update“ an), Installer auf Deutsch und Englisch; fehlen die
+  Cover-Bibliotheken nach dem Kopieren, erklärt der Installer die Schritte und bietet
+  „Wiederholen“ an (Dialog lokal mit NSIS 3.13 gebaut und unter Windows 11 geprüft);
+  unter Wine legt die portable Kopie alles in `portable` ab, ohne Registry oder AppData.
 - Build: `dist/scripts/strawberrytag_build_release.sh`; Strawberry-Build mit Qt 6, C++17.
 
 ### 4.5 Lizenz und Hinweise
@@ -137,7 +140,7 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 - Keine Playlist-Erzeugung aus der Tag-Tabelle, keine Ordnerbaum-Ansicht ohne Bibliothek.
 - Tag → Filename benennt nur im selben Ordner um; Verschieben bleibt Sache von „Organisieren“.
 - Fingerabdruck-Suche (AcoustID) im Release ohne API-Key nicht nutzbar.
-- Windows-Build ungetestet und nicht signiert (SmartScreen-Warnung); dort ohne AVIF und JPEG XL.
+- Windows-Build nicht signiert (SmartScreen-Warnung). tag4.1.0 bietet beim Start Strawberry als Update an („Diese Version überspringen“).
 - Portable: eigene Bibliothek, keine Übernahme der installierten Bibliothek.
 - Sicherheitsprüfung, Befund 12 offen: Beim Speichern von Cover (`cover.<format>`) und LRC-Datei
   wird eine vorhandene Datei ohne Rückfrage überschrieben (Datenverlust-Risiko, keine
@@ -145,7 +148,7 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 - Ohne Schlüsselbund speichert der Dialog den Discogs-Token verschleiert (Base64) in der
   Einstellungsdatei, ohne vorher nachzufragen; er zeigt es nur an.
 - Cover-Formate AVIF und JPEG XL werden nur mitgebaut, wenn `libavif` bzw. `libjxl` beim
-  Kompilieren gefunden werden: im Linux-AppImage enthalten, im Windows-Build nicht.
+  Kompilieren gefunden werden: im Linux-AppImage enthalten, im Windows-Build ab tag4.1.1.
 
 ## 6. Abgrenzung zu Strawberry und Mp3tag
 
@@ -179,4 +182,4 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Sicherheitsbefund 12 (Überschreiben ohne Rückfrage) entscheiden und beheben.
-- AVIF und JPEG XL im Windows-Build ergänzen (Bibliotheken in der Build-Umgebung nachrüsten).
+- Windows-Installer signieren (Weg klären: SignPath Foundation, Azure Artifact Signing nur für Organisationen in der EU, oder OV-Zertifikat).

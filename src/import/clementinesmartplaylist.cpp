@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -125,7 +126,7 @@ std::optional<SmartPlaylistSearchTerm::Field> ClementineSmartPlaylist::MapField(
     case ClementineField::Performer:    return Field::Performer;
     case ClementineField::Grouping:     return Field::Grouping;
     case ClementineField::OriginalYear: return Field::OriginalYear;
-    case ClementineField::Score:        // Clementine's own play count / skip count / rating based score, Akousma doesn't have it.
+    case ClementineField::Score:        // Clementine's own play count / skip count / rating based score, Strawberrytag doesn't have it.
     case ClementineField::FieldCount:
       break;
   }
@@ -188,12 +189,12 @@ ClementineSmartPlaylist::Result ClementineSmartPlaylist::Convert(const QString &
   for (const ClementineTerm &clementine_term : std::as_const(clementine_terms)) {
     const std::optional<SmartPlaylistSearchTerm::Field> field = MapField(clementine_term.field);
     if (!field.has_value()) {
-      result.dropped << tr("Smart playlist \"%1\": dropped the condition \"%2\", Akousma has no %3 field.").arg(name, DescribeTerm(clementine_term, field), ClementineFieldName(clementine_term.field));
+      result.dropped << tr("Smart playlist \"%1\": dropped the condition \"%2\", Strawberrytag has no %3 field.").arg(name, DescribeTerm(clementine_term, field), ClementineFieldName(clementine_term.field));
       continue;
     }
     const SmartPlaylistSearchTerm::Operator op = static_cast<SmartPlaylistSearchTerm::Operator>(clementine_term.op);
     if (!SmartPlaylistSearchTerm::OperatorsForType(SmartPlaylistSearchTerm::TypeOf(field.value())).contains(op)) {
-      result.dropped << tr("Smart playlist \"%1\": dropped the condition \"%2\", Akousma doesn't support this comparison for %3.").arg(name, DescribeTerm(clementine_term, field), ClementineFieldName(clementine_term.field));
+      result.dropped << tr("Smart playlist \"%1\": dropped the condition \"%2\", Strawberrytag doesn't support this comparison for %3.").arg(name, DescribeTerm(clementine_term, field), ClementineFieldName(clementine_term.field));
       continue;
     }
     SmartPlaylistSearchTerm term(field.value(), op, clementine_term.value);
@@ -204,22 +205,22 @@ ClementineSmartPlaylist::Result ClementineSmartPlaylist::Convert(const QString &
 
   if (terms.isEmpty() && !clementine_terms.isEmpty() && search_type != static_cast<quint8>(SmartPlaylistSearch::SearchType::All)) {
     // Without any condition left the smart playlist would match the whole collection.
-    result.error = tr("Smart playlist \"%1\" was not imported: none of its conditions exist in Akousma.").arg(name);
+    result.error = tr("Smart playlist \"%1\" was not imported: none of its conditions exist in Strawberrytag.").arg(name);
     return result;
   }
 
-  SmartPlaylistSearchTerm::Field akousma_sort_field = SmartPlaylistSearchTerm::Field::Title;
+  SmartPlaylistSearchTerm::Field new_sort_field = SmartPlaylistSearchTerm::Field::Title;
   const std::optional<SmartPlaylistSearchTerm::Field> mapped_sort_field = MapField(sort_field);
   if (mapped_sort_field.has_value()) {
-    akousma_sort_field = mapped_sort_field.value();
+    new_sort_field = mapped_sort_field.value();
   }
   else if (sort_type != static_cast<quint8>(SmartPlaylistSearch::SortType::Random)) {
-    // Clementine's score combines the rating with the play and skip counts, the rating is the closest Akousma has. Akousma's own "Favourite tracks" sorts by rating as well.
-    akousma_sort_field = SmartPlaylistSearchTerm::Field::Rating;
-    result.dropped << tr("Smart playlist \"%1\": sorted by %2 instead of %3, Akousma has no %3 field.").arg(name, SmartPlaylistSearchTerm::FieldName(akousma_sort_field), ClementineFieldName(sort_field));
+    // Clementine's score combines the rating with the play and skip counts, the rating is the closest Strawberrytag has. Strawberrytag's own "Favourite tracks" sorts by rating as well.
+    new_sort_field = SmartPlaylistSearchTerm::Field::Rating;
+    result.dropped << tr("Smart playlist \"%1\": sorted by %2 instead of %3, Strawberrytag has no %3 field.").arg(name, SmartPlaylistSearchTerm::FieldName(new_sort_field), ClementineFieldName(sort_field));
   }
 
-  const SmartPlaylistSearch search(static_cast<SmartPlaylistSearch::SearchType>(search_type), terms, static_cast<SmartPlaylistSearch::SortType>(sort_type), akousma_sort_field, limit);
+  const SmartPlaylistSearch search(static_cast<SmartPlaylistSearch::SearchType>(search_type), terms, static_cast<SmartPlaylistSearch::SortType>(sort_type), new_sort_field, limit);
   const PlaylistQueryGenerator generator(name, search, dynamic);
 
   result.success = true;

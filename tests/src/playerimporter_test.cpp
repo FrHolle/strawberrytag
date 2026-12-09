@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -24,7 +25,9 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QString>
@@ -45,6 +48,7 @@
 #include "smartplaylists/smartplaylistsearchterm.h"
 #include "import/clementinesmartplaylist.h"
 #include "import/playerimporter.h"
+#include "core/standardpaths.h"
 
 using namespace Qt::Literals::StringLiterals;
 using std::make_shared;
@@ -185,7 +189,7 @@ TEST(ClementineSmartPlaylistTest, DropsUnsupportedOperatorAndKeepsTheRest) {
                                      << relative,
                                      SortType::FieldAsc, Field::Album, -1);
   EXPECT_EQ(expected, LoadSearch(result.data));
-  // "Year contains 19": Akousma has no "contains" for numbers.
+  // "Year contains 19": Strawberrytag has no "contains" for numbers.
   ASSERT_EQ(1, result.dropped.count());
   EXPECT_TRUE(result.dropped.first().contains(u"Year"_s));
 
@@ -207,7 +211,7 @@ TEST(ClementineSmartPlaylistTest, RejectsGarbage) {
 
 }
 
-// The converted searches run on Akousma's collection.
+// The converted searches run on Strawberrytag's collection.
 TEST(ClementineSmartPlaylistTest, ConvertedSearchesRun) {
 
   SharedPtr<Database> database = make_shared<MemoryDatabase>(nullptr);
@@ -252,7 +256,7 @@ TEST(ClementineSmartPlaylistTest, ConvertedSearchesRun) {
 
 TEST(PlayerImporterTest, SecretSettingKeys) {
 
-  const QStringList secret_keys = QStringList() << u"Subsonic/password"_s << u"NetworkProxy/password"_s << u"Tidal/access_token"_s << u"Tidal/refresh_token"_s << u"Spotify/access_token"_s << u"Qobuz/user_auth_token"_s << u"Qobuz/app_secret"_s << u"Plex/token"_s << u"Plex/server_token"_s << u"LastFM/session_key"_s << u"ListenBrainz/user_token"_s << u"Genius/client_secret"_s << u"AcoustID/api_key"_s << u"Credentials/subsonic"_s;
+  const QStringList secret_keys = QStringList() << u"Subsonic/password"_s << u"NetworkProxy/password"_s << u"Tidal/access_token"_s << u"Tidal/refresh_token"_s << u"Spotify/access_token"_s << u"Qobuz/user_auth_token"_s << u"Qobuz/app_secret"_s << u"Plex/token"_s << u"Plex/server_token"_s << u"LastFM/session_key"_s << u"ListenBrainz/user_token"_s << u"Genius/client_secret"_s << u"AcoustID/api_key"_s << u"Credentials/subsonic"_s << u"TagTableSources/discogs_token"_s << u"NetworkProxy/proxy_password"_s << u"Spotify/client_secret"_s;
   for (const QString &key : secret_keys) {
     EXPECT_TRUE(PlayerImporter::IsSecretSettingKey(key)) << key.toStdString();
   }
@@ -277,15 +281,15 @@ TEST(PlayerImporterTest, NoPasswordsItem) {
 
 }
 
-// The first start prompt is offered when Akousma has no settings and no collection.
+// The first start prompt is offered when Strawberrytag has no settings and no collection.
 // Keys from the fallback locations don't count: on macOS those are the global preferences every account has, here a system wide file stands in for them.
 TEST(PlayerImporterTest, FirstStartIgnoresFallbackSettings) {
 
   // Settings uses the organization name for the file name, the test main only sets the application name. The settings are in a temporary directory.
-  QCoreApplication::setOrganizationName(u"Akousma"_s);
+  QCoreApplication::setOrganizationName(u"Strawberrytag"_s);
   QStandardPaths::setTestModeEnabled(true);
-  if (QFile::exists(PlayerImporter::AkousmaDatabaseFile())) {
-    GTEST_SKIP() << "An Akousma collection exists in the test data directory";
+  if (QFile::exists(PlayerImporter::TargetDatabaseFile())) {
+    GTEST_SKIP() << "A Strawberrytag collection exists in the test data directory";
   }
 
   QTemporaryDir system_dir;
@@ -296,13 +300,13 @@ TEST(PlayerImporterTest, FirstStartIgnoresFallbackSettings) {
   Settings s;
   s.clear();
   s.sync();
-  EXPECT_FALSE(PlayerImporter::AkousmaHasData());
+  EXPECT_FALSE(PlayerImporter::TargetHasData());
   EXPECT_FALSE(PlayerImporter::FirstRunPromptDone());
 
-  // The import's own bookkeeping is not Akousma data.
+  // The import's own bookkeeping is not Strawberrytag data.
   PlayerImporter::SetFirstRunPromptDone();
   EXPECT_TRUE(PlayerImporter::FirstRunPromptDone());
-  EXPECT_FALSE(PlayerImporter::AkousmaHasData());
+  EXPECT_FALSE(PlayerImporter::TargetHasData());
 
   {
     Settings system_settings(QSettings::SystemScope);
@@ -310,17 +314,163 @@ TEST(PlayerImporterTest, FirstStartIgnoresFallbackSettings) {
     system_settings.sync();
   }
   EXPECT_TRUE(s.allKeys().contains(u"Behaviour/language"_s));
-  EXPECT_FALSE(PlayerImporter::AkousmaHasData());
+  EXPECT_FALSE(PlayerImporter::TargetHasData());
 
   s.setValue(u"Behaviour/language"_s, u"en"_s);
   s.sync();
-  EXPECT_TRUE(PlayerImporter::AkousmaHasData());
+  EXPECT_TRUE(PlayerImporter::TargetHasData());
 
   s.clear();
   s.sync();
   Settings system_settings(QSettings::SystemScope);
   system_settings.clear();
   system_settings.sync();
+
+}
+
+// A Strawberry installation in a temporary directory, with settings, an album cover and the given cover directory.
+PlayerImporter::Installation FakeStrawberry(const QString &root) {
+
+  PlayerImporter::Installation installation;
+  installation.player = PlayerImporter::Player::Strawberry;
+  installation.name = u"Strawberry (test)"_s;
+  installation.config_dir = root + u"/config/strawberry"_s;
+  installation.settings_file = installation.config_dir + u"/strawberry.conf"_s;
+  installation.settings_location = installation.settings_file;
+  installation.data_dir = root + u"/data/strawberry/strawberry"_s;
+  installation.cache_dir = root + u"/cache/strawberry/strawberry"_s;
+  QDir().mkpath(installation.config_dir);
+  QDir().mkpath(installation.data_dir + u"/albumcovers"_s);
+  {
+    QSettings settings(installation.settings_file, QSettings::IniFormat);
+    settings.setValue(u"Behaviour/language"_s, u"de_DE"_s);
+    settings.setValue(u"Subsonic/password"_s, u"dummy-password"_s);
+    settings.setValue(u"TagTableSources/discogs_token"_s, u"dummy-token"_s);
+  }
+  installation.has_settings = true;
+  QFile cover(installation.data_dir + u"/albumcovers/0123.jpg"_s);
+  if (cover.open(QIODevice::WriteOnly)) {
+    cover.write("dummy cover");
+    cover.close();
+  }
+  installation.cover_dirs << installation.data_dir + u"/albumcovers"_s;
+  return installation;
+
+}
+
+class PlayerImporterPortableTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    QCoreApplication::setOrganizationName(u"Strawberry"_s);
+    ASSERT_TRUE(source_dir_.isValid());
+    ASSERT_TRUE(portable_dir_.isValid());
+    StandardPaths::SetPortableDirectory(portable_dir_.path());
+    Settings s;
+    s.clear();
+    s.setValue(u"Behaviour/language"_s, u"en_US"_s);
+    s.sync();
+  }
+  void TearDown() override {
+    Settings s;
+    s.clear();
+    s.sync();
+    StandardPaths::SetPortableDirectory(QString());
+  }
+  QTemporaryDir source_dir_;
+  QTemporaryDir portable_dir_;
+};
+
+// An installed Strawberrytag uses the same settings and collection as Strawberry: without the portable mode nothing is imported.
+TEST_F(PlayerImporterPortableTest, RefusedWithoutPortableMode) {
+
+  const PlayerImporter::Installation installation = FakeStrawberry(source_dir_.path());
+  StandardPaths::SetPortableDirectory(QString());
+  QString error;
+  EXPECT_FALSE(PlayerImporter::ImportAllowed(&error));
+  EXPECT_FALSE(error.isEmpty());
+
+  const PlayerImporter::Result result = PlayerImporter::Import(installation, PlayerImporter::Item::All);
+  EXPECT_FALSE(result.success);
+  EXPECT_FALSE(result.errors.isEmpty());
+  EXPECT_TRUE(result.backup_dir.isEmpty());
+  EXPECT_EQ(u"en_US"_s, Settings().value(u"Behaviour/language"_s).toString());
+  EXPECT_FALSE(QFileInfo::exists(PlayerImporter::TargetDataDir() + u"/albumcovers/0123.jpg"_s));
+
+}
+
+// The portable import copies the settings without passwords and tokens, and the covers.
+TEST_F(PlayerImporterPortableTest, ImportsIntoPortableCopy) {
+
+  const PlayerImporter::Installation installation = FakeStrawberry(source_dir_.path());
+  EXPECT_TRUE(PlayerImporter::ImportAllowed());
+  EXPECT_FALSE(PlayerImporter::SourceOverlapsTarget(installation));
+  EXPECT_TRUE(PlayerImporter::TargetDataDir().startsWith(portable_dir_.path()));
+
+  const PlayerImporter::Result result = PlayerImporter::Import(installation, PlayerImporter::Item::Settings | PlayerImporter::Item::Covers);
+  EXPECT_TRUE(result.success) << result.errors.join(u'\n').toStdString();
+  Settings s;
+  EXPECT_EQ(u"de_DE"_s, s.value(u"Behaviour/language"_s).toString());
+  EXPECT_FALSE(s.contains(u"Subsonic/password"_s));
+  EXPECT_FALSE(s.contains(u"TagTableSources/discogs_token"_s));
+  EXPECT_TRUE(QFileInfo::exists(PlayerImporter::TargetDataDir() + u"/albumcovers/0123.jpg"_s));
+
+}
+
+// Source and target are never the same file or directory, also through a link, and neither is inside the other.
+TEST_F(PlayerImporterPortableTest, RefusesSourceEqualToTarget) {
+
+  // The target's own settings file and data directory as the source.
+  PlayerImporter::Installation installation = FakeStrawberry(source_dir_.path());
+  installation.settings_file = Settings().fileName();
+  installation.config_dir = QFileInfo(installation.settings_file).absolutePath();
+  QString error;
+  EXPECT_TRUE(PlayerImporter::SourceOverlapsTarget(installation, &error));
+  EXPECT_FALSE(error.isEmpty());
+  const PlayerImporter::Result result = PlayerImporter::Import(installation, PlayerImporter::Item::Settings);
+  EXPECT_FALSE(result.success);
+  EXPECT_EQ(u"en_US"_s, Settings().value(u"Behaviour/language"_s).toString());
+
+  // A data directory around the portable directory.
+  installation = FakeStrawberry(source_dir_.path());
+  installation.data_dir = QFileInfo(portable_dir_.path()).absolutePath();
+  EXPECT_TRUE(PlayerImporter::SourceOverlapsTarget(installation));
+
+  // The target data directory reached through a link.
+  installation = FakeStrawberry(source_dir_.path());
+  QDir().mkpath(PlayerImporter::TargetDataDir());
+  const QString link = source_dir_.filePath(u"link-to-target"_s);
+  if (QFile::link(PlayerImporter::TargetDataDir(), link)) {
+    installation.data_dir = link;
+    EXPECT_TRUE(PlayerImporter::SourceOverlapsTarget(installation));
+    EXPECT_TRUE(PlayerImporter::SameOrNestedPath(link + u"/albumcovers"_s, PlayerImporter::TargetDataDir()));
+  }
+
+  EXPECT_FALSE(PlayerImporter::SameOrNestedPath(source_dir_.path(), portable_dir_.path()));
+
+}
+
+// Links in the album cover cache are not followed: they could point at any file of the user.
+TEST_F(PlayerImporterPortableTest, CoversSkipLinks) {
+
+  const PlayerImporter::Installation installation = FakeStrawberry(source_dir_.path());
+  const QString secret = source_dir_.filePath(u"private.txt"_s);
+  {
+    QFile file(secret);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write("private");
+  }
+  if (!QFile::link(secret, installation.data_dir + u"/albumcovers/link.jpg"_s)) {
+    GTEST_SKIP() << "Links can't be made here";
+  }
+  QDir().mkpath(source_dir_.filePath(u"outside"_s));
+  QFile::link(source_dir_.filePath(u"outside"_s), installation.data_dir + u"/albumcovers/linkdir"_s);
+
+  const PlayerImporter::Result result = PlayerImporter::Import(installation, PlayerImporter::Item::Covers);
+  EXPECT_TRUE(result.success);
+  EXPECT_TRUE(QFileInfo::exists(PlayerImporter::TargetDataDir() + u"/albumcovers/0123.jpg"_s));
+  EXPECT_FALSE(QFileInfo::exists(PlayerImporter::TargetDataDir() + u"/albumcovers/link.jpg"_s));
+  EXPECT_FALSE(QFileInfo::exists(PlayerImporter::TargetDataDir() + u"/albumcovers/linkdir"_s));
+  EXPECT_FALSE(result.skipped.isEmpty());
 
 }
 

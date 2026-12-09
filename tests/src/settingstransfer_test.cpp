@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -34,6 +35,7 @@
 
 #include "core/settings.h"
 #include "core/settingstransfer.h"
+#include "core/standardpaths.h"
 
 using namespace Qt::Literals::StringLiterals;
 
@@ -54,10 +56,12 @@ QStringList AcceptAllConnectionChanges(const QString &filename) {
 class SettingsTransferTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    // Settings uses the organization name for the file name, the test main only sets the application name. The settings are in a
-    // temporary directory, the backups and the pending marker in the test mode data directory.
-    QCoreApplication::setOrganizationName(u"Akousma"_s);
+    // Settings uses the organization name for the file name, the test main only sets the application name.
+    // Import and reset only work in a portable copy: the settings, backups and the pending marker are in a portable directory in a temporary directory.
+    QCoreApplication::setOrganizationName(u"Strawberrytag"_s);
     QStandardPaths::setTestModeEnabled(true);
+    ASSERT_TRUE(portable_dir_.isValid());
+    StandardPaths::SetPortableDirectory(portable_dir_.path());
     Settings s;
     s.clear();
     s.setValue(u"Appearance/player_layout"_s, 1);
@@ -75,8 +79,10 @@ class SettingsTransferTest : public ::testing::Test {
     Settings s;
     s.clear();
     s.sync();
+    StandardPaths::SetPortableDirectory(QString());
   }
   QTemporaryDir dir_;
+  QTemporaryDir portable_dir_;
 };
 
 }  // namespace
@@ -89,8 +95,8 @@ TEST_F(SettingsTransferTest, ExportLeavesOutSecrets) {
   EXPECT_EQ(3, result.secrets);
 
   QSettings in(filename, QSettings::IniFormat);
-  EXPECT_EQ(u"Akousma"_s, in.value(u"AkousmaSettingsExport/application"_s).toString());
-  EXPECT_FALSE(in.value(u"AkousmaSettingsExport/version"_s).toString().isEmpty());
+  EXPECT_EQ(u"Strawberrytag"_s, in.value(u"StrawberrytagSettingsExport/application"_s).toString());
+  EXPECT_FALSE(in.value(u"StrawberrytagSettingsExport/version"_s).toString().isEmpty());
   EXPECT_EQ(1, in.value(u"Appearance/player_layout"_s).toInt());
   EXPECT_EQ(u"genki"_s, in.value(u"Subsonic/username"_s).toString());
   EXPECT_FALSE(in.contains(u"Subsonic/password"_s));
@@ -172,7 +178,7 @@ TEST_F(SettingsTransferTest, ExportResetImportRoundTrip) {
   // Kept, the export has no secrets.
   EXPECT_EQ(u"dummy-password"_s, s.value(u"Subsonic/password"_s).toString());
   EXPECT_EQ(u"dummy-token"_s, s.value(u"Tidal/access_token"_s).toString());
-  EXPECT_FALSE(s.contains(u"AkousmaSettingsExport/application"_s));
+  EXPECT_FALSE(s.contains(u"StrawberrytagSettingsExport/application"_s));
 
 }
 
@@ -258,5 +264,74 @@ TEST_F(SettingsTransferTest, ImportHoldsBackConnectionSettings) {
     EXPECT_EQ(u"proxy.evil.example"_s, s.value(u"NetworkProxy/hostname"_s).toString());
     EXPECT_FALSE(s.contains(u"Evil/key"_s));
   }
+
+}
+
+// An installed Strawberrytag uses the same settings as Strawberry: import and reset are refused without the portable mode, export works.
+TEST_F(SettingsTransferTest, ImportAndResetOnlyInPortableMode) {
+
+  const QString filename = dir_.filePath(u"notportable.ini"_s);
+  ASSERT_TRUE(SettingsTransfer::Export(filename).success);
+  EXPECT_TRUE(SettingsTransfer::ChangeAllowed());
+
+  StandardPaths::SetPortableDirectory(QString());
+  QString error;
+  EXPECT_FALSE(SettingsTransfer::ChangeAllowed(&error));
+  EXPECT_FALSE(error.isEmpty());
+
+  {
+    QSettings file(filename, QSettings::IniFormat);
+    file.setValue(u"Appearance/player_layout"_s, 2);
+  }
+  const SettingsTransfer::Result import_result = SettingsTransfer::Import(filename);
+  EXPECT_FALSE(import_result.success);
+  EXPECT_FALSE(import_result.error.isEmpty());
+  EXPECT_TRUE(import_result.backup_dir.isEmpty());
+  const SettingsTransfer::Result reset_result = SettingsTransfer::Reset();
+  EXPECT_FALSE(reset_result.success);
+  EXPECT_TRUE(reset_result.backup_dir.isEmpty());
+  EXPECT_EQ(1, Settings().value(u"Appearance/player_layout"_s).toInt());
+
+  // A pending action is neither run nor removed.
+  EXPECT_FALSE(SettingsTransfer::RunPendingAction());
+
+  EXPECT_TRUE(SettingsTransfer::Export(dir_.filePath(u"notportable2.ini"_s)).success);
+
+}
+
+// The legacy Discogs token of the tag table and other names with a secret in them are never exported.
+TEST_F(SettingsTransferTest, ExportLeavesOutTokensByName) {
+
+  {
+    Settings s;
+    s.setValue(u"TagTableSources/discogs_token"_s, u"dummy-discogs"_s);
+    s.setValue(u"TagTableSources/source"_s, 1);
+    s.setValue(u"NetworkProxy/proxy_password"_s, u"dummy-proxy"_s);
+    s.sync();
+  }
+  const QString filename = dir_.filePath(u"tokens.ini"_s);
+  ASSERT_TRUE(SettingsTransfer::Export(filename).success);
+  QSettings in(filename, QSettings::IniFormat);
+  EXPECT_FALSE(in.contains(u"TagTableSources/discogs_token"_s));
+  EXPECT_FALSE(in.contains(u"NetworkProxy/proxy_password"_s));
+  EXPECT_EQ(1, in.value(u"TagTableSources/source"_s).toInt());
+
+}
+
+// An oversized file is not read.
+TEST_F(SettingsTransferTest, RejectsOversizedFile) {
+
+  const QString filename = dir_.filePath(u"large.ini"_s);
+  ASSERT_TRUE(SettingsTransfer::Export(filename).success);
+  {
+    QFile file(filename);
+    ASSERT_TRUE(file.open(QIODevice::Append));
+    const QByteArray line = QByteArray(1023, 'x') + '\n';
+    for (int i = 0; i < 17 * 1024; ++i) file.write(line);
+  }
+  QString version;
+  QString error;
+  EXPECT_FALSE(SettingsTransfer::CheckExportFile(filename, &version, &error));
+  EXPECT_FALSE(SettingsTransfer::Import(filename).success);
 
 }

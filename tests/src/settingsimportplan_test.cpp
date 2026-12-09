@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -48,6 +49,16 @@ QStringList ChangeIds(const QList<SettingsTransfer::ConnectionChange> &changes) 
     ids << change.id;
   }
   return ids;
+}
+
+// The confirmation dialog shows server addresses without a user name, password or token in them.
+TEST(SettingsImportPlanTest, ValueTextRedactsUrls) {
+
+  const QString text = SettingsTransfer::SettingValueText(QVariant(u"https://user:dummy-secret@music.example.org/rest?t=dummy-token"_s));
+  EXPECT_FALSE(text.contains(u"dummy-secret"_s));
+  EXPECT_FALSE(text.contains(u"dummy-token"_s));
+  EXPECT_TRUE(text.contains(u"music.example.org"_s));
+
 }
 
 }  // namespace
@@ -98,7 +109,7 @@ TEST(SettingsImportPlanTest, ConnectionKeys) {
 TEST(SettingsImportPlanTest, RefusesUnknownGroups) {
 
   const QVariantMap current { { u"Appearance/player_layout"_s, 2 } };
-  const QVariantMap imported { { u"AkousmaSettingsExport/application"_s, u"Akousma"_s },
+  const QVariantMap imported { { u"StrawberrytagSettingsExport/application"_s, u"Strawberrytag"_s },
                                { u"Appearance/player_layout"_s, u"1"_s },
                                { u"Evil/url"_s, u"https://evil.example/"_s },
                                { u"Evil/other"_s, 1 },

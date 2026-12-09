@@ -113,7 +113,7 @@ class SettingsDialog : public QDialog {
 
   void OpenAtPage(const Page page);
 
-  // Akousma: a page asks to restart Akousma (settings import or reset).
+  // Strawberrytag: a page asks to restart Strawberrytag (settings import or reset).
   void RequestRestart() { Q_EMIT RestartRequested(); }
 
  protected:

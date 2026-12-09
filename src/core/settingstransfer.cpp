@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -43,6 +44,8 @@
 #include "settingstransfer.h"
 #include "core/logging.h"
 #include "core/settings.h"
+#include "core/standardpaths.h"
+#include "utilities/strutils.h"
 #include "import/playerimporter.h"
 
 using namespace Qt::Literals::StringLiterals;
@@ -50,13 +53,16 @@ using namespace Qt::Literals::StringLiterals;
 namespace {
 
 // Header of an export file.
-constexpr char kExportGroup[] = "AkousmaSettingsExport";
+constexpr char kExportGroup[] = "StrawberrytagSettingsExport";
 constexpr char kExportApplication[] = "application";
 constexpr char kExportVersion[] = "version";
 constexpr char kExportBasedOn[] = "based_on";
 constexpr char kExportDate[] = "exported";
 constexpr char kExportFormat[] = "format";
 constexpr int kExportFormatVersion = 1;
+
+// The largest file an import reads, an export of all settings is far smaller.
+constexpr qint64 kMaxImportFileSize = 16LL * 1024LL * 1024LL;
 
 // The pending reset or import, in a file next to the collection database: the settings themselves are what is reset or replaced.
 constexpr char kPendingFile[] = "/pending-settings-change.ini";
@@ -74,7 +80,7 @@ bool IsInstallationState(const QString &key) {
   return key.startsWith(QLatin1String(kImportSettingsGroup));
 }
 
-// The settings groups an import may write: the groups Akousma itself uses (the kSettingsGroup constants and the groups of the services,
+// The settings groups an import may write: the groups Strawberrytag itself uses (the kSettingsGroup constants and the groups of the services,
 // providers, dialogs and widgets). A group that isn't here is refused, a new group has to be added here to be imported.
 // Not here: the export header, Credentials (secrets, never exported) and Import (this installation's import state).
 const QSet<QString> &KnownSettingsGroups() {
@@ -122,6 +128,11 @@ const QSet<QString> &KnownSettingsGroups() {
                                                       << u"Scrobbler"_s
                                                       << u"Seekbar"_s
                                                       << u"SerializedSmartPlaylists"_s
+                                                      << u"SmartPlaylists"_s
+                                                      << u"TagTableActions"_s
+                                                      << u"TagTableConverter"_s
+                                                      << u"TagTableEditor"_s
+                                                      << u"TagTableSources"_s
                                                       << u"SettingsDialog"_s
                                                       << u"SomaFM"_s
                                                       << u"Spotify"_s
@@ -136,7 +147,7 @@ const QSet<QString> &KnownSettingsGroups() {
 // The saved groupings of a collection view: SavedGroupingManager::GetSavedGroupingsSettingsGroup(), SavedGroupings_<view's group>.
 constexpr char kSavedGroupingsPrefix[] = "SavedGroupings_";
 
-// Settings that decide where Akousma sends the saved passwords, tokens and logins, as whom, or how: the server addresses, the user
+// Settings that decide where Strawberrytag sends the saved passwords, tokens and logins, as whom, or how: the server addresses, the user
 // names, the authentication method, the certificate checks, the OAuth client and API credential choice and the credentials backend.
 // An import changes them only when the user accepts each change.
 // Keys renamed by SettingsMigration are listed with both spellings: a file exported before the rename is imported with the old
@@ -147,6 +158,8 @@ const QSet<QString> &ConnectionSettingKeys() {
                                                     << u"Jellyfin/verify_certificate"_s
                                                     << u"Jellyfin/verifycertificate"_s
                                                     << u"Jellyfin/http_url_accepted"_s
+                                                    << u"Jellyfin/favorites_url"_s
+                                                    << u"Jellyfin/favorites_username"_s
                                                     << u"Subsonic/url"_s
                                                     << u"Subsonic/username"_s
                                                     << u"Subsonic/verify_certificate"_s
@@ -158,6 +171,7 @@ const QSet<QString> &ConnectionSettingKeys() {
                                                     << u"Plex/server_machine_identifier"_s
                                                     << u"Plex/verify_certificate"_s
                                                     << u"Plex/verifycertificate"_s
+                                                    << u"Plex/client_id"_s
                                                     << u"Tidal/oauth"_s
                                                     << u"Tidal/username"_s
                                                     << u"Tidal/client_id"_s
@@ -210,22 +224,33 @@ QString SettingsTransfer::DefaultExportFileName() {
 
   QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
   if (dir.isEmpty() || !QDir(dir).exists()) dir = QDir::homePath();
-  return dir + u"/akousma-settings-"_s + QDateTime::currentDateTime().toString(u"yyyyMMdd-HHmmss"_s) + u".ini"_s;
+  return dir + u"/strawberrytag-settings-"_s + QDateTime::currentDateTime().toString(u"yyyyMMdd-HHmmss"_s) + u".ini"_s;
 
 }
 
 QString SettingsTransfer::PendingFileName() {
-  return PlayerImporter::AkousmaDataDir() + QLatin1String(kPendingFile);
+  return PlayerImporter::TargetDataDir() + QLatin1String(kPendingFile);
 }
 
 QString SettingsTransfer::NewBackupDir() {
 
-  const QString base = PlayerImporter::AkousmaDataDir() + u"/settings-backup-"_s + QDateTime::currentDateTime().toString(u"yyyyMMdd-HHmmss"_s);
+  const QString base = PlayerImporter::TargetDataDir() + u"/settings-backup-"_s + QDateTime::currentDateTime().toString(u"yyyyMMdd-HHmmss"_s);
   QString dir = base;
   for (int i = 2; QFileInfo::exists(dir); ++i) {
     dir = base + u'-' + QString::number(i);
   }
   return dir;
+
+}
+
+bool SettingsTransfer::ChangeAllowed(QString *error) {
+
+  if (StandardPaths::IsPortable()) return true;
+
+  if (error) {
+    *error = tr("Importing and resetting all settings only works in a portable copy of Strawberrytag, with a folder named \"%1\" next to the program. An installed Strawberrytag uses the same settings as Strawberry. Exporting the settings works everywhere.").arg(QLatin1String(StandardPaths::kPortableDirectoryName));
+  }
+  return false;
 
 }
 
@@ -348,6 +373,8 @@ QString SettingsTransfer::SettingValueText(const QVariant &value) {
     return tr("(%1 value)").arg(QString::fromLatin1(value.typeName()));
   }
   if (text.isEmpty()) return tr("(empty)");
+  // A server address can contain a user name and password or a token in its query: shown without them, the change is still tied to the whole value.
+  text = Utilities::RedactUrls(text);
   constexpr qsizetype kMaxLength = 120;
   if (text.length() > kMaxLength) text = text.left(kMaxLength) + QChar(0x2026);
   return text;
@@ -386,7 +413,7 @@ SettingsTransfer::Result SettingsTransfer::Export(const QString &filename) {
   Settings s;
   QSettings out(filename, QSettings::IniFormat);
   out.beginGroup(QLatin1String(kExportGroup));
-  out.setValue(QLatin1String(kExportApplication), u"Akousma"_s);
+  out.setValue(QLatin1String(kExportApplication), u"Strawberrytag"_s);
   out.setValue(QLatin1String(kExportVersion), QLatin1String(STRAWBERRY_VERSION_DISPLAY));
   out.setValue(QLatin1String(kExportBasedOn), u"Strawberry %1"_s.arg(QLatin1String(STRAWBERRY_VERSION_DISPLAY)));
   out.setValue(QLatin1String(kExportDate), QDateTime::currentDateTime().toString(Qt::ISODate));
@@ -423,6 +450,10 @@ bool SettingsTransfer::CheckExportFile(const QString &filename, QString *version
     *error = tr("%1 does not exist.").arg(QDir::toNativeSeparators(filename));
     return false;
   }
+  if (QFileInfo(filename).size() > kMaxImportFileSize) {
+    *error = tr("%1 is too large for a settings export.").arg(QDir::toNativeSeparators(filename));
+    return false;
+  }
 
   QSettings in(filename, QSettings::IniFormat);
   if (in.status() != QSettings::NoError) {
@@ -435,12 +466,12 @@ bool SettingsTransfer::CheckExportFile(const QString &filename, QString *version
   if (version) *version = in.value(QLatin1String(kExportVersion)).toString();
   in.endGroup();
 
-  if (application != "Akousma"_L1) {
-    *error = tr("%1 is not an Akousma settings export.").arg(QDir::toNativeSeparators(filename));
+  if (application != "Strawberrytag"_L1) {
+    *error = tr("%1 is not a Strawberrytag settings export.").arg(QDir::toNativeSeparators(filename));
     return false;
   }
   if (format < 1 || format > kExportFormatVersion) {
-    *error = tr("%1 was exported by a newer Akousma, it can't be imported.").arg(QDir::toNativeSeparators(filename));
+    *error = tr("%1 was exported by a newer Strawberrytag, it can't be imported.").arg(QDir::toNativeSeparators(filename));
     return false;
   }
 
@@ -451,6 +482,7 @@ bool SettingsTransfer::CheckExportFile(const QString &filename, QString *version
 SettingsTransfer::Result SettingsTransfer::Import(const QString &filename, const QStringList &accepted_connection_changes) {
 
   Result result;
+  if (!ChangeAllowed(&result.error)) return result;
   if (!CheckExportFile(filename, &result.version, &result.error)) return result;
 
   result.backup_dir = NewBackupDir();
@@ -497,6 +529,7 @@ SettingsTransfer::Result SettingsTransfer::Import(const QString &filename, const
 SettingsTransfer::Result SettingsTransfer::Reset() {
 
   Result result;
+  if (!ChangeAllowed(&result.error)) return result;
 
   result.backup_dir = NewBackupDir();
   if (!PlayerImporter::BackupSettings(result.backup_dir, &result.error)) return result;
@@ -558,6 +591,9 @@ SettingsTransfer::Action SettingsTransfer::PendingAction(QString *filename, QStr
 
 bool SettingsTransfer::RunPendingAction() {
 
+  // An installed Strawberrytag never changes the settings it shares with Strawberry, and leaves the files in the shared data directory alone.
+  if (!ChangeAllowed()) return false;
+
   QString filename;
   QStringList accepted_connection_changes;
   const Action action = PendingAction(&filename, &accepted_connection_changes);
@@ -576,7 +612,7 @@ bool SettingsTransfer::RunPendingAction() {
       text += u"\n\n"_s + tr("These connection settings were not imported, the current ones were kept: %1").arg(result.held_back.join(u", "_s));
     }
     if (!result.refused.isEmpty()) {
-      text += u"\n\n"_s + tr("These parts of the file are unknown to this version of Akousma and were not imported: %1").arg(result.refused.join(u", "_s));
+      text += u"\n\n"_s + tr("These parts of the file are unknown to this version of Strawberrytag and were not imported: %1").arg(result.refused.join(u", "_s));
     }
     QMessageBox::information(nullptr, title, text + u"\n\n"_s + tr("The previous settings were backed up to %1.").arg(QDir::toNativeSeparators(result.backup_dir)));
   }
@@ -590,21 +626,21 @@ bool SettingsTransfer::RunPendingAction() {
 
 bool SettingsTransfer::AskRestart(QWidget *parent, const QString &title, const QString &text) {
 
-  QMessageBox box(QMessageBox::Question, title, text + u"\n\n"_s + tr("Akousma has to restart for this. Restart Akousma now?"), QMessageBox::NoButton, parent);
+  QMessageBox box(QMessageBox::Question, title, text + u"\n\n"_s + tr("Strawberrytag has to restart for this. Restart Strawberrytag now?"), QMessageBox::NoButton, parent);
   QPushButton *button_restart = box.addButton(tr("&Restart now"), QMessageBox::AcceptRole);
   box.addButton(tr("&Later"), QMessageBox::RejectRole);
   box.setDefaultButton(button_restart);
   box.exec();
   if (box.clickedButton() == button_restart) return true;
 
-  QMessageBox::information(parent, title, tr("This is done the next time Akousma starts."));
+  QMessageBox::information(parent, title, tr("This is done the next time Strawberrytag starts."));
   return false;
 
 }
 
 void SettingsTransfer::ExportWithDialog(QWidget *parent) {
 
-  const QString filename = QFileDialog::getSaveFileName(parent, tr("Export settings"), DefaultExportFileName(), tr("Akousma settings (*.ini)"));
+  const QString filename = QFileDialog::getSaveFileName(parent, tr("Export settings"), DefaultExportFileName(), tr("Strawberrytag settings (*.ini)"));
   if (filename.isEmpty()) return;
 
   const Result result = Export(filename);
@@ -620,7 +656,12 @@ void SettingsTransfer::ExportWithDialog(QWidget *parent) {
 bool SettingsTransfer::ImportWithDialog(QWidget *parent) {
 
   const QString title = tr("Import settings");
-  const QString filename = QFileDialog::getOpenFileName(parent, title, QFileInfo(DefaultExportFileName()).absolutePath(), tr("Akousma settings (*.ini)"));
+  QString allowed_error;
+  if (!ChangeAllowed(&allowed_error)) {
+    QMessageBox::information(parent, title, allowed_error);
+    return false;
+  }
+  const QString filename = QFileDialog::getOpenFileName(parent, title, QFileInfo(DefaultExportFileName()).absolutePath(), tr("Strawberrytag settings (*.ini)"));
   if (filename.isEmpty()) return false;
 
   QString version;
@@ -638,17 +679,17 @@ bool SettingsTransfer::ImportWithDialog(QWidget *parent) {
     plan = PlanImport(SettingsValues(s), SettingsValues(in));
   }
 
-  QString text = tr("Replace the current settings with the settings in %1 (exported from Akousma %2)?").arg(QDir::toNativeSeparators(filename), version) + u"\n\n"_s +
+  QString text = tr("Replace the current settings with the settings in %1 (exported from Strawberrytag %2)?").arg(QDir::toNativeSeparators(filename), version) + u"\n\n"_s +
                  tr("The current settings are backed up first. The collection, playlists, album covers and saved passwords are not changed.");
   if (!plan.refused_groups.isEmpty()) {
-    text += u"\n\n"_s + tr("These parts of the file are unknown to this version of Akousma and are not imported: %1").arg(plan.refused_groups.join(u", "_s));
+    text += u"\n\n"_s + tr("These parts of the file are unknown to this version of Strawberrytag and are not imported: %1").arg(plan.refused_groups.join(u", "_s));
   }
   if (QMessageBox::question(parent, title, text, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return false;
 
   // Connection settings: the saved passwords and logins would be sent to what the file says, the user has to see and accept the changes.
   QStringList accepted_connection_changes;
   if (!plan.connection_changes.isEmpty()) {
-    QMessageBox box(QMessageBox::Warning, title, tr("The file changes how Akousma connects to servers and logs in."), QMessageBox::NoButton, parent);
+    QMessageBox box(QMessageBox::Warning, title, tr("The file changes how Strawberrytag connects to servers and logs in."), QMessageBox::NoButton, parent);
     box.setInformativeText(tr("Your saved passwords and logins would be sent to the servers in the file. Only import these changes if you trust the file and know the servers:") + u"\n\n"_s +
                            ConnectionChangesText(plan.connection_changes) + u"\n\n"_s +
                            tr("If you keep your connection settings, everything else in the file is imported."));
@@ -669,15 +710,20 @@ bool SettingsTransfer::ImportWithDialog(QWidget *parent) {
   }
 
   SetPendingAction(Action::Import, filename, accepted_connection_changes);
-  return AskRestart(parent, title, tr("The settings are imported when Akousma starts again."));
+  return AskRestart(parent, title, tr("The settings are imported when Strawberrytag starts again."));
 
 }
 
 bool SettingsTransfer::ResetWithDialog(QWidget *parent) {
 
   const QString title = tr("Reset all settings");
+  QString allowed_error;
+  if (!ChangeAllowed(&allowed_error)) {
+    QMessageBox::information(parent, title, allowed_error);
+    return false;
+  }
   QMessageBox box(QMessageBox::Warning, title, tr("Reset all settings to the defaults?"), QMessageBox::Yes | QMessageBox::No, parent);
-  box.setInformativeText(tr("All settings, including the layout, are set back to Akousma's defaults. The current settings are backed up first.") + u"\n\n"_s +
+  box.setInformativeText(tr("All settings, including the layout, are set back to Strawberrytag's defaults. The current settings are backed up first.") + u"\n\n"_s +
                          tr("The collection, playlists, smart playlists, album covers and saved passwords and logins are not changed."));
   box.setDefaultButton(QMessageBox::No);
   QCheckBox *checkbox_export = new QCheckBox(tr("Export my current settings first"), &box);
@@ -687,7 +733,7 @@ bool SettingsTransfer::ResetWithDialog(QWidget *parent) {
 
   if (checkbox_export->isChecked()) {
     // Cancelling the export cancels the reset.
-    const QString filename = QFileDialog::getSaveFileName(parent, tr("Export settings"), DefaultExportFileName(), tr("Akousma settings (*.ini)"));
+    const QString filename = QFileDialog::getSaveFileName(parent, tr("Export settings"), DefaultExportFileName(), tr("Strawberrytag settings (*.ini)"));
     if (filename.isEmpty()) return false;
     const Result result = Export(filename);
     if (!result.success) {
@@ -698,6 +744,6 @@ bool SettingsTransfer::ResetWithDialog(QWidget *parent) {
   }
 
   SetPendingAction(Action::Reset);
-  return AskRestart(parent, title, tr("The settings are reset when Akousma starts again."));
+  return AskRestart(parent, title, tr("The settings are reset when Strawberrytag starts again."));
 
 }

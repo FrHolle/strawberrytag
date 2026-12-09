@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -32,9 +33,9 @@
 class QSettings;
 class QSqlDatabase;
 
-// Imports the settings, the collection database and the album cover caches of Strawberry or Clementine into Akousma.
-// The import replaces Akousma's settings and collection, so it only runs while Akousma has no database connections open: at startup, before the Application is created.
-// Existing Akousma settings and the collection database are backed up first.
+// Imports the settings, the collection database and the album cover caches of Strawberry or Clementine into Strawberrytag.
+// The import replaces Strawberrytag's settings and collection, so it only runs while Strawberrytag has no database connections open: at startup, before the Application is created.
+// Existing Strawberrytag settings and the collection database are backed up first.
 class PlayerImporter {
   Q_DECLARE_TR_FUNCTIONS(PlayerImporter)
 
@@ -97,17 +98,17 @@ class PlayerImporter {
   static Items ItemsFromString(const QString &items, bool *ok = nullptr);
   static QString ItemsToString(const Items items);
 
-  // Where Akousma keeps its collection database and album covers.
-  static QString AkousmaDataDir();
-  static QString AkousmaDatabaseFile();
+  // Where Strawberrytag keeps its collection database and album covers.
+  static QString TargetDataDir();
+  static QString TargetDatabaseFile();
 
-  // Whether Akousma has settings or a collection already, the first start prompt is only shown when it has neither.
-  static bool AkousmaHasData();
+  // Whether Strawberrytag has settings or a collection already, the first start prompt is only shown when it has neither.
+  static bool TargetHasData();
 
   // Runs the import, see the class comment for when this is safe.
   static Result Import(const Installation &installation, const Items items);
 
-  // An import chosen in the running application, done the next time Akousma starts.
+  // An import chosen in the running application, done the next time Strawberrytag starts.
   static void SetPendingImport(const Installation &installation, const Items items);
   static std::optional<Installation> TakePendingImport(Items *items);
 
@@ -121,14 +122,29 @@ class PlayerImporter {
   // Whether a settings key holds a password, a login token or another secret, these are never imported.
   static bool IsSecretSettingKey(const QString &key);
 
-  // Copies Akousma's settings (the settings file where there is one, and all values as settings.ini) to backup_dir.
+  // An installed Strawberrytag uses the same settings and collection as Strawberry, an import into it would copy them onto themselves or replace the shared collection.
+  // The import is only done in a portable copy (StandardPaths::IsPortable()), error says why not.
+  static bool ImportAllowed(QString *error = nullptr);
+
+  // Whether a source path of installation is the same file or directory as a target path, or one is inside the other, compared by their canonical paths.
+  // The import is refused then, nothing is overwritten.
+  static bool SourceOverlapsTarget(const Installation &installation, QString *error = nullptr);
+  static bool SameOrNestedPath(const QString &path1, const QString &path2);
+
+  // The settings file, data, database and cache paths the import writes to.
+  static QStringList TargetPaths();
+
+  // Starts Strawberrytag again with --restarted, the AppImage file instead of the executable inside its mount.
+  static bool StartAgain();
+
+  // Copies Strawberrytag's settings (the settings file where there is one, and all values as settings.ini) to backup_dir.
   static bool BackupSettings(const QString &backup_dir, QString *error);
 
   // The first start prompt is shown once.
   static bool FirstRunPromptDone();
   static void SetFirstRunPromptDone();
 
-  // Set when Akousma should start again after it exits, to run a pending import.
+  // Set when Strawberrytag should start again after it exits, to run a pending import.
   static void SetRestartRequested(const bool restart);
   static bool RestartRequested();
 
@@ -155,7 +171,7 @@ class PlayerImporter {
   static QString ClementineLanguage(const QString &language);
   static bool ReplaceDatabaseFile(const QString &new_file, Result *result);
   static int RewriteCoverUrls(QSqlDatabase &db, const QString &old_dir, const QString &new_dir, Result *result);
-  static int CopyDirectory(const QString &source, const QString &destination, QString *error);
+  static int CopyDirectory(const QString &source, const QString &destination, QString *error, int *skipped = nullptr);
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(PlayerImporter::Items)

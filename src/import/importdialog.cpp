@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -55,7 +56,7 @@ ImportDialog::ImportDialog(const Mode mode, QWidget *parent)
       restart_now_(false) {
 
   setWindowTitle(tr("Import from Strawberry / Clementine"));
-  setWindowIcon(IconLoader::Load(u"akousma"_s));
+  setWindowIcon(IconLoader::Load(u"strawberry"_s));
   setMinimumWidth(560);
 
   QVBoxLayout *layout = new QVBoxLayout(this);
@@ -63,10 +64,10 @@ ImportDialog::ImportDialog(const Mode mode, QWidget *parent)
   QLabel *label_intro = new QLabel(this);
   label_intro->setWordWrap(true);
   if (mode_ == Mode::FirstRun) {
-    label_intro->setText(tr("Welcome to Akousma. Akousma found the settings and music collection of another music player on this computer. Do you want to import them?"));
+    label_intro->setText(tr("Welcome to this portable copy of Strawberrytag. It found the settings and music collection of an installed music player on this computer. Do you want to import them into the portable copy?"));
   }
   else {
-    label_intro->setText(tr("Akousma can copy the settings, the music collection and the album covers of Strawberry or Clementine on this computer."));
+    label_intro->setText(tr("This portable copy of Strawberrytag can copy the settings, the music collection and the album covers of an installed Strawberry, Strawberrytag or Clementine on this computer into its portable folder. Passwords and logins are not copied."));
   }
   layout->addWidget(label_intro);
 
@@ -114,11 +115,11 @@ ImportDialog::ImportDialog(const Mode mode, QWidget *parent)
     button_import_->setEnabled(false);
   }
 
-  if (PlayerImporter::AkousmaHasData()) {
-    label_warning_->setText(tr("The selected parts replace Akousma's current settings and collection. They are backed up to %1 first.").arg(QDir::toNativeSeparators(PlayerImporter::AkousmaDataDir() + u"/import-backup-*"_s)));
+  if (PlayerImporter::TargetHasData()) {
+    label_warning_->setText(tr("The selected parts replace Strawberrytag's current settings and collection. They are backed up to %1 first.").arg(QDir::toNativeSeparators(PlayerImporter::TargetDataDir() + u"/import-backup-*"_s)));
   }
   if (mode_ == Mode::Running) {
-    const QString restart_text = tr("Akousma restarts to do the import.");
+    const QString restart_text = tr("Strawberrytag restarts to do the import.");
     label_warning_->setText(label_warning_->text().isEmpty() ? restart_text : label_warning_->text() + u' ' + restart_text);
   }
   label_warning_->setVisible(!label_warning_->text().isEmpty());
@@ -209,17 +210,24 @@ void ImportDialog::ImportClicked() {
   const PlayerImporter::Items items = SelectedItems();
   if (!installation || items == PlayerImporter::Item::None) return;
 
+  // Checked here as well as in the import: only into a portable copy, and never from this copy's own files.
+  QString error;
+  if (!PlayerImporter::ImportAllowed(&error) || PlayerImporter::SourceOverlapsTarget(*installation, &error)) {
+    QMessageBox::warning(this, windowTitle(), error);
+    return;
+  }
+
   if (mode_ == Mode::Running) {
-    // Akousma has the collection open while it runs, so the import is done when it starts again.
+    // Strawberrytag has the collection open while it runs, so the import is done when it starts again.
     PlayerImporter::SetPendingImport(*installation, items);
-    QMessageBox box(QMessageBox::Question, windowTitle(), tr("Akousma has to restart to import from %1. Restart Akousma now?").arg(installation->name), QMessageBox::NoButton, this);
+    QMessageBox box(QMessageBox::Question, windowTitle(), tr("Strawberrytag has to restart to import from %1. Restart Strawberrytag now?").arg(installation->name), QMessageBox::NoButton, this);
     QPushButton *button_restart = box.addButton(tr("&Restart now"), QMessageBox::AcceptRole);
     box.addButton(tr("&Later"), QMessageBox::RejectRole);
     box.setDefaultButton(button_restart);
     box.exec();
     restart_now_ = box.clickedButton() == button_restart;
     if (!restart_now_) {
-      QMessageBox::information(this, windowTitle(), tr("The import from %1 is done the next time Akousma starts.").arg(installation->name));
+      QMessageBox::information(this, windowTitle(), tr("The import from %1 is done the next time Strawberrytag starts.").arg(installation->name));
     }
     accept();
     return;
@@ -271,6 +279,9 @@ void ImportDialog::ShowResult(QWidget *parent, const PlayerImporter::Installatio
 }
 
 bool ImportDialog::ImportAtStartup(const CommandlineOptions &options, const bool first_start) {
+
+  // Only a portable copy imports, an installed Strawberrytag never offers it or runs a pending import.
+  if (!PlayerImporter::ImportAllowed()) return false;
 
   // An import chosen in the running application before it restarted.
   PlayerImporter::Items items;

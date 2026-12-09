@@ -80,8 +80,16 @@ BehaviourSettingsPage::BehaviourSettingsPage(SettingsDialog *dialog, QWidget *pa
     ui_->combobox_credentials_backend->addItem(CredentialsManager::BackendDisplayName(credentials_backend), static_cast<int>(credentials_backend));
   }
   QObject::connect(ui_->combobox_credentials_backend, &QComboBox::currentIndexChanged, this, &BehaviourSettingsPage::CredentialsBackendChanged);
-  // Export, import and reset of all settings. Import and reset are done when Akousma starts again.
+  // Export, import and reset of all settings. Import and reset are done when Strawberrytag starts again.
   QObject::connect(ui_->button_export_settings, &QPushButton::clicked, this, [this]() { SettingsTransfer::ExportWithDialog(this); });
+  // Import and reset only change the settings of a portable copy, an installed Strawberrytag uses the same settings as Strawberry.
+  QString settings_change_error;
+  if (!SettingsTransfer::ChangeAllowed(&settings_change_error)) {
+    ui_->button_import_settings->setEnabled(false);
+    ui_->button_reset_settings->setEnabled(false);
+    ui_->button_import_settings->setToolTip(settings_change_error);
+    ui_->button_reset_settings->setToolTip(settings_change_error);
+  }
   QObject::connect(ui_->button_import_settings, &QPushButton::clicked, this, [this]() {
     if (SettingsTransfer::ImportWithDialog(this)) this->dialog()->RequestRestart();
   });

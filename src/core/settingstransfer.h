@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -31,16 +32,16 @@
 class QSettings;
 class QWidget;
 
-// Export, import and reset of Akousma's settings.
+// Export, import and reset of Strawberrytag's settings.
 //
 // An export is an INI file (the same on every system, also where the settings are in the Windows registry) with a header group
-// [AkousmaSettingsExport] and all settings except passwords, login tokens and other secrets (PlayerImporter::IsSecretSettingKey).
+// [StrawberrytagSettingsExport] and all settings except passwords, login tokens and other secrets (PlayerImporter::IsSecretSettingKey).
 // Import and reset change only the settings: the collection database, playlists, album covers and saved passwords (keyring and the
 // secret setting keys) are kept; a reset also keeps the smart playlists (an import replaces them with the exported ones).
-// Both back up the current settings first. Akousma must not be running for them, so the running application only marks them as
+// Both back up the current settings first. Strawberrytag must not be running for them, so the running application only marks them as
 // pending and they are done at the next start, before anything reads the settings.
 //
-// An import only writes groups this version of Akousma knows (IsKnownSettingsGroup), the rest of the file is refused. Connection
+// An import only writes groups this version of Strawberrytag knows (IsKnownSettingsGroup), the rest of the file is refused. Connection
 // settings (server addresses, user names, proxy, certificate checks and other login settings, IsConnectionSettingKey) decide where the
 // saved passwords and logins are sent, so a file can't change them unless the user has seen and accepted each change: PlanImport()
 // lists the changes, the import dialog asks, and the accepted changes are passed to Import(). The others keep the current value.
@@ -59,7 +60,7 @@ class SettingsTransfer {
     int count = 0;           // Settings exported, imported or reset.
     int secrets = 0;         // Secret settings left out of an export, or kept by an import or reset.
     QString backup_dir;      // Where the settings were backed up before an import or reset.
-    QString version;         // The Akousma version an imported file was exported from.
+    QString version;         // The Strawberrytag version an imported file was exported from.
     QString error;
     QStringList held_back;   // Connection settings in an imported file that were not accepted, the current value was kept.
     QStringList refused;     // Groups in an imported file that this version doesn't know, not imported.
@@ -87,12 +88,16 @@ class SettingsTransfer {
 
   static QString DefaultExportFileName();
   static Result Export(const QString &filename);
-  // Whether filename is an Akousma settings export, version is the Akousma version it was exported from.
+  // Whether filename is a Strawberrytag settings export, version is the Strawberrytag version it was exported from.
   static bool CheckExportFile(const QString &filename, QString *version, QString *error);
   // Imports filename. accepted_connection_changes are the ConnectionChange::id values of the connection changes the user accepted,
   // the other connection settings in the file are held back.
   static Result Import(const QString &filename, const QStringList &accepted_connection_changes = QStringList());
   static Result Reset();
+
+  // Import and reset only change the settings of a portable copy (StandardPaths::IsPortable()): an installed Strawberrytag uses the
+  // same settings as Strawberry. Export works everywhere. error says why not.
+  static bool ChangeAllowed(QString *error = nullptr);
 
   // Decides what an import does, without changing anything. current are the current settings, imported the settings in the file
   // (both as from SettingsValues()), accepted_connection_changes as for Import().
@@ -118,12 +123,14 @@ class SettingsTransfer {
   // Asks whether to restart now for a change that needs a restart. Returns true when the user wants to restart now.
   static bool AskRestart(QWidget *parent, const QString &title, const QString &text);
 
+  // A setting value as shown in the dialog, URLs without their user info and query.
+  static QString SettingValueText(const QVariant &value);
+
  private:
   static QString PendingFileName();
   static QString NewBackupDir();
   static bool KeepOnReset(const QString &key);
   static QString ConnectionChangeId(const QString &key, const QVariant &imported);
-  static QString SettingValueText(const QVariant &value);
   static QString ConnectionChangesText(const QList<ConnectionChange> &changes);
 };
 

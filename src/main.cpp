@@ -196,8 +196,16 @@ int main(int argc, char *argv[]) {
     // Parse commandline options - need to do this before starting the full QApplication, so it works without an X server
     if (!options.Parse()) return 1;
     logging::SetLevels(options.log_levels());
+    // Imports and settings changes only go into a portable copy: an installed Strawberrytag uses the same settings and collection as Strawberry.
+    if (!options.import_from().isEmpty() || !options.import_settings().isEmpty() || options.reset_settings()) {
+      QString error;
+      if (!options.import_from().isEmpty() ? !PlayerImporter::ImportAllowed(&error) : !SettingsTransfer::ChangeAllowed(&error)) {
+        std::cerr << error.toLocal8Bit().constData() << std::endl;
+        return 1;
+      }
+    }
     if (!options.export_settings().isEmpty()) {
-      // Reading the settings is safe while Akousma runs.
+      // Reading the settings is safe while Strawberrytag runs.
       const SettingsTransfer::Result result = SettingsTransfer::Export(options.export_settings());
       if (!result.success) {
         std::cerr << result.error.toLocal8Bit().constData() << std::endl;
@@ -208,7 +216,7 @@ int main(int argc, char *argv[]) {
     }
     ScopedPtr<KDSingleApplication> single_app = make_unique<KDSingleApplication>(single_app_name, KDSingleApplication::Option::IncludeUsernameInSocketName);
     if (options.restarted()) {
-      // Akousma started itself again, for example to import from Strawberry or Clementine. Wait until the previous instance has exited.
+      // Strawberrytag started itself again, for example to import from Strawberry or Clementine. Wait until the previous instance has exited.
       QElapsedTimer timer;
       timer.start();
       while (!single_app->isPrimaryInstance() && timer.elapsed() < 30000) {
@@ -219,11 +227,11 @@ int main(int argc, char *argv[]) {
     }
     if (!single_app->isPrimaryInstance()) {
       if (!options.import_from().isEmpty()) {
-        qLog(Error) << "Akousma is already running, close it to import from" << options.import_from();
+        qLog(Error) << "Strawberrytag is already running, close it to import from" << options.import_from();
         return 1;
       }
       if (!options.import_settings().isEmpty() || options.reset_settings()) {
-        std::cerr << "Akousma is already running, close it to import or reset the settings." << std::endl;
+        std::cerr << "Strawberrytag is already running, close it to import or reset the settings." << std::endl;
         return 1;
       }
       if (options.is_empty()) {
@@ -243,12 +251,12 @@ int main(int argc, char *argv[]) {
       }
       std::cout << (options.reset_settings() ? QObject::tr("All settings were reset to the defaults.") : QObject::tr("%1 settings imported from %2.").arg(result.count).arg(options.import_settings())).toLocal8Bit().constData() << std::endl;
       // No one is asked here, so the connection settings in the file (server addresses, user names, proxy, certificate checks) are not
-      // imported: the saved passwords and logins would be sent to them. Importing in Akousma shows them and asks.
+      // imported: the saved passwords and logins would be sent to them. Importing in Strawberrytag shows them and asks.
       if (!result.held_back.isEmpty()) {
-        std::cout << QObject::tr("These connection settings were not imported, the current ones were kept: %1. Import the file in Akousma to review and accept them.").arg(result.held_back.join(u", "_s)).toLocal8Bit().constData() << std::endl;
+        std::cout << QObject::tr("These connection settings were not imported, the current ones were kept: %1. Import the file in Strawberrytag to review and accept them.").arg(result.held_back.join(u", "_s)).toLocal8Bit().constData() << std::endl;
       }
       if (!result.refused.isEmpty()) {
-        std::cout << QObject::tr("These parts of the file are unknown to this version of Akousma and were not imported: %1").arg(result.refused.join(u", "_s)).toLocal8Bit().constData() << std::endl;
+        std::cout << QObject::tr("These parts of the file are unknown to this version of Strawberrytag and were not imported: %1").arg(result.refused.join(u", "_s)).toLocal8Bit().constData() << std::endl;
       }
       std::cout << QObject::tr("The previous settings were backed up to %1.").arg(QDir::toNativeSeparators(result.backup_dir)).toLocal8Bit().constData() << std::endl;
       return 0;
@@ -314,8 +322,8 @@ int main(int argc, char *argv[]) {
   // A settings reset or import chosen in the running application before it restarted, done before anything reads the settings.
   SettingsTransfer::RunPendingAction();
 
-  // Whether this is the first start of Akousma, checked before anything writes settings.
-  const bool first_start = !PlayerImporter::AkousmaHasData();
+  // Whether this is the first start of Strawberrytag, checked before anything writes settings.
+  const bool first_start = !PlayerImporter::TargetHasData();
 
   if (QGuiApplication::platformName() != "wayland"_L1) {
     QGuiApplication::setWindowIcon(IconLoader::Load(u"strawberry"_s));
@@ -457,11 +465,11 @@ int main(int argc, char *argv[]) {
 
 #endif  // HAVE_TRANSLATIONS
 
-  // Import from Strawberry or Clementine: an import chosen before Akousma restarted, one requested with --import-from, or the offer on the first start.
+  // Import from Strawberry or Clementine: an import chosen before Strawberrytag restarted, one requested with --import-from, or the offer on the first start.
   // This has to be done before the collection database is opened.
   if (ImportDialog::ImportAtStartup(options, first_start)) {
     // Imported settings like the style and language are read before this, start again to use them.
-    QProcess::startDetached(QCoreApplication::applicationFilePath(), QStringList() << u"--restarted"_s);
+    PlayerImporter::StartAgain();
     return 0;
   }
 
@@ -529,7 +537,7 @@ int main(int argc, char *argv[]) {
 
   if (PlayerImporter::RestartRequested()) {
     // The import dialog asked to restart, the import is done at the start.
-    QProcess::startDetached(QCoreApplication::applicationFilePath(), QStringList() << u"--restarted"_s);
+    PlayerImporter::StartAgain();
   }
 
 #if defined(__MINGW32__) && !defined(HAVE_WINPTHREADS)

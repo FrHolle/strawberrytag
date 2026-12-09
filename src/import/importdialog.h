@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -40,7 +41,7 @@ class ImportDialog : public QDialog {
 
  public:
   enum class Mode {
-    Running,   // Opened from the menu: the import is stored and done when Akousma starts again.
+    Running,   // Opened from the menu: the import is stored and done when Strawberrytag starts again.
     Startup,   // Requested with --import-from: the import is done right away, before the collection is opened.
     FirstRun   // Offered on the first start: like Startup, but the user can skip it.
   };
@@ -51,14 +52,14 @@ class ImportDialog : public QDialog {
   void SelectPlayer(const PlayerImporter::Player player);
   void SelectItems(const PlayerImporter::Items items);
 
-  // After exec() in Running mode: whether the user wants Akousma to restart now for the import.
+  // After exec() in Running mode: whether the user wants Strawberrytag to restart now for the import.
   bool restart_now() const { return restart_now_; }
   // After exec() in Startup and FirstRun mode: what was imported.
   PlayerImporter::Items imported() const { return imported_; }
 
   // Called by main() at startup, before the Application is created.
   // Runs a pending import, an import requested with --import-from, or offers the import on the first start.
-  // Returns true when Akousma should restart, so imported settings like the style and language take effect.
+  // Returns true when Strawberrytag should restart, so imported settings like the style and language take effect.
   static bool ImportAtStartup(const CommandlineOptions &options, const bool first_start);
 
   // Shows the result of an import to the user.

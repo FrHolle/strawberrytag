@@ -1,19 +1,20 @@
 /*
- * Akousma
+ * Strawberry Music Player
+ * This file was part of Akousma.
  * Copyright 2026, Genki (genki_jp0) <genki_jp0@users.noreply.github.com>
  *
- * Akousma is free software: you can redistribute it and/or modify
+ * Strawberry is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * Akousma is distributed in the hope that it will be useful,
+ * Strawberry is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with Akousma.  If not, see <http://www.gnu.org/licenses/>.
+ * along with Strawberry.  If not, see <http://www.gnu.org/licenses/>.
  *
  */
 
@@ -37,6 +38,7 @@
 #include <QSqlRecord>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QProcess>
 #include <QUrlQuery>
 #include <QVariant>
 
@@ -57,7 +59,7 @@ using namespace Qt::Literals::StringLiterals;
 
 namespace {
 
-// Akousma's own bookkeeping for the import, kept out of the imported settings.
+// Strawberrytag's own bookkeeping for the import, kept out of the imported settings.
 constexpr char kSettingsGroup[] = "Import";
 constexpr char kPendingPlayer[] = "pending_player";
 constexpr char kPendingName[] = "pending_name";
@@ -65,21 +67,24 @@ constexpr char kPendingItems[] = "pending_items";
 constexpr char kFirstRunPromptDone[] = "first_run_prompt_done";
 constexpr char kLastImport[] = "last_import";
 
-constexpr char kConnectionName[] = "akousma_player_import";
+constexpr char kConnectionName[] = "strawberrytag_player_import";
 
-// Smart playlists: Strawberry's and Akousma's SmartPlaylistsModel::kSettingsGroup, and Clementine's LibraryModel::kSmartPlaylistsSettingsGroup.
+// The file name Database uses for the collection database.
+constexpr char kTargetDatabaseFileName[] = "strawberry.db";
+
+// Smart playlists: Strawberry's and Strawberrytag's SmartPlaylistsModel::kSettingsGroup, and Clementine's LibraryModel::kSmartPlaylistsSettingsGroup.
 // Both keep an array per songs table (only "songs" is used) with name, type and data, and "songs_version", the number of default smart playlist sets written.
 constexpr char kSmartPlaylistsGroup[] = "SerializedSmartPlaylists";
 constexpr char kClementineSmartPlaylistsGroup[] = "SerialisedSmartPlaylists";
 constexpr char kSmartPlaylistsArray[] = "songs";
 constexpr char kSmartPlaylistsVersion[] = "songs_version";
-// The number of default smart playlist sets in SmartPlaylistsModel::Init(). Writing it keeps Akousma from adding its own defaults next to the imported ones.
-constexpr int kAkousmaDefaultSmartPlaylistsVersion = 3;
+// The number of default smart playlist sets in SmartPlaylistsModel::Init(). Writing it keeps Strawberrytag from adding its own defaults next to the imported ones.
+constexpr int kDefaultSmartPlaylistsVersion = 3;
 
 // The group where the settings credentials backend (CredentialsBackendSettings) keeps passwords.
 constexpr char kCredentialsSettingsGroup[] = "Credentials";
 
-// Setting keys holding passwords, login tokens or API secrets in Strawberry and Akousma (the last part of the key).
+// Setting keys holding passwords, login tokens or API secrets in Strawberry and Strawberrytag (the last part of the key).
 // The services keep them in their settings group (Subsonic/password from before the credentials manager, Tidal/Spotify/Qobuz OAuth tokens, Plex tokens,
 // scrobbler session keys and user tokens, custom API secrets, the network proxy password).
 const QStringList &SecretSettingNames() {
@@ -115,9 +120,9 @@ const QStringList &StrawberryCoverDirNames() {
   return names;
 }
 
-// Clementine keeps the covers set by the user in one directory. They belong to collection songs, so they go to Akousma's collection cover cache.
+// Clementine keeps the covers set by the user in one directory. They belong to collection songs, so they go to Strawberrytag's collection cover cache.
 constexpr char kClementineCoverDir[] = "albumcovers";
-constexpr char kAkousmaCollectionCoverDir[] = "collectionalbumcovers";
+constexpr char kCollectionCoverDir[] = "collectionalbumcovers";
 
 Qt::CaseSensitivity PathCaseSensitivity() {
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
@@ -153,7 +158,7 @@ bool RewritePath(QString *path, const QString &old_dir, const QString &new_dir) 
 
 using PathPairs = QList<std::pair<QString, QString>>;
 
-// Points a path in a setting from the old application's directory to Akousma's, when the file is there after the import.
+// Points a path in a setting from the old application's directory to Strawberrytag's, when the file is there after the import.
 // Paths to files that were not imported keep pointing to the old location, where the file still is.
 bool RewriteSettingPath(QString *path, const QString &old_dir, const QString &new_dir) {
 
@@ -209,17 +214,58 @@ QVariant RewriteSettingValue(const QVariant &value, const PathPairs &dirs, bool 
 
 }
 
-QString SqlString(const QString &str) {
-  QString escaped = str;
-  escaped.replace(u'\'', u"''"_s);
-  return u'\'' + escaped + u'\'';
+// Quotes an SQL identifier, for table names read from a database.
+QString SqlIdentifier(const QString &identifier) {
+  QString escaped = identifier;
+  escaped.replace(u'"', u"\"\""_s);
+  return u'"' + escaped + u'"';
 }
 
+// The largest album cover file copied, a cover cache has no larger files.
+constexpr qint64 kMaxCoverFileSize = 64LL * 1024LL * 1024LL;
+
+// A path with symbolic links resolved, for the parts of the path that exist, so paths that are not created yet can be compared too.
+QString CanonicalPath(const QString &path) {
+
+  if (path.isEmpty()) return QString();
+
+  QFileInfo info(QDir::cleanPath(QDir::fromNativeSeparators(QFileInfo(path).absoluteFilePath())));
+  QStringList missing;
+  while (!info.exists()) {
+    const QString parent = info.absolutePath();
+    if (parent.isEmpty() || parent == info.absoluteFilePath()) break;
+    missing.prepend(info.fileName());
+    info = QFileInfo(parent);
+  }
+  QString canonical = info.exists() ? info.canonicalFilePath() : info.absoluteFilePath();
+  for (const QString &part : std::as_const(missing)) {
+    canonical += u'/' + part;
+  }
+  return QDir::cleanPath(canonical);
+
+}
+
+bool SamePath(const QString &path1, const QString &path2) {
+  return path1.compare(path2, PathCaseSensitivity()) == 0;
+}
+
+// Whether path is inside dir (not dir itself), compared by their canonical paths.
+bool PathInside(const QString &path, const QString &dir) {
+
+  const QString canonical_path = CanonicalPath(path);
+  QString canonical_dir = CanonicalPath(dir);
+  if (canonical_path.isEmpty() || canonical_dir.isEmpty()) return false;
+  if (!canonical_dir.endsWith(u'/')) canonical_dir += u'/';
+  return canonical_path.startsWith(canonical_dir, PathCaseSensitivity());
+
+}
+
+// The schema is a constant, the table name is quoted.
 QSet<QString> TableColumns(QSqlDatabase &db, const QString &schema, const QString &table) {
 
   QSet<QString> columns;
   QSqlQuery q(db);
-  if (q.exec(QStringLiteral("PRAGMA %1.table_info(%2)").arg(schema, table))) {
+  if (q.exec(QStringLiteral("PRAGMA %1.table_info(%2)").arg(schema, SqlIdentifier(table)))) {
     while (q.next()) {
       columns.insert(q.value(1).toString());
     }
@@ -231,7 +277,7 @@ QSet<QString> TableColumns(QSqlDatabase &db, const QString &schema, const QStrin
 int CountRows(QSqlDatabase &db, const QString &table) {
 
   QSqlQuery q(db);
-  if (q.exec(u"SELECT COUNT(*) FROM "_s + table) && q.next()) {
+  if (q.exec(u"SELECT COUNT(*) FROM "_s + SqlIdentifier(table)) && q.next()) {
     return q.value(0).toInt();
   }
   return 0;
@@ -242,8 +288,8 @@ QString QueryError(const QSqlQuery &q) {
   return q.lastError().text() + u" ("_s + q.lastQuery().left(200) + u')';
 }
 
-// Song columns from the Clementine songs table, as they map to Akousma's songs table.
-// Based on upstream Strawberry's dist/scripts/import-from-clementine.sh, with the NOT NULL defaults of Akousma's schema for values Clementine left empty.
+// Song columns from the Clementine songs table, as they map to Strawberrytag's songs table.
+// Based on upstream Strawberry's dist/scripts/import-from-clementine.sh, with the NOT NULL defaults of Strawberrytag's schema for values Clementine left empty.
 struct ColumnMapping {
   const char *destination;
   const char *source;
@@ -291,7 +337,7 @@ constexpr ColumnMapping kSongColumns[] = {
   { "bpm", "bpm", nullptr },
 };
 
-// Clementine's Song::FileType values differ from Akousma's (Strawberry's) Song::FileType.
+// Clementine's Song::FileType values differ from Strawberrytag's (Strawberry's) Song::FileType.
 constexpr char kFileTypeExpression[] =
   "CASE %1.filetype "
   "WHEN 1 THEN 10 "   // ASF
@@ -330,7 +376,7 @@ void SongColumnExpressions(const QSet<QString> &source_columns, const QString &a
     }
   }
 
-  // Clementine stores the URL encoded as a blob in "filename", Akousma stores it as text in "url".
+  // Clementine stores the URL encoded as a blob in "filename", Strawberrytag stores it as text in "url".
   *destination << u"url"_s;
   *expressions << QStringLiteral("COALESCE(CAST(%1.filename AS TEXT), '')").arg(alias);
 
@@ -340,7 +386,7 @@ void SongColumnExpressions(const QSet<QString> &source_columns, const QString &a
 }
 
 // Clementine keeps paths in the cover columns, and "(embedded)" and "(unset)" for embedded and removed covers.
-// Akousma keeps URLs, and the art_embedded and art_unset columns.
+// Strawberrytag keeps URLs, and the art_embedded and art_unset columns.
 int ConvertClementineCovers(QSqlDatabase &db, const QString &table, const QString &old_cover_dir, const QString &new_cover_dir, QStringList *errors) {
 
   struct Row {
@@ -404,8 +450,8 @@ enum class Conversion {
   None,
   Invert,             // Boolean with the opposite meaning.
   PercentToFraction,  // 0-100 to 0.0-1.0.
-  Language,           // Clementine language code to an Akousma translation.
-  MonoToChannels      // Clementine's mono playback to Akousma's channel count.
+  Language,           // Clementine language code to a Strawberrytag translation.
+  MonoToChannels      // Clementine's mono playback to Strawberrytag's channel count.
 };
 
 struct SettingMapping {
@@ -414,10 +460,10 @@ struct SettingMapping {
   QString group;
   QString key;
   Conversion conversion;
-  QVariant clementine_default;  // Clementine's default, written when Clementine has no value and its default differs from Akousma's.
+  QVariant clementine_default;  // Clementine's default, written when Clementine has no value and its default differs from Strawberrytag's.
 };
 
-// Clementine settings with an equivalent in Akousma, from Clementine's settings pages and the classes reading them.
+// Clementine settings with an equivalent in Strawberrytag, from Clementine's settings pages and the classes reading them.
 // Groups and keys not listed here have no equivalent, or a different format (see CHANGES.txt).
 QList<SettingMapping> ClementineSettingMappings() {
 
@@ -492,7 +538,7 @@ QList<SettingMapping> ClementineSettingMappings() {
   m << SettingMapping { u"LibraryBackend"_s, u"save_ratings_in_file"_s, u"Collection"_s, u"save_ratings"_s, Conversion::None, {} };
   m << SettingMapping { u"LibraryBackend"_s, u"save_statistics_in_file"_s, u"Collection"_s, u"save_playcounts"_s, Conversion::None, {} };
 
-  // Global shortcuts: the same IDs, except for the Last.fm ones which are for any scrobbler in Akousma.
+  // Global shortcuts: the same IDs, except for the Last.fm ones which are for any scrobbler in Strawberrytag.
   for (const QString &id : std::initializer_list<QString> {u"play"_s, u"pause"_s, u"play_pause"_s, u"stop"_s, u"stop_after"_s, u"next_track"_s, u"prev_track"_s, u"inc_volume"_s, u"dec_volume"_s, u"mute"_s, u"seek_forward"_s, u"seek_backward"_s, u"show_hide"_s, u"show_osd"_s, u"toggle_pretty_osd"_s, u"shuffle_mode"_s, u"repeat_mode"_s}) {
     m << SettingMapping { u"Shortcuts"_s, id, u"GlobalShortcuts"_s, id, Conversion::None, {} };
   }
@@ -570,34 +616,130 @@ QString PlayerImporter::ItemsToString(const Items items) {
 
 bool PlayerImporter::IsSecretSettingKey(const QString &key) {
 
-  if (key.startsWith(QLatin1String(kCredentialsSettingsGroup) + u'/')) return true;
-  const QString name = key.mid(key.lastIndexOf(u'/') + 1);
-  return SecretSettingNames().contains(name, Qt::CaseInsensitive);
+  if (key.startsWith(QLatin1String(kCredentialsSettingsGroup) + u'/', Qt::CaseInsensitive)) return true;
+  const QString name = key.mid(key.lastIndexOf(u'/') + 1).toLower();
+  if (SecretSettingNames().contains(name, Qt::CaseInsensitive)) return true;
+  // Also names like "discogs_token" (Strawberrytag's Discogs token before it moved to the keyring), "proxy_password" or "oauth_secret".
+  // The token type and the API credential choices are not secrets.
+  if (name == "token_type"_L1 || name.startsWith("use_"_L1)) return false;
+  for (const QLatin1String part : {"password"_L1, "passwd"_L1, "token"_L1, "secret"_L1, "session_key"_L1, "api_key"_L1, "apikey"_L1, "private_key"_L1, "cookie"_L1}) {
+    if (name.contains(part)) return true;
+  }
+  return false;
 
 }
 
-QString PlayerImporter::AkousmaDataDir() {
+bool PlayerImporter::ImportAllowed(QString *error) {
+
+  if (StandardPaths::IsPortable()) return true;
+
+  if (error) {
+    *error = tr("Importing from Strawberry or Clementine only works in a portable copy of Strawberrytag, with a folder named \"%1\" next to the program. An installed Strawberrytag uses the same settings and collection as Strawberry.").arg(QLatin1String(StandardPaths::kPortableDirectoryName));
+  }
+  return false;
+
+}
+
+bool PlayerImporter::SameOrNestedPath(const QString &path1, const QString &path2) {
+
+  const QString canonical1 = CanonicalPath(path1);
+  const QString canonical2 = CanonicalPath(path2);
+  if (canonical1.isEmpty() || canonical2.isEmpty()) return false;
+  return SamePath(canonical1, canonical2) || PathInside(canonical1, canonical2) || PathInside(canonical2, canonical1);
+
+}
+
+QStringList PlayerImporter::TargetPaths() {
+
+  QStringList paths;
+  Settings s;
+  // On Windows the native format is the registry, SourceOverlapsTarget() compares the registry keys.
+  bool settings_in_file = true;
+#ifdef Q_OS_WIN
+  settings_in_file = s.format() != QSettings::NativeFormat;
+#endif
+  if (settings_in_file) {
+    paths << s.fileName() << QFileInfo(s.fileName()).absolutePath();
+  }
+  paths << TargetDataDir() << QFileInfo(TargetDatabaseFile()).absolutePath() << TargetDatabaseFile() << StandardPaths::WritableLocation(StandardPaths::StandardLocation::CacheLocation);
+  if (StandardPaths::IsPortable()) paths << StandardPaths::PortableDirectory();
+  paths.removeAll(QString());
+  paths.removeDuplicates();
+  return paths;
+
+}
+
+bool PlayerImporter::SourceOverlapsTarget(const Installation &installation, QString *error) {
+
+  // Settings in the Windows registry: the same key as the target's settings.
+  if (installation.settings_file.isEmpty() && !installation.settings_org.isEmpty()) {
+    const QSettings source(QSettings::NativeFormat, QSettings::UserScope, installation.settings_org, installation.settings_app);
+    const Settings target;
+    if (target.format() == QSettings::NativeFormat && source.fileName().compare(target.fileName(), Qt::CaseInsensitive) == 0) {
+      if (error) *error = tr("The settings of %1 are the settings of this Strawberrytag (%2), nothing was imported.").arg(installation.name, QDir::toNativeSeparators(source.fileName()));
+      return true;
+    }
+  }
+
+  QStringList source_paths = QStringList() << installation.settings_file << installation.config_dir << installation.data_dir << installation.cache_dir << installation.database_file << installation.cover_dirs;
+  if (!installation.data_dir.isEmpty()) source_paths << installation.data_dir.toLower();
+  source_paths.removeAll(QString());
+  source_paths.removeDuplicates();
+
+  const QStringList target_paths = TargetPaths();
+  for (const QString &source_path : std::as_const(source_paths)) {
+    for (const QString &target_path : target_paths) {
+      if (SameOrNestedPath(source_path, target_path)) {
+        if (error) *error = tr("%1 reads from %2, which is or contains this Strawberrytag's %3, nothing was imported.").arg(installation.name, QDir::toNativeSeparators(source_path), QDir::toNativeSeparators(target_path));
+        return true;
+      }
+    }
+  }
+
+  return false;
+
+}
+
+bool PlayerImporter::StartAgain() {
+
+  // Inside an AppImage the executable is in a temporary mount which is gone when this process exits, the AppImage file itself is started.
+  QString program = QCoreApplication::applicationFilePath();
+  const QString appimage = qEnvironmentVariable("APPIMAGE");
+  if (!appimage.isEmpty() && QFileInfo(appimage).isFile()) {
+    program = appimage;
+  }
+  return QProcess::startDetached(program, QStringList() << u"--restarted"_s);
+
+}
+
+QString PlayerImporter::TargetDataDir() {
   return StandardPaths::WritableLocation(StandardPaths::StandardLocation::AppLocalDataLocation);
 }
 
-QString PlayerImporter::AkousmaDatabaseFile() {
-  // The same location Database uses.
-  return QDir::fromNativeSeparators(QDir::toNativeSeparators(AkousmaDataDir()).replace(u"Akousma"_s, u"akousma"_s)) + u"/akousma.db"_s;
+QString PlayerImporter::TargetDatabaseFile() {
+
+  // The same location Database uses: the portable directory as it is, otherwise the lower cased data directory.
+  QString directory = QDir::toNativeSeparators(TargetDataDir());
+  if (!StandardPaths::IsPortable()) {
+    directory.replace(u"Strawberry"_s, u"strawberry"_s);
+  }
+  return QDir::fromNativeSeparators(directory) + u'/' + QLatin1String(kTargetDatabaseFileName);
+
 }
 
-bool PlayerImporter::AkousmaHasData() {
+bool PlayerImporter::TargetHasData() {
 
   Settings s;
-  // Only Akousma's own settings count. With fallbacks, allKeys() also lists the keys of the fallback locations:
+  // Only Strawberrytag's own settings count. With fallbacks, allKeys() also lists the keys of the fallback locations:
   // on macOS the global preferences every account has (AppleLanguages, AppleLocale...), so the first start prompt was never shown there,
-  // on Linux a system wide akousma.conf in XDG_CONFIG_DIRS, and the organization defaults on every platform.
+  // on Linux a system wide strawberry.conf in XDG_CONFIG_DIRS, and the organization defaults on every platform.
   s.setFallbacksEnabled(false);
   const QStringList keys = s.allKeys();
   for (const QString &key : keys) {
     if (!key.startsWith(QLatin1String(kSettingsGroup) + u'/')) return true;
   }
 
-  return QFile::exists(AkousmaDatabaseFile());
+  return QFile::exists(TargetDatabaseFile());
 
 }
 
@@ -800,7 +942,7 @@ bool PlayerImporter::BackupSettings(const QString &backup_dir, QString *error) {
 
 bool PlayerImporter::BackupDatabase(const QString &backup_dir, QString *error) {
 
-  const QString database_file = AkousmaDatabaseFile();
+  const QString database_file = TargetDatabaseFile();
   if (!QFile::exists(database_file)) return true;
 
   if (!QDir().mkpath(backup_dir)) {
@@ -808,7 +950,7 @@ bool PlayerImporter::BackupDatabase(const QString &backup_dir, QString *error) {
     return false;
   }
 
-  if (!QFile::copy(database_file, backup_dir + u"/akousma.db"_s)) {
+  if (!QFile::copy(database_file, backup_dir + u'/' + QLatin1String(kTargetDatabaseFileName))) {
     *error = tr("Could not back up the collection database %1.").arg(QDir::toNativeSeparators(database_file));
     return false;
   }
@@ -821,6 +963,15 @@ PlayerImporter::Result PlayerImporter::Import(const Installation &installation, 
 
   Result result;
 
+  // Only into a portable copy, and never from the target's own files: the settings and the collection would be replaced by themselves.
+  QString guard_error;
+  if (!ImportAllowed(&guard_error) || SourceOverlapsTarget(installation, &guard_error)) {
+    result.success = false;
+    result.errors << guard_error;
+    qLog(Error) << guard_error;
+    return result;
+  }
+
   const Items available = installation.available_items();
   const Items todo = items & available;
   if (todo == Item::None) {
@@ -831,7 +982,7 @@ PlayerImporter::Result PlayerImporter::Import(const Installation &installation, 
 
   qLog(Info) << "Importing" << ItemsToString(todo) << "from" << installation.name;
 
-  result.backup_dir = AkousmaDataDir() + u"/import-backup-"_s + QDateTime::currentDateTime().toString(u"yyyyMMdd-HHmmss"_s);
+  result.backup_dir = TargetDataDir() + u"/import-backup-"_s + QDateTime::currentDateTime().toString(u"yyyyMMdd-HHmmss"_s);
 
   QString error;
   // The smart playlists of the collection are written to the settings as well.
@@ -846,7 +997,7 @@ PlayerImporter::Result PlayerImporter::Import(const Installation &installation, 
     return result;
   }
   if (QDir(result.backup_dir).exists()) {
-    result.messages << tr("The previous Akousma settings and collection were backed up to %1.").arg(QDir::toNativeSeparators(result.backup_dir));
+    result.messages << tr("The previous Strawberrytag settings and collection were backed up to %1.").arg(QDir::toNativeSeparators(result.backup_dir));
   }
   else {
     result.backup_dir.clear();
@@ -914,8 +1065,8 @@ PlayerImporter::Result PlayerImporter::Import(const Installation &installation, 
 
 namespace {
 
-// Akousma's own passwords and tokens in its settings, they are kept, the import never copies passwords.
-QList<std::pair<QString, QVariant>> AkousmaSecretSettings() {
+// Strawberrytag's own passwords and tokens in its settings, they are kept, the import never copies passwords.
+QList<std::pair<QString, QVariant>> TargetSecretSettings() {
 
   QList<std::pair<QString, QVariant>> secrets;
   Settings s;
@@ -949,19 +1100,20 @@ bool PlayerImporter::ImportStrawberrySettings(const Installation &installation, 
     return false;
   }
 
-  // Strawberry and Akousma use the same settings, only paths into Strawberry's own directories have to point to Akousma's.
+  // Strawberry and Strawberrytag use the same settings, only paths into Strawberry's own directories have to point to Strawberrytag's.
   PathPairs dirs;
-  dirs << std::make_pair(installation.data_dir, AkousmaDataDir());
-  dirs << std::make_pair(installation.data_dir.toLower(), QDir::fromNativeSeparators(QDir::toNativeSeparators(AkousmaDataDir()).replace(u"Akousma"_s, u"akousma"_s)));
+  dirs << std::make_pair(installation.data_dir, TargetDataDir());
+  // Strawberry lower cases its database directory on Windows and macOS.
+  dirs << std::make_pair(installation.data_dir.toLower(), QFileInfo(TargetDatabaseFile()).absolutePath());
   if (!installation.cache_dir.isEmpty()) {
     dirs << std::make_pair(installation.cache_dir, StandardPaths::WritableLocation(StandardPaths::StandardLocation::CacheLocation));
   }
   if (!installation.config_dir.isEmpty()) {
-    Settings akousma_settings;
-    dirs << std::make_pair(installation.config_dir, QFileInfo(akousma_settings.fileName()).absolutePath());
+    Settings target_settings;
+    dirs << std::make_pair(installation.config_dir, QFileInfo(target_settings.fileName()).absolutePath());
   }
 
-  const QList<std::pair<QString, QVariant>> akousma_secrets = AkousmaSecretSettings();
+  const QList<std::pair<QString, QVariant>> target_secrets = TargetSecretSettings();
 
   Settings s;
   s.clear();
@@ -987,17 +1139,17 @@ bool PlayerImporter::ImportStrawberrySettings(const Installation &installation, 
     }
     s.setValue(key, value);
   }
-  RestoreSettings(&s, akousma_secrets);
+  RestoreSettings(&s, target_secrets);
   s.sync();
 
   if (s.status() != QSettings::NoError) {
-    result->errors << tr("Could not write the Akousma settings to %1.").arg(QDir::toNativeSeparators(s.fileName()));
+    result->errors << tr("Could not write the Strawberrytag settings to %1.").arg(QDir::toNativeSeparators(s.fileName()));
     return false;
   }
 
   result->messages << tr("Imported %1 settings from %2, including the smart playlists and the settings of the streaming services.").arg(imported).arg(installation.settings_location);
   if (rewritten > 0) {
-    result->messages << tr("Changed %1 paths in the settings from Strawberry's directories to Akousma's.").arg(rewritten);
+    result->messages << tr("Changed %1 paths in the settings from Strawberry's directories to Strawberrytag's.").arg(rewritten);
   }
   if (secrets_left_out > 0) {
     secret_groups.sort();
@@ -1013,17 +1165,17 @@ QString PlayerImporter::ClementineLanguage(const QString &language) {
 
   if (language.isEmpty()) return QString();
 
-  // Clementine uses language codes like "de" or "pt_BR", Akousma's translations are named like akousma_de_DE.qm.
+  // Clementine uses language codes like "de" or "pt_BR", Strawberrytag's translations are named like strawberry_de_DE.qm.
   QStringList catalogs;
   for (const QString &path : std::initializer_list<QString> {u":/i18n"_s, QStringLiteral(TRANSLATIONS_DIR), QCoreApplication::applicationDirPath()}) {
-    catalogs << QDir(path).entryList(QStringList() << u"akousma_*.qm"_s, QDir::Files, QDir::Name);
+    catalogs << QDir(path).entryList(QStringList() << u"strawberry_*.qm"_s, QDir::Files, QDir::Name);
   }
 
-  const QString exact = u"akousma_"_s + language + u".qm"_s;
+  const QString exact = u"strawberry_"_s + language + u".qm"_s;
   if (catalogs.contains(exact)) return language;
   for (const QString &catalog : std::as_const(catalogs)) {
-    if (catalog.startsWith(u"akousma_"_s + language + u'_')) {
-      return catalog.mid(8, catalog.length() - 8 - 3);
+    if (catalog.startsWith(u"strawberry_"_s + language + u'_')) {
+      return catalog.mid(11, catalog.length() - 11 - 3);
     }
   }
 
@@ -1039,11 +1191,11 @@ bool PlayerImporter::ImportClementineSettings(const Installation &installation, 
     return false;
   }
 
-  const QList<std::pair<QString, QVariant>> akousma_secrets = AkousmaSecretSettings();
+  const QList<std::pair<QString, QVariant>> target_secrets = TargetSecretSettings();
 
   Settings s;
   s.clear();
-  RestoreSettings(&s, akousma_secrets);
+  RestoreSettings(&s, target_secrets);
 
   int imported = 0;
   const QList<SettingMapping> mappings = ClementineSettingMappings();
@@ -1093,12 +1245,12 @@ bool PlayerImporter::ImportClementineSettings(const Installation &installation, 
   s.sync();
 
   if (s.status() != QSettings::NoError) {
-    result->errors << tr("Could not write the Akousma settings to %1.").arg(QDir::toNativeSeparators(s.fileName()));
+    result->errors << tr("Could not write the Strawberrytag settings to %1.").arg(QDir::toNativeSeparators(s.fileName()));
     return false;
   }
 
   result->messages << tr("Imported %1 settings from %2.").arg(imported).arg(installation.settings_location);
-  result->skipped << tr("Clementine settings without an equivalent in Akousma: appearance, equalizer, transcoder, global search and the other settings listed in the documentation.");
+  result->skipped << tr("Clementine settings without an equivalent in Strawberrytag: appearance, equalizer, transcoder, global search and the other settings listed in the documentation.");
 
   ImportClementineServices(installation, &*source, result);
 
@@ -1112,7 +1264,7 @@ void PlayerImporter::ImportClementineServices(const Installation &installation, 
 
   Settings s;
 
-  // Subsonic: the same service in both. Clementine sends the password hex encoded ("enc:"), the matching Akousma authentication method is Hex.
+  // Subsonic: the same service in both. Clementine sends the password hex encoded ("enc:"), the matching Strawberrytag authentication method is Hex.
   const QString subsonic_server = source->value(u"Subsonic/server"_s).toString().trimmed();
   const QString subsonic_username = source->value(u"Subsonic/username"_s).toString();
   if (!subsonic_server.isEmpty()) {
@@ -1127,7 +1279,7 @@ void PlayerImporter::ImportClementineServices(const Installation &installation, 
   }
 
   // Plex: the same service in both. The client identifier is imported with the server, the login tokens are not imported.
-  // The server URL is left empty, Akousma picks a connection to the server itself.
+  // The server URL is left empty, Strawberrytag picks a connection to the server itself.
   const QString plex_server_id = source->value(u"Plex/server_id"_s).toString();
   if (!plex_server_id.isEmpty()) {
     s.beginGroup(PlexSettings::kSettingsGroup);
@@ -1141,7 +1293,7 @@ void PlayerImporter::ImportClementineServices(const Installation &installation, 
     result->messages << tr("Plex: imported the server, log in again in the Plex settings.");
   }
 
-  // Last.fm: Clementine's session key was issued for Clementine's own Last.fm API key, it can't be used with Akousma's.
+  // Last.fm: Clementine's session key was issued for Clementine's own Last.fm API key, it can't be used with Strawberrytag's.
   if (!source->value(u"Last.fm/Session"_s).toString().isEmpty() || !source->value(u"Last.fm/Username"_s).toString().isEmpty()) {
     result->skipped << tr("Last.fm login: Clementine's session key only works with Clementine's Last.fm API key. Log in again under Settings > Scrobbler.");
   }
@@ -1159,7 +1311,7 @@ void PlayerImporter::ImportClementineServices(const Installation &installation, 
 
 void PlayerImporter::ListClementineOnlyServices(const Installation &installation, Result *result) {
 
-  // Services Clementine has and Akousma doesn't, found by their settings group or their data in the library database.
+  // Services Clementine has and Strawberrytag doesn't, found by their settings group or their data in the library database.
   struct ClementineService {
     const char *name;
     const char *settings_group;
@@ -1219,7 +1371,7 @@ void PlayerImporter::ListClementineOnlyServices(const Installation &installation
   }
 
   if (!found.isEmpty()) {
-    result->skipped << tr("Clementine services Akousma doesn't have: %1. Their accounts, settings and libraries are not imported.").arg(found.join(u", "_s));
+    result->skipped << tr("Clementine services Strawberrytag doesn't have: %1. Their accounts, settings and libraries are not imported.").arg(found.join(u", "_s));
   }
 
 }
@@ -1263,7 +1415,7 @@ bool PlayerImporter::ImportClementineSmartPlaylists(const Installation &installa
   ScopedPtr<QSettings> source(OpenSettings(installation));
   source->beginGroup(QLatin1String(kClementineSmartPlaylistsGroup));
   if (source->childKeys().isEmpty() && source->childGroups().isEmpty()) {
-    // Clementine never wrote its smart playlists, Akousma creates its default ones.
+    // Clementine never wrote its smart playlists, Strawberrytag creates its default ones.
     source->endGroup();
     return true;
   }
@@ -1272,7 +1424,7 @@ bool PlayerImporter::ImportClementineSmartPlaylists(const Installation &installa
   const int count = source->beginReadArray(QLatin1String(kSmartPlaylistsArray));
   for (int i = 0; i < count; ++i) {
     source->setArrayIndex(i);
-    // Clementine translates the names of its default smart playlists when it shows them, Akousma does the same.
+    // Clementine translates the names of its default smart playlists when it shows them, Strawberrytag does the same.
     const QString name = source->value(u"name"_s).toString();
     const std::optional<int> type = ClementineSmartPlaylist::GeneratorType(source->value(u"type"_s).toString());
     if (!type.has_value()) {
@@ -1301,7 +1453,7 @@ bool PlayerImporter::ImportClementineSmartPlaylists(const Installation &installa
     s.setValue(u"data"_s, smart_playlists.at(i).data);
   }
   s.endArray();
-  s.setValue(QLatin1String(kSmartPlaylistsVersion), kAkousmaDefaultSmartPlaylistsVersion);
+  s.setValue(QLatin1String(kSmartPlaylistsVersion), kDefaultSmartPlaylistsVersion);
   s.endGroup();
   s.sync();
 
@@ -1318,7 +1470,7 @@ bool PlayerImporter::ImportClementineSmartPlaylists(const Installation &installa
 
 bool PlayerImporter::ReplaceDatabaseFile(const QString &new_file, Result *result) {
 
-  const QString database_file = AkousmaDatabaseFile();
+  const QString database_file = TargetDatabaseFile();
   for (const QString &suffix : std::initializer_list<QString> {QString(), u"-wal"_s, u"-shm"_s, u"-journal"_s}) {
     if (QFile::exists(database_file + suffix) && !QFile::remove(database_file + suffix)) {
       result->errors << tr("Could not replace the collection database %1.").arg(QDir::toNativeSeparators(database_file + suffix));
@@ -1352,7 +1504,7 @@ int PlayerImporter::RewriteCoverUrls(QSqlDatabase &db, const QString &old_dir, c
       QList<std::pair<qint64, QString>> updates;
       {
         QSqlQuery q(db);
-        if (!q.exec(QStringLiteral("SELECT ROWID, %1 FROM %2 WHERE %1 LIKE 'file:%'").arg(column, table))) {
+        if (!q.exec(QStringLiteral("SELECT ROWID, %1 FROM %2 WHERE %1 LIKE 'file:%'").arg(column, SqlIdentifier(table)))) {
           result->errors << QueryError(q);
           return rewritten;
         }
@@ -1366,7 +1518,7 @@ int PlayerImporter::RewriteCoverUrls(QSqlDatabase &db, const QString &old_dir, c
         }
       }
       QSqlQuery update(db);
-      update.prepare(QStringLiteral("UPDATE %1 SET %2 = :url WHERE ROWID = :rowid").arg(table, column));
+      update.prepare(QStringLiteral("UPDATE %1 SET %2 = :url WHERE ROWID = :rowid").arg(SqlIdentifier(table), column));
       for (const std::pair<qint64, QString> &u : std::as_const(updates)) {
         update.bindValue(u":url"_s, u.second);
         update.bindValue(u":rowid"_s, u.first);
@@ -1385,7 +1537,7 @@ int PlayerImporter::RewriteCoverUrls(QSqlDatabase &db, const QString &old_dir, c
 
 bool PlayerImporter::ImportStrawberryDatabase(const Installation &installation, const bool covers, Result *result) {
 
-  const QString database_file = AkousmaDatabaseFile();
+  const QString database_file = TargetDatabaseFile();
   if (!QDir().mkpath(QFileInfo(database_file).absolutePath())) {
     result->errors << tr("Could not create the directory for the collection database %1.").arg(QDir::toNativeSeparators(database_file));
     return false;
@@ -1409,12 +1561,17 @@ bool PlayerImporter::ImportStrawberryDatabase(const Installation &installation, 
         schema_version = q.value(0).toInt();
       }
       q.finish();
-      if (schema_version > Database::kSchemaVersion) {
-        result->errors << tr("The Strawberry collection database has schema version %1, which is newer than the version %2 this Akousma supports. Update Akousma and import again.").arg(schema_version).arg(Database::kSchemaVersion);
+      if (schema_version <= 0) {
+        result->errors << tr("%1 is not a Strawberry collection database.").arg(QDir::toNativeSeparators(installation.database_file));
+        success = false;
+      }
+      else if (schema_version > Database::kSchemaVersion) {
+        result->errors << tr("The Strawberry collection database has schema version %1, which is newer than the version %2 this Strawberrytag supports. Update Strawberrytag and import again.").arg(schema_version).arg(Database::kSchemaVersion);
         success = false;
       }
       // VACUUM INTO makes a consistent copy, also when Strawberry is running and has changes in its write ahead log.
-      else if (!q.exec(u"VACUUM INTO "_s + SqlString(new_file))) {
+      // The file name is bound as a parameter, it is never part of the SQL text.
+      else if (!q.prepare(u"VACUUM INTO ?"_s) || (q.addBindValue(new_file), !q.exec())) {
         qLog(Warning) << "VACUUM INTO failed, copying the file instead:" << q.lastError().text();
         q.finish();
         db.close();
@@ -1437,15 +1594,25 @@ bool PlayerImporter::ImportStrawberryDatabase(const Installation &installation, 
     QSqlDatabase db = QSqlDatabase::addDatabase(u"QSQLITE"_s, QLatin1String(kConnectionName));
     db.setDatabaseName(new_file);
     if (db.open()) {
-      songs = CountRows(db, u"songs"_s);
-      playlists = CountRows(db, u"playlists"_s);
-      if (covers) {
-        db.transaction();
-        covers_rewritten = RewriteCoverUrls(db, installation.data_dir, AkousmaDataDir(), result);
-        if (installation.data_dir.toLower() != installation.data_dir) {
-          covers_rewritten += RewriteCoverUrls(db, installation.data_dir.toLower(), AkousmaDataDir(), result);
+      // Functions in the copied schema must not have side effects.
+      QSqlQuery(db).exec(u"PRAGMA trusted_schema = OFF"_s);
+      QSqlQuery check(db);
+      if (!check.exec(u"PRAGMA quick_check"_s) || !check.next() || check.value(0).toString() != "ok"_L1) {
+        result->errors << tr("The copy of the Strawberry collection database %1 is damaged.").arg(QDir::toNativeSeparators(installation.database_file));
+        success = false;
+      }
+      check.finish();
+      if (success) {
+        songs = CountRows(db, u"songs"_s);
+        playlists = CountRows(db, u"playlists"_s);
+        if (covers) {
+          db.transaction();
+          covers_rewritten = RewriteCoverUrls(db, installation.data_dir, TargetDataDir(), result);
+          if (installation.data_dir.toLower() != installation.data_dir) {
+            covers_rewritten += RewriteCoverUrls(db, installation.data_dir.toLower(), TargetDataDir(), result);
+          }
+          db.commit();
         }
-        db.commit();
       }
       db.close();
     }
@@ -1465,7 +1632,7 @@ bool PlayerImporter::ImportStrawberryDatabase(const Installation &installation, 
 
   result->messages << tr("Imported the Strawberry collection with %1 songs and %2 playlists, including play counts, ratings and the collection folders.").arg(songs).arg(playlists);
   if (covers_rewritten > 0) {
-    result->messages << tr("Pointed %1 album covers in the collection to Akousma's cover cache.").arg(covers_rewritten);
+    result->messages << tr("Pointed %1 album covers in the collection to Strawberrytag's cover cache.").arg(covers_rewritten);
   }
 
   return true;
@@ -1523,7 +1690,7 @@ void PlayerImporter::ConvertClementineDynamicPlaylists(QSqlDatabase &db, Result 
 
 void PlayerImporter::ConvertClementineSubsonicItems(QSqlDatabase &db, Result *result, QStringList *errors) {
 
-  // Clementine: subsonic://?id=<song id>, Akousma: subsonic:<song id>.
+  // Clementine: subsonic://?id=<song id>, Strawberrytag: subsonic:<song id>.
   QList<std::pair<qint64, QString>> items;
   {
     QSqlQuery q(db);
@@ -1538,7 +1705,7 @@ void PlayerImporter::ConvertClementineSubsonicItems(QSqlDatabase &db, Result *re
 
   int converted = 0;
   QSqlQuery update(db);
-  // Clementine's cover URLs for Subsonic songs contain the user name and the encoded password, Akousma gets the covers itself.
+  // Clementine's cover URLs for Subsonic songs contain the user name and the encoded password, Strawberrytag gets the covers itself.
   update.prepare(u"UPDATE playlist_items SET url = :url, song_id = :song_id, art_automatic = NULL, art_manual = NULL WHERE ROWID = :rowid"_s);
   QSqlQuery remove(db);
   remove.prepare(u"DELETE FROM playlist_items WHERE ROWID = :rowid"_s);
@@ -1562,14 +1729,14 @@ void PlayerImporter::ConvertClementineSubsonicItems(QSqlDatabase &db, Result *re
   }
 
   if (converted > 0) {
-    result->messages << tr("Converted %1 Subsonic playlist entries to Akousma's Subsonic addresses.").arg(converted);
+    result->messages << tr("Converted %1 Subsonic playlist entries to Strawberrytag's Subsonic addresses.").arg(converted);
   }
 
 }
 
 bool PlayerImporter::ImportClementineDatabase(const Installation &installation, const bool covers, Result *result) {
 
-  const QString database_file = AkousmaDatabaseFile();
+  const QString database_file = TargetDatabaseFile();
   if (!QDir().mkpath(QFileInfo(database_file).absolutePath())) {
     result->errors << tr("Could not create the directory for the collection database %1.").arg(QDir::toNativeSeparators(database_file));
     return false;
@@ -1578,7 +1745,7 @@ bool PlayerImporter::ImportClementineDatabase(const Installation &installation, 
   const QString new_file = database_file + u".import"_s;
   QFile::remove(new_file);
 
-  // Create an empty Akousma database with the current schema.
+  // Create an empty Strawberrytag database with the current schema.
   {
     Database database(nullptr, nullptr, new_file);
     database.Close();
@@ -1591,11 +1758,15 @@ bool PlayerImporter::ImportClementineDatabase(const Installation &installation, 
   int covers_converted = 0;
   {
     QSqlDatabase db = QSqlDatabase::addDatabase(u"QSQLITE"_s, QLatin1String(kConnectionName));
-    db.setConnectOptions(u"QSQLITE_BUSY_TIMEOUT=30000"_s);
+    db.setConnectOptions(u"QSQLITE_OPEN_URI;QSQLITE_BUSY_TIMEOUT=30000"_s);
     db.setDatabaseName(new_file);
     if (db.open()) {
+      QSqlQuery(db).exec(u"PRAGMA trusted_schema = OFF"_s);
+      // Clementine's database is attached read only, the file name is bound as a parameter and never part of the SQL text.
       QSqlQuery q(db);
-      if (q.exec(u"ATTACH DATABASE "_s + SqlString(installation.database_file) + u" AS clementine"_s)) {
+      QUrl source_url = QUrl::fromLocalFile(installation.database_file);
+      source_url.setQuery(u"mode=ro"_s);
+      if (q.prepare(u"ATTACH DATABASE ? AS clementine"_s) && (q.addBindValue(QString::fromUtf8(source_url.toEncoded())), q.exec())) {
         q.finish();
         const QSet<QString> song_columns = TableColumns(db, u"clementine"_s, u"songs"_s);
         const QSet<QString> playlist_columns = TableColumns(db, u"clementine"_s, u"playlists"_s);
@@ -1635,7 +1806,7 @@ bool PlayerImporter::ImportClementineDatabase(const Installation &installation, 
           }
 
           // Collection songs, local files and streams.
-          // Items from Clementine's internet services: Subsonic songs are converted to Akousma's Subsonic URLs, plain HTTP(S) streams (radio streams, podcast episodes) are kept as streams.
+          // Items from Clementine's internet services: Subsonic songs are converted to Strawberrytag's Subsonic URLs, plain HTTP(S) streams (radio streams, podcast episodes) are kept as streams.
           // Other internet service items can only be played by Clementine, they are counted per service for the summary.
           QStringList item_destination;
           QStringList item_expressions;
@@ -1677,13 +1848,13 @@ bool PlayerImporter::ImportClementineDatabase(const Installation &installation, 
           if (errors.isEmpty()) {
             const QStringList services = count_services(QStringLiteral("NOT (%1) AND NOT (%2)").arg(subsonic_item, stream_item));
             if (!services.isEmpty()) {
-              result->skipped << tr("Playlist entries from internet services Akousma can't play or with different addresses (re-add them from Akousma's own Plex, SomaFM or Radio-Browser views where they exist): %1.").arg(services.join(u", "_s));
+              result->skipped << tr("Playlist entries from internet services Strawberrytag can't play or with different addresses (re-add them from Strawberrytag's own Plex, SomaFM or Radio-Browser views where they exist): %1.").arg(services.join(u", "_s));
             }
           }
 
           if (errors.isEmpty()) {
             const QString old_cover_dir = covers ? installation.data_dir + u'/' + QLatin1String(kClementineCoverDir) : QString();
-            const QString new_cover_dir = covers ? AkousmaDataDir() + u'/' + QLatin1String(kAkousmaCollectionCoverDir) : QString();
+            const QString new_cover_dir = covers ? TargetDataDir() + u'/' + QLatin1String(kCollectionCoverDir) : QString();
             covers_converted += ConvertClementineCovers(db, u"songs"_s, old_cover_dir, new_cover_dir, &errors);
             covers_converted += ConvertClementineCovers(db, u"playlist_items"_s, old_cover_dir, new_cover_dir, &errors);
           }
@@ -1729,21 +1900,35 @@ bool PlayerImporter::ImportClementineDatabase(const Installation &installation, 
 
 }
 
-int PlayerImporter::CopyDirectory(const QString &source, const QString &destination, QString *error) {
+int PlayerImporter::CopyDirectory(const QString &source, const QString &destination, QString *error, int *skipped) {
 
   if (!QDir().mkpath(destination)) {
     *error = tr("Could not create the directory %1.").arg(QDir::toNativeSeparators(destination));
     return -1;
   }
 
+  const QDir source_dir(source);
+  const QDir destination_dir(destination);
   int copied = 0;
-  QDirIterator it(source, QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
+  // Symbolic links are not followed (no FollowSymlinks) and not copied: a link in the cover cache could point at any file of the user, which would be copied into the portable directory.
+  QDirIterator it(source, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
   while (it.hasNext()) {
     const QString source_file = it.next();
-    const QString destination_file = destination + source_file.mid(source.length());
-    // Covers are named after a hash of the album, an existing file is the same cover.
-    if (QFile::exists(destination_file)) continue;
-    QDir().mkpath(QFileInfo(destination_file).absolutePath());
+    const QFileInfo source_info = it.fileInfo();
+    const QString relative_path = source_dir.relativeFilePath(source_file);
+    if (!source_info.isFile() || source_info.isSymLink() || relative_path.isEmpty() || QDir::isAbsolutePath(relative_path) || relative_path == ".."_L1 || relative_path.startsWith("../"_L1) || relative_path.contains("/../"_L1)) {
+      if (skipped) ++*skipped;
+      continue;
+    }
+    if (source_info.size() > kMaxCoverFileSize) {
+      if (skipped) ++*skipped;
+      continue;
+    }
+    const QString destination_file = destination_dir.filePath(relative_path);
+    // Covers are named after a hash of the album, an existing file is the same cover. A link in the destination is never written through.
+    const QFileInfo destination_info(destination_file);
+    if (destination_info.exists() || destination_info.isSymLink()) continue;
+    QDir().mkpath(destination_info.absolutePath());
     if (QFile::copy(source_file, destination_file)) {
       ++copied;
     }
@@ -1759,11 +1944,17 @@ int PlayerImporter::CopyDirectory(const QString &source, const QString &destinat
 bool PlayerImporter::ImportCovers(const Installation &installation, Result *result) {
 
   int copied = 0;
+  int skipped = 0;
   for (const QString &source : installation.cover_dirs) {
+    // A cover directory that is a link could point anywhere, only real directories inside the data directory are copied.
+    if (QFileInfo(source).isSymLink() || !PathInside(source, installation.data_dir)) {
+      result->skipped << tr("The album cover directory %1 is a link or outside of %2, it was not copied.").arg(QDir::toNativeSeparators(source), QDir::toNativeSeparators(installation.data_dir));
+      continue;
+    }
     const QString dir_name = QFileInfo(source).fileName();
-    const QString destination = AkousmaDataDir() + u'/' + (installation.player == Player::Clementine ? QLatin1String(kAkousmaCollectionCoverDir) : dir_name);
+    const QString destination = TargetDataDir() + u'/' + (installation.player == Player::Clementine ? QLatin1String(kCollectionCoverDir) : dir_name);
     QString error;
-    const int count = CopyDirectory(source, destination, &error);
+    const int count = CopyDirectory(source, destination, &error, &skipped);
     if (count < 0) {
       result->errors << error;
       return false;
@@ -1772,6 +1963,9 @@ bool PlayerImporter::ImportCovers(const Installation &installation, Result *resu
   }
 
   result->messages << tr("Copied %1 album covers from %2.").arg(copied).arg(installation.name);
+  if (skipped > 0) {
+    result->skipped << tr("%1 files in the album cover directories of %2 are links or larger than %3 MB, they were not copied.").arg(skipped).arg(installation.name).arg(kMaxCoverFileSize / (1024 * 1024));
+  }
 
   return true;
 

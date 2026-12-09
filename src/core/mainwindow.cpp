@@ -635,6 +635,8 @@ MainWindow::MainWindow(Application *app,
   QAction *action_import = new QAction(IconLoader::Load(u"document-download"_s), tr("&Import from Strawberry / Clementine..."), this);
   ui_->menu_tools->insertAction(ui_->action_settings, action_import);
   QObject::connect(action_import, &QAction::triggered, this, &MainWindow::ShowImportDialog);
+  // An installed Strawberrytag uses the same settings and collection as Strawberry, only a portable copy imports.
+  action_import->setVisible(PlayerImporter::ImportAllowed());
 
   // Export, import and reset of all settings (also in Settings > Behavior).
   QMenu *menu_settings_transfer = new QMenu(tr("All settings"), this);
@@ -644,6 +646,9 @@ MainWindow::MainWindow(Application *app,
   menu_settings_transfer->addSeparator();
   QAction *action_reset_settings = menu_settings_transfer->addAction(tr("&Reset all settings to defaults..."));
   ui_->menu_tools->insertMenu(ui_->action_settings, menu_settings_transfer);
+  // Export works everywhere, import and reset only change the settings of a portable copy.
+  action_import_settings->setEnabled(SettingsTransfer::ChangeAllowed());
+  action_reset_settings->setEnabled(SettingsTransfer::ChangeAllowed());
   QObject::connect(action_export_settings, &QAction::triggered, this, [this]() { SettingsTransfer::ExportWithDialog(this); });
   QObject::connect(action_import_settings, &QAction::triggered, this, [this]() {
     if (SettingsTransfer::ImportWithDialog(this)) RestartForSettingsChange();
@@ -3503,7 +3508,7 @@ void MainWindow::ShowImportDialog() {
 
 }
 
-// A settings import or reset is done when Akousma starts again.
+// A settings import or reset is done when Strawberrytag starts again.
 void MainWindow::RestartForSettingsChange() {
 
   if (settings_dialog_) settings_dialog_->hide();

@@ -183,3 +183,14 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Sicherheitsbefund 12 (Überschreiben ohne Rückfrage) entscheiden und beheben.
 - Windows-Installer signieren (Weg klären: SignPath Foundation, Azure Artifact Signing nur für Organisationen in der EU, oder OV-Zertifikat).
+
+## 9. Nächstes Release (nach 1.2.31-tag4.1.1)
+
+Entwurf für die Release-Notes, in `master` seit dem Merge von `improvements`:
+
+- Sicherheit: Wiedergabe, Cover, Wiedergabelisten und MPRIS nehmen nur noch passende
+  Adressen an (z. B. Radiosender nur http/https, Cover nur aus dem Web oder lokal bis
+  64 MiB, keine Netzwerkfreigaben aus Wiedergabelisten).
+- Windows-Build mit schreibgeschütztem Token und fest gepinnten Actions und Build-Image.
+- Danke an Genki ([@Genki-jp0](https://github.com/Genki-jp0)) für die Prüfung der
+  Adressen (URL-Richtlinie) samt Tests.

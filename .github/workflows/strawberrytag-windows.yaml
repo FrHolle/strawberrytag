@@ -16,8 +16,9 @@ on:
         type: boolean
         default: true
 
+# The build runs with a read-only token, only the upload job below gets write access to the release.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
 
@@ -25,19 +26,37 @@ jobs:
     name: Build Windows installer and portable ZIP
     if: github.repository == 'FrHolle/strawberrytag'
     runs-on: ubuntu-latest
+    # Pinned by digest, so a changed image can't run other code in the build. Update the digest to take a new MXE image.
     container:
-      image: jonaski/strawberry-mxe-x86_64-release
+      image: jonaski/strawberry-mxe-x86_64-release@sha256:0cdb56947ac563e0d9bcdcf1d9a9aeb9e60fae40138172ef1910bc668f18ccc4
     env:
       TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
       MXE: /strawberry-mxe/usr/x86_64-w64-mingw32.shared
     steps:
 
+      # The tag is used in file names and the README, so only plain release tags are accepted.
+      # A test build by hand without upload may also name a branch, with the same plain characters.
+      - name: Check the release tag
+        env:
+          TEST_BUILD: ${{ github.event_name == 'workflow_dispatch' && !inputs.upload }}
+        run: |
+          if printf '%s' "${TAG}" | grep -qE '^v[0-9][0-9A-Za-z._-]*$'; then
+            exit 0
+          fi
+          if [ "${TEST_BUILD}" = "true" ] && printf '%s' "${TAG}" | grep -qE '^[A-Za-z0-9][0-9A-Za-z._-]*$'; then
+            echo "Test build of ${TAG}, nothing is attached to a release."
+            exit 0
+          fi
+          echo "Not a release tag: ${TAG}" >&2
+          exit 1
+
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           fetch-depth: 0
           submodules: recursive
+          persist-credentials: false
 
       - name: Add safe git directory
         run: git config --global --add safe.directory ${GITHUB_WORKSPACE}
@@ -307,23 +326,27 @@ jobs:
           ls -la release-files
 
       - name: Keep the release files
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: strawberrytag-windows
           path: build/release-files/
           if-no-files-found: error
+          retention-days: 7
 
+  # Only this job gets write access, so the build steps, the container and the actions above run with a read-only token.
   upload:
     name: Attach to the release
     needs: build-windows
-    if: github.event_name == 'release' || inputs.upload
+    if: github.repository == 'FrHolle/strawberrytag' && (github.event_name == 'release' || inputs.upload)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
     steps:
 
       - name: Get the release files
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: strawberrytag-windows
           path: release-files

@@ -25,6 +25,8 @@
 #include <QPainter>
 #include <QPen>
 #include <QPoint>
+#include <QLineF>
+#include <QColor>
 #include <QPolygon>
 #include <QSize>
 #include <QSizePolicy>
@@ -47,6 +49,9 @@ constexpr int kMarginSize = 3;
 constexpr int kBorderSize = 1;
 constexpr int kArrowWidth = 17;
 constexpr int kArrowHeight = 13;
+// The part that has not been played yet keeps this share of the saturation and of the brightness.
+constexpr int kUnplayedSaturationPercent = 40;
+constexpr int kUnplayedValuePercent = 80;
 }  // namespace
 
 MoodbarProxyStyle::MoodbarProxyStyle(QSlider *slider, QObject *parent)
@@ -242,9 +247,11 @@ void MoodbarProxyStyle::Render(const ComplexControl control, const QStyleOptionS
           EnsureMoodbarRendered(option);
         }
         fade_target_ = moodbar_pixmap_;
-        QPainter p(&fade_target_);
-        DrawArrow(option, &p);
-        p.end();
+        if (!fade_target_.isNull()) {
+          QPainter p(&fade_target_);
+          DrawMoodbarWithProgress(option, &p);
+          p.end();
+        }
       }
 
       // Blend the pixmaps into each other
@@ -261,8 +268,7 @@ void MoodbarProxyStyle::Render(const ComplexControl control, const QStyleOptionS
 
     case State::MoodbarOn:
       EnsureMoodbarRendered(option);
-      painter->drawPixmap(option->rect, moodbar_pixmap_);
-      DrawArrow(option, painter);
+      DrawMoodbarWithProgress(option, painter);
       break;
   }
 
@@ -278,6 +284,7 @@ void MoodbarProxyStyle::EnsureMoodbarRendered(const QStyleOptionSlider *opt) {
 
   if (moodbar_pixmap_dirty_) {
     moodbar_pixmap_ = MoodbarPixmap(moodbar_colors_, slider_->size(), slider_->palette(), opt);
+    moodbar_dim_pixmap_ = MoodbarPixmap(DimmedColors(moodbar_colors_), slider_->size(), slider_->palette(), opt);
     moodbar_pixmap_dirty_ = false;
   }
 
@@ -345,6 +352,54 @@ void MoodbarProxyStyle::DrawArrow(const QStyleOptionSlider *option, QPainter *pa
   painter->setBrush(slider_->palette().brush(QPalette::Active, QPalette::Base));
   painter->drawPolygon(poly);
   painter->restore();
+
+}
+
+ColorVector MoodbarProxyStyle::DimmedColors(const ColorVector &colors) {
+
+  ColorVector dimmed;
+  dimmed.reserve(colors.size());
+  for (const QColor &color : colors) {
+    int h = 0, s = 0, v = 0;
+    color.getHsv(&h, &s, &v);
+    dimmed << QColor::fromHsv(h, s * kUnplayedSaturationPercent / 100, v * kUnplayedValuePercent / 100);
+  }
+
+  return dimmed;
+
+}
+
+void MoodbarProxyStyle::DrawMoodbarWithProgress(const QStyleOptionSlider *option, QPainter *painter) const {
+
+  const QRect rect = option->rect;
+
+  // The playback position is the tip of the arrow.
+  const int position_x = subControlRect(CC_Slider, option, SC_SliderHandle, slider_).center().x();
+
+  // The unplayed part, then the played part in full color over it up to the position.
+  painter->drawPixmap(rect, moodbar_dim_pixmap_.isNull() ? moodbar_pixmap_ : moodbar_dim_pixmap_);
+  painter->save();
+  painter->setClipRect(QRect(rect.left(), rect.top(), qMax(0, position_x - rect.left()), rect.height()));
+  painter->drawPixmap(rect, moodbar_pixmap_);
+  painter->restore();
+
+  // A thin light line with a soft glow marks the position, inside the moodbar.
+  const QRect inner = rect.adjusted(kMarginSize + kBorderSize, kMarginSize + kBorderSize, -kMarginSize - kBorderSize, -kMarginSize - kBorderSize);
+  if (inner.height() > 0) {
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setClipRect(inner);
+    const QLineF line(position_x + 0.5, inner.top(), position_x + 0.5, inner.bottom() + 1);
+    painter->setPen(QPen(QColor(255, 255, 255, 35), 7.0, Qt::SolidLine, Qt::FlatCap));
+    painter->drawLine(line);
+    painter->setPen(QPen(QColor(255, 255, 255, 70), 4.0, Qt::SolidLine, Qt::FlatCap));
+    painter->drawLine(line);
+    painter->setPen(QPen(QColor(255, 255, 255, 235), 1.5, Qt::SolidLine, Qt::FlatCap));
+    painter->drawLine(line);
+    painter->restore();
+  }
+
+  DrawArrow(option, painter);
 
 }
 

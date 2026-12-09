@@ -95,6 +95,10 @@ class MoodbarProxyStyle : public QProxyStyle {
   void Render(const ComplexControl control, const QStyleOptionSlider *option, QPainter *painter, const QWidget *widget);
   void EnsureMoodbarRendered(const QStyleOptionSlider *opt);
   void DrawArrow(const QStyleOptionSlider *option, QPainter *painter) const;
+  // Draws the moodbar with the played part in full color and the rest dimmed, the playback position as a glowing line, and the arrow.
+  void DrawMoodbarWithProgress(const QStyleOptionSlider *option, QPainter *painter) const;
+  // The colors of the part that has not been played yet: less saturated and a bit darker, the moods stay recognizable.
+  static ColorVector DimmedColors(const ColorVector &colors);
 
   static QPixmap MoodbarPixmap(const ColorVector &colors, const QSize size, const QPalette &palette, const QStyleOptionSlider *opt);
 
@@ -118,6 +122,7 @@ class MoodbarProxyStyle : public QProxyStyle {
   bool moodbar_pixmap_dirty_;
   ColorVector moodbar_colors_;
   QPixmap moodbar_pixmap_;
+  QPixmap moodbar_dim_pixmap_;
 };
 
 #endif  // MOODBARPROXYSTYLE_H

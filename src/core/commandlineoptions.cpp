@@ -402,11 +402,11 @@ bool CommandlineOptions::Parse() {
         break;
 
       case LongOptions::ImportFrom:
-        import_from_ = OptArgToString(optarg);
+        import_from_ = OptArgToString(option_argument);
         break;
 
       case LongOptions::ImportItems:
-        import_items_ = OptArgToString(optarg);
+        import_items_ = OptArgToString(option_argument);
         break;
 
       case LongOptions::ImportQuiet:
@@ -414,11 +414,11 @@ bool CommandlineOptions::Parse() {
         break;
 
       case LongOptions::ExportSettings:
-        export_settings_ = OptArgToString(optarg);
+        export_settings_ = OptArgToString(option_argument);
         break;
 
       case LongOptions::ImportSettings:
-        import_settings_ = OptArgToString(optarg);
+        import_settings_ = OptArgToString(option_argument);
         break;
 
       case LongOptions::ResetSettings:

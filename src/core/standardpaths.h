@@ -21,6 +21,7 @@
 #define STANDARDPATHS_H
 
 #include <QStandardPaths>
+#include <QString>
 
 class StandardPaths {
   Q_GADGET
@@ -29,8 +30,24 @@ class StandardPaths {
   using StandardLocation = QStandardPaths::StandardLocation;
   static QString WritableLocation(const StandardLocation type);
 
+  // Name of the directory next to the executable (or next to the AppImage) which turns on the portable mode.
+  static const char *kPortableDirectoryName;
+
+  // Turns on the portable mode when a writable directory named kPortableDirectoryName exists next to the executable, or next to the AppImage.
+  // Settings, collection database and cache are then stored in that directory instead of the user profile.
+  // Must be called after QCoreApplication is created and before anything reads settings or paths.
+  // Returns the portable directory, or an empty string when the portable mode is off.
+  static QString InitPortableMode();
+
+  // Turns on the portable mode with the given directory, an empty directory turns it off.
+  static void SetPortableDirectory(const QString &directory);
+
+  static bool IsPortable();
+  static QString PortableDirectory();
+
  private:
   static void AppendOrganizationAndApplication(QString &path);
+  static QString portable_directory_;
 };
 
 #endif  // STANDARDPATHS_H

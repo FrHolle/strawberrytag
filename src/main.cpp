@@ -60,6 +60,7 @@
 #include <QDir>
 #include <QString>
 #include <QSettings>
+#include <QCryptographicHash>
 #include <QLoggingCategory>
 #include <QStyle>
 #include <QStyleHints>
@@ -174,11 +175,18 @@ int main(int argc, char *argv[]) {
   g_log_set_default_handler(reinterpret_cast<GLogFunc>(&logging::GLog), nullptr);
 
   CommandlineOptions options(argc, argv);
+  QString single_app_name = QCoreApplication::applicationName().toLower();
   {
     // Only start a core application now, so we can check if there's another instance without requiring an X server.
     // This MUST be done before parsing the commandline options so QTextCodec gets the right system locale for filenames.
     QCoreApplication core_app(argc, argv);
-    KDSingleApplication single_app(QCoreApplication::applicationName().toLower(), KDSingleApplication::Option::IncludeUsernameInSocketName);
+    // The portable mode must be known before anything reads settings or paths.
+    // A portable copy runs independently from an installed one and from portable copies in other directories, it gets its own instance name.
+    const QString portable_directory = StandardPaths::InitPortableMode();
+    if (!portable_directory.isEmpty()) {
+      single_app_name += "-portable-"_L1 + QString::fromLatin1(QCryptographicHash::hash(portable_directory.toUtf8(), QCryptographicHash::Sha1).toHex().left(12));
+    }
+    KDSingleApplication single_app(single_app_name, KDSingleApplication::Option::IncludeUsernameInSocketName);
     // Parse commandline options - need to do this before starting the full QApplication, so it works without an X server
     if (!options.Parse()) return 1;
     logging::SetLevels(options.log_levels());
@@ -200,6 +208,9 @@ int main(int argc, char *argv[]) {
 
   // Output the version, so when people attach log output to bug reports they don't have to tell us which version they're using.
   qLog(Info) << "Strawberry" << STRAWBERRY_VERSION_DISPLAY << "Qt" << QLibraryInfo::version().toString();
+  if (StandardPaths::IsPortable()) {
+    qLog(Info) << "Portable mode, settings, collection and cache are stored in" << StandardPaths::PortableDirectory();
+  }
   qLog(Info) << QStringLiteral("%1 %2 - (%3 %4) [%5]").arg(QSysInfo::prettyProductName(), QSysInfo::productVersion(), QSysInfo::kernelType(), QSysInfo::kernelVersion(), QSysInfo::currentCpuArchitecture());
 
   // Seed the random number generators.
@@ -225,7 +236,7 @@ int main(int argc, char *argv[]) {
   }
 #endif
 
-  KDSingleApplication single_app(QCoreApplication::applicationName().toLower(), KDSingleApplication::Option::IncludeUsernameInSocketName);
+  KDSingleApplication single_app(single_app_name, KDSingleApplication::Option::IncludeUsernameInSocketName);
   if (!single_app.isPrimaryInstance()) {
     if (options.is_empty()) {
       qLog(Info) << "Strawberry is already running - activating existing window (2)";

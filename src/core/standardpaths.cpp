@@ -21,10 +21,65 @@
 #include <QString>
 #include <QDir>
 #include <QCoreApplication>
+#include <QFileInfo>
+#include <QSettings>
 
 #include "standardpaths.h"
 
 using namespace Qt::StringLiterals;
+
+const char *StandardPaths::kPortableDirectoryName = "portable";
+QString StandardPaths::portable_directory_;
+
+QString StandardPaths::InitPortableMode() {
+
+  // Inside an AppImage the executable is in a temporary mount, the directory has to be next to the AppImage file itself.
+  QString base_directory;
+  const QString appimage = qEnvironmentVariable("APPIMAGE");
+  if (!appimage.isEmpty() && QFileInfo(appimage).isFile()) {
+    base_directory = QFileInfo(appimage).absolutePath();
+  }
+  else {
+    base_directory = QCoreApplication::applicationDirPath();
+  }
+  if (base_directory.isEmpty()) return QString();
+
+  const QFileInfo portable_info(QDir(base_directory).filePath(QLatin1String(kPortableDirectoryName)));
+  if (!portable_info.isDir() || !portable_info.isWritable()) return QString();
+
+  SetPortableDirectory(portable_info.absoluteFilePath());
+
+  return portable_directory_;
+
+}
+
+void StandardPaths::SetPortableDirectory(const QString &directory) {
+
+  portable_directory_ = directory.isEmpty() ? QString() : QDir::cleanPath(QDir(directory).absolutePath());
+  if (portable_directory_.isEmpty()) return;
+
+  // Settings are stored as an INI file in the portable directory, also on Windows instead of the registry.
+  // On Unix the native format is the INI format, its path is set too.
+  const QString config_directory = portable_directory_ + "/config"_L1;
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, config_directory);
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+  QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, config_directory);
+#endif
+
+}
+
+bool StandardPaths::IsPortable() {
+
+  return !portable_directory_.isEmpty();
+
+}
+
+QString StandardPaths::PortableDirectory() {
+
+  return portable_directory_;
+
+}
 
 void StandardPaths::AppendOrganizationAndApplication(QString &path) {
 
@@ -40,6 +95,24 @@ void StandardPaths::AppendOrganizationAndApplication(QString &path) {
 }
 
 QString StandardPaths::WritableLocation(const StandardLocation type) {
+
+  if (!portable_directory_.isEmpty()) {
+    switch (type) {
+      case StandardLocation::ConfigLocation:
+      case StandardLocation::GenericConfigLocation:
+      case StandardLocation::AppConfigLocation:
+        return portable_directory_ + "/config"_L1;
+      case StandardLocation::AppDataLocation:
+      case StandardLocation::AppLocalDataLocation:
+      case StandardLocation::GenericDataLocation:
+        return portable_directory_ + "/data"_L1;
+      case StandardLocation::CacheLocation:
+      case StandardLocation::GenericCacheLocation:
+        return portable_directory_ + "/cache"_L1;
+      default:
+        break;
+    }
+  }
 
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
   switch (type) {

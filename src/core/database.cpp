@@ -97,7 +97,11 @@ Database::Database(SharedPtr<TaskManager> task_manager, QObject *parent, const Q
     connection_id_ = sNextConnectionId++;
   }
 
-  directory_ = QDir::toNativeSeparators(StandardPaths::WritableLocation(StandardPaths::StandardLocation::AppLocalDataLocation)).replace(u"Strawberry"_s, u"strawberry"_s);
+  directory_ = QDir::toNativeSeparators(StandardPaths::WritableLocation(StandardPaths::StandardLocation::AppLocalDataLocation));
+  // The portable directory is used as it is, it can be anywhere, for example in a directory called Strawberry on a case sensitive file system.
+  if (!StandardPaths::IsPortable()) {
+    directory_.replace(u"Strawberry"_s, u"strawberry"_s);
+  }
 
   QMutexLocker l(&mutex_);
   Connect();

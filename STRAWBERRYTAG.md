@@ -80,6 +80,31 @@ UTF-8 mit BOM für Excel/LibreOffice) oder als HTML-Tabelle.
 - **Cover and details...** öffnet den Tag-Editor mit Cover-Verwaltung:
   Cover aus Datei/URL laden, online suchen, einbetten, speichern, löschen.
 
+## Portable-Modus
+
+Liegt neben dem Programm ein Ordner namens `portable`, speichert
+Strawberrytag Einstellungen, Bibliotheks-Datenbank und Cache dort statt im
+Benutzerprofil, z. B. für einen USB-Stick.
+
+- **Linux (AppImage):** den Ordner `portable` neben die AppImage-Datei legen.
+- **Windows:** den Ordner `portable` neben `strawberry.exe` legen. Die
+  Einstellungen liegen dann als INI-Datei im Ordner statt in der Registry.
+- Aufteilung: `portable/config` (Einstellungen), `portable/data`
+  (Datenbank), `portable/cache` (Cache).
+- Eine portable Kopie läuft unabhängig von einem installierten Strawberry
+  und von portablen Kopien in anderen Ordnern, auch gleichzeitig.
+- Ist der Ordner nicht beschreibbar, startet das Programm normal mit dem
+  Benutzerprofil.
+- Nicht portabel: der Discogs-Token liegt im Schlüsselbund des jeweiligen
+  Systems, er muss auf jedem Rechner neu eingetragen werden.
+- Die Bibliothek speichert absolute Pfade. Liegt die Musik selbst auf dem
+  Stick, muss sie auf jedem Rechner unter demselben Pfad bzw.
+  Laufwerksbuchstaben erreichbar sein (unter Windows z. B. über
+  Datenträgerverwaltung einen festen Laufwerksbuchstaben vergeben), sonst
+  die Bibliothek neu einlesen.
+- Den Ordner `portable` nicht weitergeben, er enthält persönliche
+  Einstellungen.
+
 ## Rechtliches und Hinweise
 
 - **Lizenz:** GNU General Public License Version 3 (siehe `COPYING`), wie

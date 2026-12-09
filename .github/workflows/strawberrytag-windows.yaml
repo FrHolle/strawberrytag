@@ -1,0 +1,197 @@
+name: Strawberrytag Windows release
+
+# Builds the Windows installer and a portable ZIP of a Strawberrytag release and attaches both to the GitHub release.
+# Runs for each published release of the Strawberrytag repository, or by hand for an existing release tag.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v1.2.31-tag4.1.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+
+  build-windows:
+    name: Build Windows installer and portable ZIP
+    if: github.repository == 'FrHolle/strawberrytag'
+    runs-on: ubuntu-latest
+    container:
+      image: jonaski/strawberry-mxe-x86_64-release
+    env:
+      TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+      MXE: /strawberry-mxe/usr/x86_64-w64-mingw32.shared
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Add safe git directory
+        run: git config --global --add safe.directory ${GITHUB_WORKSPACE}
+
+      - name: Add MXE directory to PATH
+        run: echo "/strawberry-mxe/usr/bin" >> $GITHUB_PATH
+
+      # No API credentials are ever compiled into a release, all of them are set empty, like in dist/scripts/strawberrytag_build_release.sh.
+      - name: Run CMake
+        env:
+          PKG_CONFIG_PATH: /strawberry-mxe/usr/x86_64-w64-mingw32.shared/lib/pkgconfig
+        run: |
+          if [ -e src/apicredentials.h ]; then
+            echo "src/apicredentials.h exists, it would be compiled into the release." >&2
+            exit 1
+          fi
+          cmake -S . -B build \
+            -DCMAKE_SYSTEM_NAME="Windows" \
+            -DCMAKE_BUILD_TYPE="Release" \
+            -DCMAKE_FIND_ROOT_PATH="${MXE}" \
+            -DCMAKE_C_COMPILER="x86_64-w64-mingw32.shared-gcc" \
+            -DCMAKE_CXX_COMPILER="x86_64-w64-mingw32.shared-g++" \
+            -DCMAKE_RC_COMPILER="x86_64-w64-mingw32.shared-windres" \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+            -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+            -DCMAKE_PREFIX_PATH="${MXE}/qt6" \
+            -DENABLE_WIN32_CONSOLE=OFF \
+            -DENABLE_GIO=OFF \
+            -DENABLE_MTP=OFF \
+            -DENABLE_GPOD=OFF \
+            -DENABLE_SPOTIFY=OFF \
+            -DCREATE_SOURCE_API_CREDENTIALS=OFF \
+            -DAPI_CREDENTIALS_ENCRYPTION_KEY= \
+            -DACOUSTID_API_KEY= -DLASTFM_API_KEY= -DLASTFM_SHARED_SECRET= \
+            -DLISTENBRAINZ_CLIENT_ID= -DLISTENBRAINZ_CLIENT_SECRET= \
+            -DSPOTIFY_CLIENT_ID= -DSPOTIFY_CLIENT_SECRET= \
+            -DGENIUS_CLIENT_ID= -DGENIUS_CLIENT_SECRET= \
+            -DOPENTIDAL_CLIENT_ID= -DOPENTIDAL_CLIENT_SECRET= \
+            -DDISCOGS_CLIENT_ID= -DDISCOGS_CLIENT_SECRET= \
+            -DTIDAL_CLIENT_ID=
+
+      - name: Check that no API credentials are compiled in
+        run: |
+          header=build/apicredentials/apicredentials.h
+          if [ ! -f "${header}" ]; then
+            echo "${header} was not generated, other API credentials could be compiled in." >&2
+            exit 1
+          fi
+          if grep -E '^[[:space:]]*#[[:space:]]*define[[:space:]]' "${header}" | grep -vqE '^[[:space:]]*#[[:space:]]*define[[:space:]]+APICREDENTIALS_H_IN[[:space:]]*$'; then
+            echo "API credentials would be compiled in." >&2
+            exit 1
+          fi
+
+      - name: Run Make
+        run: cmake --build build --config Release --parallel $(nproc)
+
+      - name: Copy plugins and dependencies
+        working-directory: build
+        run: |
+          mkdir -p gio-modules platforms sqldrivers tls imageformats styles gstreamer-plugins nsisplugins
+          cp ${MXE}/lib/gio/modules/{libgiognutls.dll,libgioopenssl.dll} gio-modules/
+          cp ${MXE}/qt6/plugins/platforms/qwindows.dll platforms/
+          cp ${MXE}/qt6/plugins/styles/qmodernwindowsstyle.dll styles/
+          cp ${MXE}/qt6/plugins/tls/{qschannelbackend.dll,qopensslbackend.dll} tls/
+          cp ${MXE}/qt6/plugins/sqldrivers/qsqlite.dll sqldrivers/
+          cp ${MXE}/qt6/plugins/imageformats/{qgif.dll,qico.dll,qjpeg.dll,qtiff.dll,qjp2.dll,qwebp.dll} imageformats/
+          cp ${MXE}/bin/gstreamer-1.0/*.dll gstreamer-plugins/
+          cp ${MXE}/bin/{sqlite3.exe,gst-launch-1.0.exe,gst-play-1.0.exe,gst-discoverer-1.0.exe,libsoup-3.0-0.dll,libnghttp2.dll} .
+          /strawberry-mxe/tools/copydlldeps.sh -c -d . -F . -F ./platforms -F ./styles -F ./imageformats -F ./tls -F ./sqldrivers -F ./gstreamer-plugins -R ${MXE}
+          find . -type f \( -iname \*.dll -o -iname \*.exe \) -exec /strawberry-mxe/usr/bin/x86_64-w64-mingw32.shared-strip {} \;
+          cp ${GITHUB_WORKSPACE}/dist/windows/*.nsh ${GITHUB_WORKSPACE}/dist/windows/*.ico .
+          cp ${GITHUB_WORKSPACE}/COPYING .
+
+      - name: Check that all files are included in nsi
+        shell: bash
+        working-directory: build
+        run: |
+          files_missing=
+          for i in $(ls -1 *.dll *.exe); do
+            if ! grep -qi "^\s\+File\s\+\(/nonfatal\s\+\)\?\"$i\"$" strawberry.nsi || ! grep -qi "^\s\+Delete\s\+\"\$INSTDIR\\\\$i\"$" strawberry.nsi; then
+              files_missing="${files_missing} ${i}"
+            fi
+          done
+          if [ -n "${files_missing}" ]; then
+            echo "Files missing in nsi:${files_missing}" >&2
+            exit 1
+          fi
+
+      # Strawberrytag is an unofficial fork, it's installed under its own name and directory, so it doesn't replace or uninstall an installed Strawberry.
+      - name: Brand the installer as Strawberrytag
+        working-directory: build
+        run: |
+          sed -i \
+            -e 's|^\(\s*!define PRODUCT_NAME\) "Strawberry Music Player"$|\1 "Strawberrytag"|' \
+            -e 's|^\(\s*!define PRODUCT_NAME_SHORT\) "Strawberry"$|\1 "Strawberrytag"|' \
+            -e 's|^\(\s*!define PRODUCT_INSTALL_DIR\) "\$PROGRAMFILES64\\Strawberry Music Player"$|\1 "$PROGRAMFILES64\\Strawberrytag"|' \
+            -e 's|^\(\s*!define PRODUCT_PUBLISHER\) ".*"$|\1 "Strawberrytag (unofficial fork of Strawberry)"|' \
+            -e 's|^\(\s*!define PRODUCT_WEB_SITE\) ".*"$|\1 "https://github.com/FrHolle/strawberrytag"|' \
+            -e 's|^\(\s*!define CAPABILITIES_NAME\) ".*"$|\1 "Strawberrytag"|' \
+            -e 's|^\(\s*!define CAPABILITIES_LOCAL_NAME\) ".*"$|\1 "Strawberrytag"|' \
+            -e 's|^\(\s*!define CAPABILITIES_PROGID\) ".*"$|\1 "Strawberrytag"|' \
+            -e 's|^\(\s*!define CAPABILITIES_PATH\) ".*"$|\1 "Software\\Clients\\Media\\Strawberrytag"|' \
+            -e 's|^\(\s*!define CAPABILITIES_DESCRIPTION\) ".*"$|\1 "Strawberrytag"|' \
+            strawberry.nsi
+          grep -E '^\s*!define (PRODUCT_NAME|PRODUCT_NAME_SHORT|PRODUCT_INSTALL_DIR|PRODUCT_UNINST_KEY|PRODUCT_PUBLISHER|PRODUCT_WEB_SITE|CAPABILITIES_[A-Z_]+) ' strawberry.nsi
+          if grep -E '^\s*!define (PRODUCT_NAME|PRODUCT_INSTALL_DIR|CAPABILITIES_PATH) ' strawberry.nsi | grep -v Debug | grep -q 'Strawberry Music Player\|Media\\Strawberry"'; then
+            echo "The installer is not branded as Strawberrytag." >&2
+            exit 1
+          fi
+
+      - name: Build Windows installer
+        working-directory: build
+        run: makensis strawberry.nsi
+
+      - name: Create portable ZIP
+        working-directory: build
+        run: |
+          version="${TAG#v}"
+          dir="strawberrytag-${version}-windows-x86_64-portable"
+          mkdir -p "${dir}/portable"
+          cp *.exe *.dll "${dir}/"
+          rm -f "${dir}"/*Setup*.exe
+          cp -r gio-modules platforms sqldrivers tls imageformats styles gstreamer-plugins "${dir}/"
+          cp COPYING "${dir}/COPYING.txt"
+          printf '%s\r\n' \
+            "Strawberrytag ${version} - portable" \
+            "" \
+            "Start: strawberry.exe" \
+            "" \
+            "Settings, collection and cache are stored in the folder \"portable\" next to strawberry.exe." \
+            "Einstellungen, Bibliothek und Cache liegen im Ordner \"portable\" neben strawberry.exe." \
+            "" \
+            "Don't share the folder \"portable\", it holds personal settings." \
+            "Den Ordner \"portable\" nicht weitergeben, er enthaelt persoenliche Einstellungen." \
+            "" \
+            "License: GNU GPL v3, see COPYING.txt, without any warranty." \
+            "Unofficial fork of Strawberry: https://github.com/strawberrymusicplayer/strawberry" \
+            "Source: https://github.com/FrHolle/strawberrytag/tree/${TAG}" \
+            > "${dir}/README.txt"
+          rm -f "${dir}.zip"
+          cmake -E tar cf "${dir}.zip" --format=zip "${dir}"
+
+      - name: Rename installer and create checksums
+        working-directory: build
+        run: |
+          version="${TAG#v}"
+          installer="$(ls -1t *Setup*.exe | head -n 1)"
+          mv "${installer}" "strawberrytag-${version}-windows-x86_64-setup.exe"
+          for i in strawberrytag-${version}-windows-x86_64-*; do sha256sum "${i}" > "${i}.sha256"; done
+          ls -la strawberrytag-*
+
+      - name: Upload to the release
+        working-directory: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! command -v gh > /dev/null; then
+            curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz | tar -xz -C /tmp
+            export PATH="/tmp/gh_2.63.2_linux_amd64/bin:${PATH}"
+          fi
+          gh release upload "${TAG}" strawberrytag-*-windows-x86_64-* --clobber -R "${GITHUB_REPOSITORY}"

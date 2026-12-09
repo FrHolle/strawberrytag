@@ -126,6 +126,8 @@ nicht Teil des Standardlaufs.
   Cover-Bibliotheken nach dem Kopieren, erklärt der Installer die Schritte und bietet
   „Wiederholen“ an (Dialog lokal mit NSIS 3.13 gebaut und unter Windows 11 geprüft);
   unter Wine legt die portable Kopie alles in `portable` ab, ohne Registry oder AppData.
+  Seit dem Merge von `improvements`: Build-Job nur mit Leserechten, Actions und MXE-Image
+  fest gepinnt; Test-Build von `master` (inkl. URL-Prüfung) unter Windows erfolgreich.
 - Build: `dist/scripts/strawberrytag_build_release.sh`; Strawberry-Build mit Qt 6, C++17.
 
 ### 4.5 Lizenz und Hinweise
@@ -191,6 +193,6 @@ Entwurf für die Release-Notes, in `master` seit dem Merge von `improvements`:
 - Sicherheit: Wiedergabe, Cover, Wiedergabelisten und MPRIS nehmen nur noch passende
   Adressen an (z. B. Radiosender nur http/https, Cover nur aus dem Web oder lokal bis
   64 MiB, keine Netzwerkfreigaben aus Wiedergabelisten).
-- Windows-Build mit schreibgeschütztem Token und fest gepinnten Actions und Build-Image.
+- Windows-Build mit schreibgeschütztem Token und fest gepinnten Actions und Build-Image (Test-Build von `master` erfolgreich).
 - Danke an Genki ([@Genki-jp0](https://github.com/Genki-jp0)) für die Prüfung der
   Adressen (URL-Richtlinie) samt Tests.

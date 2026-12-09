@@ -92,7 +92,11 @@ Benutzerprofil, z. B. für einen USB-Stick.
 - Aufteilung: `portable/config` (Einstellungen), `portable/data`
   (Datenbank), `portable/cache` (Cache).
 - Eine portable Kopie läuft unabhängig von einem installierten Strawberry
-  und von portablen Kopien in anderen Ordnern, auch gleichzeitig.
+  oder Strawberrytag und von portablen Kopien in anderen Ordnern, auch
+  gleichzeitig. Deshalb hat sie eigene Bibliothek, Wiedergabelisten und
+  Einstellungen und kann die Bibliothek der installierten Version nicht
+  nutzen. Für dieselbe Musik die Musikordner in der portablen Kopie neu
+  hinzufügen (Einstellungen → Bibliothek).
 - Ist der Ordner nicht beschreibbar, startet das Programm normal mit dem
   Benutzerprofil.
 - Nicht portabel: der Discogs-Token liegt im Schlüsselbund des jeweiligen

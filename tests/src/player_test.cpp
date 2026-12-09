@@ -302,7 +302,7 @@ TEST_F(PlayerTest, EndOfPreviousTrackDoesNotSkipLoadingTrack) {
 TEST_F(PlayerTest, UnregisteredUrlHandlerDoesNotKeepUrlLoading) {
 
   PlayTrackLoadingAsynchronously(1);
-  const QUrl url(u"test:second"_s);
+  const QUrl url(u"subsonic:second"_s);
   ASSERT_TRUE(IsLoading(url));
 
   url_handlers_->Unregister(&url_handler_);

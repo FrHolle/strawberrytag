@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.2 (Linux-AppImage, Windows-Installer und portables ZIP)
+Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.2.0 (Linux-AppImage, Windows-Installer und portables ZIP)
 
 ## 1. Zusammenfassung
 
@@ -94,6 +94,17 @@ anderen portablen Kopien, auch gleichzeitig lauffähig. Nicht beschreibbar → n
 Benutzerprofil. Grenzen: Discogs-Token bleibt im System-Schlüsselbund; die Bibliothek speichert
 absolute Pfade.
 
+### 3.9 Import aus Strawberry oder Clementine
+Nur in einer portablen Kopie: **Extras → Aus Strawberry / Clementine importieren …** übernimmt
+Einstellungen, Bibliothek, Album-Cover und Smart-Playlists eines installierten Strawberry bzw.
+Strawberrytag oder von Clementine, beim ersten Start einer leeren portablen Kopie wird es
+angeboten. Passwörter, Tokens und Schlüsselbund-Einträge werden nie kopiert; der bisherige
+Stand der portablen Kopie wird vorher gesichert. Sind Quelle und Ziel gleich oder liegt eines
+im anderen, bricht der Import ab. Außerdem: alle Einstellungen exportieren (überall, ohne
+Passwörter), importieren und zurücksetzen (nur portabel), Änderungen an Servern, Proxy und
+Zertifikatsprüfung nur nach Bestätigung. Herkunft: Fork Akousma von Genki (GPLv3), angepasst.
+Umsetzung: `src/import/`, `src/core/settingstransfer.*`; Bedienung in `STRAWBERRYTAG.md`.
+
 ## 4. Querschnittsanforderungen
 
 ### 4.1 Datensicherheit und Datenschutz
@@ -165,15 +176,16 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 | Export CSV/HTML | nein | ja | ja (mit Vorlagen) |
 | Player und Bibliothek | ja | ja | nein |
 | Portable-Modus | nein | ja | ja |
+| Import aus Strawberry/Clementine | nein | ja (in portable Kopie) | – |
 | Lyrics beim Umwandeln erhalten | teilweise, keine synchronisierten | ja, auch synchronisierte | – (wandelt nicht um) |
 
 ## 7. Umsetzungsstand und Historie
 
 Ursprünglich geplant in sechs PRs (`releases/KONZEPT.md`): Format-Parser, Tabelle, Feld-Panel,
 Konverter, MusicBrainz, Discogs/Cover. Darüber hinaus umgesetzt: erweiterte Tags, Aktionen,
-Export, Titelsuche, Keyring, Portable-Modus, Sicherheitsbehebungen. Releases: tag1, tag2, tag3,
-tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2 (Release-Notizen in `releases/` liegen für tag1, tag3, tag4.1,
-tag4.1.0 und tag4.2 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
+Export, Titelsuche, Keyring, Portable-Modus, Import aus Strawberry/Clementine, Sicherheitsbehebungen. Releases: tag1, tag2, tag3,
+tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2, tag4.2.0 (Release-Notizen in `releases/` liegen für tag1, tag3,
+tag4.1, tag4.1.0, tag4.2 und tag4.2.0 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
 
 Upstream-Status (laut `releases/PR-TEXTE.md`): PR 1–9 liegen als Branches `pr/01-…` bis
 `pr/09-…` auf `origin`. Für den Cover-Formate-PR A gibt es keinen eigenen Branch
@@ -188,9 +200,15 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
 
-## 9. Release 1.2.31-tag4.2
+## 9. Releases 1.2.31-tag4.2 und 1.2.31-tag4.2.0
 
-Release-Notes: `releases/release-notes-1.2.31-tag4.2.md`. Inhalt:
+Release-Notes: `releases/release-notes-1.2.31-tag4.2.md` und `releases/release-notes-1.2.31-tag4.2.0.md`.
+
+tag4.2.0 bringt zusätzlich den Import aus Strawberry oder Clementine in eine portable Kopie und
+Export, Import und Zurücksetzen aller Einstellungen (Abschnitt 3.9). Danke an Genki
+([@Genki-jp0](https://github.com/Genki-jp0)), der Importer stammt aus seinem Fork Akousma.
+
+Inhalt von tag4.2:
 
 - Sicherheit: Wiedergabe, Cover, Wiedergabelisten und MPRIS nehmen nur noch passende
   Adressen an (z. B. Radiosender nur http/https, Cover nur aus dem Web oder lokal bis

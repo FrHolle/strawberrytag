@@ -263,9 +263,9 @@ jobs:
             "Den Ordner \"portable\" nicht weitergeben, er enthaelt persoenliche Einstellungen." \
             "" \
             "AVIF and JPEG XL covers need libavif.dll and the libjxl*.dll files next to strawberry.exe." \
-            "If Windows reports a missing DLL at start, extract the whole ZIP again, and check whether a virus scanner moved a DLL to quarantine." \
+            "If Windows reports a missing DLL at start, extract the whole ZIP again into a folder on a drive with enough free space." \
             "AVIF- und JPEG-XL-Cover brauchen libavif.dll und die Dateien libjxl*.dll neben strawberry.exe." \
-            "Meldet Windows beim Start eine fehlende DLL: das ganze ZIP erneut entpacken und pruefen, ob ein Virenscanner eine DLL in Quarantaene verschoben hat." \
+            "Meldet Windows beim Start eine fehlende DLL: das ganze ZIP erneut in einen Ordner auf einem Laufwerk mit genug freiem Speicherplatz entpacken." \
             "" \
             "License: GNU GPL v3, see COPYING.txt, without any warranty." \
             "Unofficial fork of Strawberry: https://github.com/strawberrymusicplayer/strawberry" \

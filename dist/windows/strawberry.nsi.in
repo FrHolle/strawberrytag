@@ -605,8 +605,8 @@ SectionEnd
   !endif
 !macroend
 
-; A virus scanner or a full disk can stop the copy without the user noticing it.
-; Then the installer names the missing files, explains the usual causes and lets the user copy them again, cancel or continue.
+; A full disk or another program that has the installation folder open can stop the copy without the user noticing it.
+; Then the installer names the missing files, says what to check and lets the user copy them again, cancel or continue.
 Section "-Cover format libraries" coverlibs
 
   cover_libs_check:

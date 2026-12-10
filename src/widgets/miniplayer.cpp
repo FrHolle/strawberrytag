@@ -101,7 +101,8 @@ class ElidedLabel : public QLabel {
 MiniPlayer::MiniPlayer(QWidget *parent)
     : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint),
       main_layout_(new QVBoxLayout(this)),
-      top_layout_(new QHBoxLayout),
+      top_layout_(new QBoxLayout(QBoxLayout::LeftToRight)),
+      text_layout_(nullptr),
       text_widget_(new QWidget(this)),
       cover_label_(new QLabel(this)),
       lyrics_widget_(new MiniPlayerLyrics(this)),
@@ -131,6 +132,7 @@ MiniPlayer::MiniPlayer(QWidget *parent)
       background_opacity_(MiniPlayerSettings::kDefaultBackgroundOpacity),
       hovered_(false),
       show_lyrics_(MiniPlayerSettings::kDefaultShowLyrics),
+      portrait_(false),
       pressed_(false) {
 
   // Needed for the see-through background, it has to be set before the window is created.
@@ -141,7 +143,8 @@ MiniPlayer::MiniPlayer(QWidget *parent)
 
   Load();
 
-  // Cover, text and buttons in the top row, the analyzer beside them or below them.
+  // Cover or lyrics, then the text with the buttons below it, the analyzer beside them or below them.
+  // When the mini player is higher than wide, all of them are below each other, see UpdateLayout().
   main_layout_->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
   main_layout_->setSpacing(kMargin);
   top_layout_->setContentsMargins(0, 0, 0, 0);
@@ -162,22 +165,22 @@ MiniPlayer::MiniPlayer(QWidget *parent)
   QObject::connect(click_timer_, &QTimer::timeout, this, [this]() { SetShowLyrics(!show_lyrics_); });
 
   // The labels must not widen the window, the text is elided instead.
-  QVBoxLayout *text_layout = new QVBoxLayout(text_widget_);
-  text_layout->setContentsMargins(0, 0, 0, 0);
-  text_layout->setSpacing(0);
+  text_layout_ = new QVBoxLayout(text_widget_);
+  text_layout_->setContentsMargins(0, 0, 0, 0);
+  text_layout_->setSpacing(0);
   QFont title_font = title_label_->font();
   title_font.setBold(true);
   title_label_->setFont(title_font);
   for (QLabel *label : { title_label_, artist_label_, album_label_ }) {
     label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     label->setTextFormat(Qt::PlainText);
-    text_layout->addWidget(label);
+    text_layout_->addWidget(label);
   }
-  text_layout->addStretch();
-  text_widget_->setMinimumWidth(80);
-  text_widget_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  text_widget_->setMinimumWidth(40);
+  text_widget_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Maximum);
   top_layout_->addWidget(text_widget_, 3);
 
+  // The buttons belong to the text, right below the title, artist and album.
   QHBoxLayout *buttons_layout = new QHBoxLayout(buttons_widget_);
   buttons_layout->setContentsMargins(0, 0, 0, 0);
   buttons_layout->setSpacing(0);
@@ -187,7 +190,10 @@ MiniPlayer::MiniPlayer(QWidget *parent)
     button->setIconSize(QSize(22, 22));
     buttons_layout->addWidget(button);
   }
-  top_layout_->addWidget(buttons_widget_);
+  buttons_widget_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  text_layout_->addSpacing(2);
+  text_layout_->addWidget(buttons_widget_);
+  text_layout_->addStretch();
 
   analyzer_->setMinimumSize(60, 20);
   top_layout_->addWidget(analyzer_, 3);
@@ -332,8 +338,9 @@ void MiniPlayer::ApplyVisibility() {
   title_label_->setVisible(show_title_);
   artist_label_->setVisible(show_artist_);
   album_label_->setVisible(show_album_);
-  text_widget_->setVisible(show_title_ || show_artist_ || show_album_);
-  buttons_widget_->setVisible(show_buttons_ && play_pause_button_->defaultAction());
+  const bool show_buttons = show_buttons_ && play_pause_button_->defaultAction();
+  buttons_widget_->setVisible(show_buttons);
+  text_widget_->setVisible(show_title_ || show_artist_ || show_album_ || show_buttons);
   analyzer_->setVisible(show_analyzer_);
   UpdateCover();
   UpdateLabels();
@@ -371,14 +378,37 @@ void MiniPlayer::SetAnalyzerBelow(const bool below) {
 
   if (below) {
     top_layout_->removeWidget(analyzer_);
-    main_layout_->setStretchFactor(top_layout_, 0);
     main_layout_->addWidget(analyzer_, 1);
   }
   else {
     main_layout_->removeWidget(analyzer_);
-    main_layout_->setStretchFactor(top_layout_, 1);
     top_layout_->addWidget(analyzer_, 3);
   }
+
+  UpdateLayout();
+
+}
+
+void MiniPlayer::UpdateLayout() {
+
+  portrait_ = height() > width();
+
+  top_layout_->setDirection(portrait_ ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+  main_layout_->setStretchFactor(top_layout_, analyzer_below_ ? 0 : 1);
+
+  // Side by side everything starts at the left edge, below each other it's centered, so all edges line up with the analyzer.
+  const Qt::Alignment horizontal = portrait_ ? Qt::AlignHCenter : Qt::AlignLeft;
+  top_layout_->setAlignment(cover_label_, portrait_ ? Qt::AlignHCenter : (Qt::AlignLeft | Qt::AlignTop));
+  top_layout_->setAlignment(text_widget_, portrait_ ? Qt::Alignment() : Qt::AlignTop);
+  for (QLabel *label : { title_label_, artist_label_, album_label_ }) {
+    label->setAlignment(horizontal | Qt::AlignVCenter);
+  }
+  text_layout_->setAlignment(buttons_widget_, horizontal);
+
+  // Below each other only the analyzer grows, side by side the lyrics, the text and the analyzer share the width.
+  top_layout_->setStretchFactor(lyrics_widget_, portrait_ ? 0 : 4);
+  top_layout_->setStretchFactor(text_widget_, portrait_ ? 0 : 3);
+  if (!analyzer_below_) top_layout_->setStretchFactor(analyzer_, portrait_ ? 1 : 3);
 
   UpdateCover();
 
@@ -505,12 +535,25 @@ void MiniPlayer::UpdateCover() {
 
   if (!show_cover_) return;
 
-  // Below the cover the analyzer gets the other half of the height.
-  int size = height() - 2 * kMargin;
-  if (analyzer_below_ && show_analyzer_) size = (size - kMargin) / 2;
-  size = qMax(16, size);
+  int size = 0;
+  int lyrics_height = 0;
+  if (portrait_) {
+    // Below each other the cover gets the full width, as far as the height allows, the analyzer gets the other half of the height.
+    int height_left = height() - 2 * kMargin;
+    if (text_widget_->isVisibleTo(this)) height_left -= text_widget_->sizeHint().height() + kMargin;
+    if (show_analyzer_) height_left = (height_left - kMargin) / 2;
+    lyrics_height = qMax(16, height_left);
+    size = qMax(16, qMin(width() - 2 * kMargin, height_left));
+  }
+  else {
+    // Below the cover the analyzer gets the other half of the height.
+    size = height() - 2 * kMargin;
+    if (analyzer_below_ && show_analyzer_) size = (size - kMargin) / 2;
+    size = qMax(16, size);
+    lyrics_height = size;
+  }
   cover_label_->setFixedSize(size, size);
-  lyrics_widget_->setFixedHeight(size);
+  lyrics_widget_->setFixedHeight(lyrics_height);
 
   QPixmap pixmap;
   if (cover_.isNull()) {
@@ -632,7 +675,12 @@ void MiniPlayer::resizeEvent(QResizeEvent *e) {
 
   size_grip_->move(width() - size_grip_->width(), height() - size_grip_->height());
   size_grip_->raise();
-  UpdateCover();
+  if ((height() > width()) != portrait_) {
+    UpdateLayout();
+  }
+  else {
+    UpdateCover();
+  }
 
 }
 

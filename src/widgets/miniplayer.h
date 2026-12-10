@@ -38,7 +38,7 @@ class QMenu;
 class QSizeGrip;
 class QToolButton;
 class QWidget;
-class QHBoxLayout;
+class QBoxLayout;
 class QVBoxLayout;
 class QEnterEvent;
 class QEvent;
@@ -104,6 +104,8 @@ class MiniPlayer : public QWidget {
   void ApplyVisibility();
   void SetStayOnTop(const bool stay_on_top);
   void SetAnalyzerBelow(const bool below);
+  // Lays the elements out side by side, or below each other when the mini player is higher than wide.
+  void UpdateLayout();
   void SetBackgroundOpacity(const int opacity);
   QActionGroup *AddChoices(QMenu *menu, const QList<std::pair<QString, int>> &choices, const int current);
   void UpdateLabels();
@@ -113,7 +115,8 @@ class MiniPlayer : public QWidget {
 
  private:
   QVBoxLayout *main_layout_;
-  QHBoxLayout *top_layout_;
+  QBoxLayout *top_layout_;
+  QVBoxLayout *text_layout_;
   QWidget *text_widget_;
   QLabel *cover_label_;
   MiniPlayerLyrics *lyrics_widget_;
@@ -145,6 +148,7 @@ class MiniPlayer : public QWidget {
   int background_opacity_;
   bool hovered_;
   bool show_lyrics_;
+  bool portrait_;
 
   QString title_;
   QString artist_;

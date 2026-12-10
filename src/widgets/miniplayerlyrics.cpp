@@ -46,7 +46,7 @@ MiniPlayerLyrics::MiniPlayerLyrics(QWidget *parent)
       current_line_(-1),
       background_opacity_(100) {
 
-  setMinimumWidth(150);
+  setMinimumWidth(60);
   setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
 }

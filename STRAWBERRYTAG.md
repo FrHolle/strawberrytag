@@ -115,7 +115,9 @@ Wiedergabeknöpfen.
 - Ist der Miniplayer höher als breit, stehen Cover oder Songtext, Text,
   Wiedergabeknöpfe und Analyzer untereinander und nutzen die volle Breite.
   Sonst steht das Cover links bündig über bzw. neben dem Analyzer, die
-  Wiedergabeknöpfe direkt unter Titel, Interpret und Album.
+  Wiedergabeknöpfe direkt unter Titel, Interpret und Album. Steht der
+  Analyzer daneben, ist die Textspalte nur so breit wie nötig (höchstens
+  zwei Fünftel der Breite), der Analyzer füllt den Rest.
 - Doppelklick holt das Hauptfenster zurück, der Miniplayer verschwindet dann.
 - Der Analyzer des Miniplayers hat einen eigenen Typ und eine eigene
   Bildrate; „Colors from moodbar“ gilt für beide Analyzer. Der Nyan-Cat-

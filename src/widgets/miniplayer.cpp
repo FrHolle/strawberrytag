@@ -405,12 +405,37 @@ void MiniPlayer::UpdateLayout() {
   }
   text_layout_->setAlignment(buttons_widget_, horizontal);
 
-  // Below each other only the analyzer grows, side by side the lyrics, the text and the analyzer share the width.
-  top_layout_->setStretchFactor(lyrics_widget_, portrait_ ? 0 : 4);
-  top_layout_->setStretchFactor(text_widget_, portrait_ ? 0 : 3);
+  // Below each other only the analyzer grows.
+  // Side by side with the analyzer, the analyzer takes the width the text doesn't need, the lyrics get a share of it.
+  const bool analyzer_beside = !portrait_ && !analyzer_below_;
+  top_layout_->setStretchFactor(lyrics_widget_, portrait_ ? 0 : (analyzer_beside ? 2 : 4));
+  top_layout_->setStretchFactor(text_widget_, portrait_ || analyzer_beside ? 0 : 3);
   if (!analyzer_below_) top_layout_->setStretchFactor(analyzer_, portrait_ ? 1 : 3);
 
+  UpdateTextWidth();
   UpdateCover();
+
+}
+
+void MiniPlayer::UpdateTextWidth() {
+
+  if (portrait_ || analyzer_below_ || !show_analyzer_) {
+    text_widget_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Maximum);
+    text_widget_->setMinimumWidth(40);
+    text_widget_->setMaximumWidth(QWIDGETSIZE_MAX);
+    return;
+  }
+
+  // The widest of the full texts and the buttons, but at most 40 % of the mini player, longer texts are shortened.
+  int text_width = buttons_widget_->isVisibleTo(this) ? buttons_widget_->sizeHint().width() : 0;
+  const QList<std::pair<QLabel*, QString>> labels = { { title_label_, title_ }, { artist_label_, artist_ }, { album_label_, album_ } };
+  for (const std::pair<QLabel*, QString> &label : labels) {
+    if (label.first->isVisibleTo(this)) text_width = qMax(text_width, label.first->fontMetrics().horizontalAdvance(label.second) + 2);
+  }
+  text_width = qBound(40, text_width, qMax(40, width() * 2 / 5));
+  // An ignored width would let the analyzer start right after the cover, on top of the text.
+  text_widget_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Maximum);
+  text_widget_->setFixedWidth(text_width);
 
 }
 
@@ -528,6 +553,7 @@ void MiniPlayer::UpdateLabels() {
   static_cast<ElidedLabel*>(title_label_)->SetFullText(title_);
   static_cast<ElidedLabel*>(artist_label_)->SetFullText(artist_);
   static_cast<ElidedLabel*>(album_label_)->SetFullText(album_);
+  UpdateTextWidth();
 
 }
 
@@ -679,6 +705,7 @@ void MiniPlayer::resizeEvent(QResizeEvent *e) {
     UpdateLayout();
   }
   else {
+    UpdateTextWidth();
     UpdateCover();
   }
 

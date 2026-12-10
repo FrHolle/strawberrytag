@@ -106,6 +106,8 @@ class MiniPlayer : public QWidget {
   void SetAnalyzerBelow(const bool below);
   // Lays the elements out side by side, or below each other when the mini player is higher than wide.
   void UpdateLayout();
+  // Side by side with the analyzer, the text only gets the width it needs, so the analyzer follows right after it.
+  void UpdateTextWidth();
   void SetBackgroundOpacity(const int opacity);
   QActionGroup *AddChoices(QMenu *menu, const QList<std::pair<QString, int>> &choices, const int current);
   void UpdateLabels();

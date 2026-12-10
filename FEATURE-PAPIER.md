@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-09 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.3.0 (Linux-AppImage, Windows-Installer und portables ZIP)
+Stand: 2026-12-10 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.4.0 (nur Linux-AppImage, unter Windows ist 1.2.31-tag4.3.0 aktuell)
 
 ## 1. Zusammenfassung
 
@@ -112,6 +112,19 @@ wird dafür auch erzeugt, wenn die Fortschrittsleiste keine Moodbar zeigt. Zeigt
 der gespielte Teil in voller Farbe, der Rest mit 40 % Sättigung, die Position als helle Linie.
 Umsetzung: `src/analyzer/`, `src/moodbar/moodbarcontroller.*`, `src/moodbar/moodbarproxystyle.*`.
 
+### 3.11 Miniplayer
+**Werkzeuge → Miniplayer** (Strg+Umschalt+M) blendet das Hauptfenster aus und zeigt ein kleines,
+rahmenloses Fenster mit eigenem Analyzer und wahlweise Cover oder Songtext, Titel, Interpret,
+Album und Wiedergabeknöpfen. Im Rechtsklick-Menü: Elemente ein-/ausblenden, Analyzer neben oder
+unter den anderen Anzeigen, Hintergrund deckend/halbtransparent/transparent (die Analyzer werden
+mit durchsichtig), immer im Vordergrund, Deckkraft 100–40 %, automatisch beim Minimieren des
+Hauptfensters anzeigen. Ein Klick auf Cover oder Songtext wechselt zwischen beiden; synchronisierte
+Songtexte zeigen die aktuelle Zeile in der Mitte, einfache laufen mit der Position mit, das Feld ist
+mindestens zu 78 % deckend. Der Songtext kommt aus der Kontextansicht (Signal `LyricsChanged`).
+Verschieben per Ziehen, Größe über die Ecke, Mausrad = Lautstärke, Doppelklick holt das
+Hauptfenster zurück. Moodbar-Farben gelten für beide Analyzer. Umsetzung:
+`src/widgets/miniplayer.*`, `src/widgets/miniplayerlyrics.*`, `src/constants/miniplayersettings.h`.
+
 ## 4. Querschnittsanforderungen
 
 ### 4.1 Datensicherheit und Datenschutz
@@ -190,9 +203,9 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 
 Ursprünglich geplant in sechs PRs (`releases/KONZEPT.md`): Format-Parser, Tabelle, Feld-Panel,
 Konverter, MusicBrainz, Discogs/Cover. Darüber hinaus umgesetzt: erweiterte Tags, Aktionen,
-Export, Titelsuche, Keyring, Portable-Modus, Import aus Strawberry/Clementine, Sicherheitsbehebungen, Moodbar-Farben im Analyzer. Releases: tag1, tag2, tag3,
-tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2, tag4.2.0, tag4.3.0 (Release-Notizen in `releases/` liegen für tag1, tag3,
-tag4.1, tag4.1.0, tag4.2, tag4.2.0 und tag4.3.0 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
+Export, Titelsuche, Keyring, Portable-Modus, Import aus Strawberry/Clementine, Sicherheitsbehebungen, Moodbar-Farben im Analyzer, Miniplayer. Releases: tag1, tag2, tag3,
+tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2, tag4.2.0, tag4.3.0, tag4.4.0 (nur Linux) (Release-Notizen in `releases/` liegen für tag1, tag3,
+tag4.1, tag4.1.0, tag4.2, tag4.2.0, tag4.3.0 und tag4.4.0 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
 
 Upstream-Status (laut `releases/PR-TEXTE.md`): PR 1–9 liegen als Branches `pr/01-…` bis
 `pr/09-…` auf `origin`. Für den Cover-Formate-PR A gibt es keinen eigenen Branch
@@ -206,8 +219,18 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
+- Windows-Build von tag4.4.0 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.4.0`).
+- Idee für die nächste Version: ein vertikaler Analyzer-Effekt für einen hochkant gestellten Miniplayer.
 
 ## 9. Releases
+
+### 1.2.31-tag4.4.0
+
+Release-Notes: `releases/release-notes-1.2.31-tag4.4.0.md`. Nur Linux: Der Windows-Workflow war beim
+Veröffentlichen abgeschaltet, unter Windows bleibt 1.2.31-tag4.3.0 aktuell.
+
+- Miniplayer mit eigenem Analyzer, Cover oder Songtext, Titel, Interpret, Album und
+  Wiedergabeknöpfen; Analyzer daneben oder darunter, Hintergrund bis ganz transparent (Abschnitt 3.11).
 
 ### 1.2.31-tag4.3.0
 

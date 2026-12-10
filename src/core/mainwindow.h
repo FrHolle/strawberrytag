@@ -89,6 +89,7 @@ class QueueView;
 class SystemTrayIcon;
 #ifdef HAVE_TAGFETCHER
 class TagFetcher;
+class MiniPlayer;
 #endif
 class TrackSelectionDialog;
 class TranscodeDialog;
@@ -131,6 +132,7 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   void CommandlineOptionsReceived(const CommandlineOptions &options);
 
  protected:
+  void showEvent(QShowEvent *e) override;
   void hideEvent(QHideEvent *e) override;
   void closeEvent(QCloseEvent *e) override;
   void changeEvent(QEvent *e) override;
@@ -219,6 +221,11 @@ class MainWindow : public QMainWindow, public PlatformInterface {
   void VolumeWheelEvent(const int delta);
   void ToggleShowHide();
   void ToggleHide();
+
+  void ShowMiniPlayer();
+  void ShowMainWindowFromMiniPlayer();
+  // Shows the mini player while the main window is minimized or hidden, if it should, and hides it when the main window comes back.
+  void UpdateMiniPlayerVisibility();
 
   void Seeked(const qint64 microseconds);
   void UpdateTrackPosition();
@@ -403,6 +410,7 @@ class MainWindow : public QMainWindow, public PlatformInterface {
 
 #ifdef HAVE_TAGFETCHER
   ScopedPtr<TagFetcher> tag_fetcher_;
+  ScopedPtr<MiniPlayer> mini_player_;
 #endif
   ScopedPtr<TrackSelectionDialog> track_selection_dialog_;
   PlaylistItemPtrList autocomplete_tag_items_;

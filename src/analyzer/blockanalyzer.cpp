@@ -166,6 +166,9 @@ void BlockAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame) {
   // With moodbar colors the blocks go on a transparent layer first, so the glow is made from the blocks alone.
   const bool mood = built_mood_.isValid() && !layer_.isNull();
   if (mood) layer_.fill(Qt::transparent);
+  // With a see-through background drawing it doesn't remove the previous blocks, so the canvas is cleared first.
+  const bool see_through = palette().color(QPalette::Window).alpha() < 255;
+  if (see_through && !mood) canvas_.fill(Qt::transparent);
   QPainter canvas_painter(mood ? &layer_ : &canvas_);
 
   interpolate(s, scope_);
@@ -214,6 +217,7 @@ void BlockAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame) {
   canvas_painter.end();
 
   if (mood) {
+    if (see_through) canvas_.fill(Qt::transparent);
     QPainter composite_painter(&canvas_);
     composite_painter.drawPixmap(0, 0, background_);
     DrawLayerWithBloom(composite_painter, layer_);

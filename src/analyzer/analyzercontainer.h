@@ -46,12 +46,19 @@ class AnalyzerContainer : public QWidget {
   Q_OBJECT
 
  public:
-  explicit AnalyzerContainer(QWidget *parent);
+  // The analyzer type and framerate are stored in settings_group, the default is the main window's group.
+  explicit AnalyzerContainer(QWidget *parent, const QString &settings_group = QString());
 
   void SetEngine(SharedPtr<EngineBase> engine);
 
   // Moodbar data of the current song, empty when there is none.
   void SetMoodbarData(const QByteArray &moodbar_data);
+
+  // Keeps the moodbar colors option in step with another analyzer.
+  void SetMoodColorsEnabled(const bool enabled);
+
+  // Puts menu at the top of the analyzer's context menu.
+  void AddMenu(QMenu *menu);
 
  Q_SIGNALS:
   void WheelEvent(const int delta);
@@ -78,6 +85,7 @@ class AnalyzerContainer : public QWidget {
   void AddFramerate(const QString &name, const int framerate);
 
  private:
+  QString settings_group_;
   int current_framerate_;  // fps
   QMenu *context_menu_;
   QMenu *context_menu_framerate_;

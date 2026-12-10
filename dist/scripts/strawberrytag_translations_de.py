@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Adds the German translations of the Strawberrytag strings to src/translations/strawberry_de_DE.ts,
 # without reformatting the file like lupdate does, so the diff stays small.
-# Usage: lupdate -locations none -no-obsolete src/tagtable src/collection/collectionview.cpp src/core/mainwindow.cpp src/import src/core/settingstransfer.cpp src/main.cpp src/core/commandlineoptions.cpp src/settings/behavioursettingspage.cpp src/settings/behavioursettingspage.ui -ts /tmp/new.ts
+# Usage: lupdate -locations none -no-obsolete src/tagtable src/collection/collectionview.cpp src/core/mainwindow.cpp src/import src/core/settingstransfer.cpp src/main.cpp src/core/commandlineoptions.cpp src/settings/behavioursettingspage.cpp src/settings/behavioursettingspage.ui src/widgets/miniplayer.cpp src/widgets/miniplayerlyrics.cpp -ts /tmp/new.ts
 #        python3 dist/scripts/strawberrytag_translations_de.py /tmp/new.ts
 
 import sys
@@ -12,7 +12,7 @@ from html import escape
 TS_FILE = 'src/translations/strawberry_de_DE.ts'
 
 # The contexts of the Strawberrytag code, all their strings are added.
-OWN_CONTEXTS = {'PlayerImporter', 'ImportDialog', 'ClementineSmartPlaylist', 'SettingsTransfer', 'TagTableModel', 'TagTableEditor', 'TagConverterDialog', 'ExtendedTagsDialog', 'TagSourceDialog', 'TagSourceSearch', 'TagActions', 'TagActionEditDialog', 'TagActionsDialog'}
+OWN_CONTEXTS = {'PlayerImporter', 'ImportDialog', 'ClementineSmartPlaylist', 'SettingsTransfer', 'TagTableModel', 'TagTableEditor', 'TagConverterDialog', 'ExtendedTagsDialog', 'TagSourceDialog', 'TagSourceSearch', 'TagActions', 'TagActionEditDialog', 'TagActionsDialog', 'MiniPlayer', 'MiniPlayerLyrics'}
 # Strings of Strawberrytag in shared contexts.
 SHARED_STRINGS = {
   'QObject': {'<keep>', '<blank>',
@@ -31,7 +31,7 @@ SHARED_STRINGS = {
               'Back up the settings, replace them with an exported file and exit, Strawberrytag must not be running',
               'Back up the settings, reset them to the defaults and exit, Strawberrytag must not be running'},
   'CollectionView': {'Edit in tag table...'},
-  'MainWindow': {'Edit in tag table...', '&Import from Strawberry / Clementine...', 'All settings', '&Export settings...', '&Import settings...', '&Reset all settings to defaults...'},
+  'MainWindow': {'Mini player', 'Edit in tag table...', '&Import from Strawberry / Clementine...', 'All settings', '&Export settings...', '&Import settings...', '&Reset all settings to defaults...'},
   'BehaviourSettingsPage': {'All settings', 'Export settings...', 'Import settings...', 'Reset all settings to defaults...',
                             'Export saves all settings to a file, without passwords and logins. Import and reset only work in a portable copy of Strawberrytag, they back up the current settings first and restart it; the collection, playlists, album covers and saved passwords are not changed.'},
 }
@@ -466,6 +466,32 @@ DE.update({
   'The settings were not reset.': 'Die Einstellungen wurden nicht zurückgesetzt.',
   'Your current settings were exported to %1.': 'Ihre aktuellen Einstellungen wurden nach %1 exportiert.',
   'The settings are reset when Strawberrytag starts again.': 'Die Einstellungen werden beim nächsten Start von Strawberrytag zurückgesetzt.',
+  # Mini player
+  'Mini player': 'Miniplayer',
+  'Show main window': 'Hauptfenster anzeigen',
+  'Show cover': 'Cover anzeigen',
+  'Show title': 'Titel anzeigen',
+  'Show artist': 'Interpret anzeigen',
+  'Show album': 'Album anzeigen',
+  'Show playback buttons': 'Wiedergabeknöpfe anzeigen',
+  'Show analyzer': 'Analyzer anzeigen',
+  'Always on top': 'Immer im Vordergrund',
+  'Show when the main window is minimized': 'Anzeigen, wenn das Hauptfenster minimiert ist',
+  'Opacity': 'Deckkraft',
+  '%1 %': '%1 %',
+  'Close mini player': 'Miniplayer schließen',
+  'Not playing': 'Keine Wiedergabe',
+  'Analyzer position': 'Position des Analyzers',
+  'Beside the other elements': 'Neben den anderen Anzeigen',
+  'Below the other elements': 'Unter den anderen Anzeigen',
+  'Background': 'Hintergrund',
+  'Opaque': 'Deckend',
+  'Semi-transparent': 'Halbtransparent',
+  'Transparent': 'Transparent',
+  'Show lyrics instead of the cover': 'Songtext statt Cover anzeigen',
+  'Click to show the lyrics': 'Klicken, um den Songtext anzuzeigen',
+  'Click to show the cover': 'Klicken, um das Cover anzuzeigen',
+  'No lyrics': 'Kein Songtext',
 })
 
 def xml_escape(text):

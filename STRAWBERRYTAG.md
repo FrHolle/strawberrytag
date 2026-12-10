@@ -88,6 +88,35 @@ UTF-8 mit BOM für Excel/LibreOffice) oder als HTML-Tabelle.
   ausschalten. Im Linux-AppImage und ab 1.2.31-tag4.1.1 auch im
   Windows-Installer und im portablen ZIP sind beide enthalten.
 
+## Miniplayer
+
+**Werkzeuge → Miniplayer** (Strg+Umschalt+M) blendet das Hauptfenster aus
+(in den Infobereich bzw. minimiert) und zeigt ein kleines, rahmenloses Fenster
+mit dem Analyzer und wahlweise Cover, Titel, Interpret, Album und den
+Wiedergabeknöpfen.
+
+- Rechtsklick (auch auf den Analyzer) öffnet das Menü: Elemente ein- und
+  ausblenden, **Songtext statt Cover anzeigen**, **Position des Analyzers**
+  (neben oder unter den anderen Anzeigen), **Hintergrund** (deckend,
+  halbtransparent, transparent), **Immer im Vordergrund**, **Deckkraft** des
+  ganzen Fensters (100 bis 40 %) und **Anzeigen, wenn das Hauptfenster
+  minimiert ist** (dann erscheint der Miniplayer beim Minimieren von selbst).
+- Ein Klick auf Cover oder Songtext wechselt zwischen beiden. Synchronisierte
+  Songtexte zeigen die aktuelle Zeile hervorgehoben in der Mitte, einfache
+  Songtexte laufen mit der Position im Song mit. Der Songtext kommt aus der
+  Kontextansicht, dort muss im Rechtsklick-Menü „Zeige Liedtexte“ eingeschaltet sein. Das
+  Songtext-Feld bleibt auch bei transparentem Hintergrund gut deckend.
+- Bei transparentem Hintergrund ist der Rand nur zu sehen, solange die Maus
+  über dem Miniplayer ist; Titel, Interpret und Album bekommen einen Schatten.
+  Dafür braucht der Desktop einen Compositor (unter Cinnamon, KDE und GNOME
+  immer an).
+- Verschieben mit gedrückter linker Maustaste, Größe über die rechte untere
+  Ecke, Mausrad ändert die Lautstärke.
+- Doppelklick holt das Hauptfenster zurück, der Miniplayer verschwindet dann.
+- Der Analyzer des Miniplayers hat einen eigenen Typ und eine eigene
+  Bildrate; „Colors from moodbar“ gilt für beide Analyzer. Der Nyan-Cat-
+  Analyzer behält seinen blauen Hintergrund.
+
 ## Windows
 
 - **Installer:** Deutsch oder Englisch je nach Windows-Sprache, Installationsordner

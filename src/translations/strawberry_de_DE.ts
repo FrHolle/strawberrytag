@@ -4106,6 +4106,10 @@ Falls es keine Treffer gibt, wird das größte Bild aus dem Verzeichnis ausgewä
       <source>&amp;Reset all settings to defaults...</source>
       <translation>Alle Einstellungen auf Standard &amp;zurücksetzen …</translation>
     </message>
+    <message>
+      <source>Mini player</source>
+      <translation>Miniplayer</translation>
+    </message>
   </context>
   <context>
     <name>MessageDialog</name>
@@ -10121,6 +10125,112 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>The settings are reset when Strawberrytag starts again.</source>
       <translation>Die Einstellungen werden beim nächsten Start von Strawberrytag zurückgesetzt.</translation>
+    </message>
+  </context>
+  <context>
+    <name>MiniPlayer</name>
+    <message>
+      <source>Mini player</source>
+      <translation>Miniplayer</translation>
+    </message>
+    <message>
+      <source>Show main window</source>
+      <translation>Hauptfenster anzeigen</translation>
+    </message>
+    <message>
+      <source>Show cover</source>
+      <translation>Cover anzeigen</translation>
+    </message>
+    <message>
+      <source>Show title</source>
+      <translation>Titel anzeigen</translation>
+    </message>
+    <message>
+      <source>Show artist</source>
+      <translation>Interpret anzeigen</translation>
+    </message>
+    <message>
+      <source>Show album</source>
+      <translation>Album anzeigen</translation>
+    </message>
+    <message>
+      <source>Show playback buttons</source>
+      <translation>Wiedergabeknöpfe anzeigen</translation>
+    </message>
+    <message>
+      <source>Show analyzer</source>
+      <translation>Analyzer anzeigen</translation>
+    </message>
+    <message>
+      <source>Always on top</source>
+      <translation>Immer im Vordergrund</translation>
+    </message>
+    <message>
+      <source>Show when the main window is minimized</source>
+      <translation>Anzeigen, wenn das Hauptfenster minimiert ist</translation>
+    </message>
+    <message>
+      <source>Opacity</source>
+      <translation>Deckkraft</translation>
+    </message>
+    <message>
+      <source>%1 %</source>
+      <translation>%1 %</translation>
+    </message>
+    <message>
+      <source>Close mini player</source>
+      <translation>Miniplayer schließen</translation>
+    </message>
+    <message>
+      <source>Not playing</source>
+      <translation>Keine Wiedergabe</translation>
+    </message>
+    <message>
+      <source>Click to show the lyrics</source>
+      <translation>Klicken, um den Songtext anzuzeigen</translation>
+    </message>
+    <message>
+      <source>Click to show the cover</source>
+      <translation>Klicken, um das Cover anzuzeigen</translation>
+    </message>
+    <message>
+      <source>Show lyrics instead of the cover</source>
+      <translation>Songtext statt Cover anzeigen</translation>
+    </message>
+    <message>
+      <source>Analyzer position</source>
+      <translation>Position des Analyzers</translation>
+    </message>
+    <message>
+      <source>Beside the other elements</source>
+      <translation>Neben den anderen Anzeigen</translation>
+    </message>
+    <message>
+      <source>Below the other elements</source>
+      <translation>Unter den anderen Anzeigen</translation>
+    </message>
+    <message>
+      <source>Background</source>
+      <translation>Hintergrund</translation>
+    </message>
+    <message>
+      <source>Opaque</source>
+      <translation>Deckend</translation>
+    </message>
+    <message>
+      <source>Semi-transparent</source>
+      <translation>Halbtransparent</translation>
+    </message>
+    <message>
+      <source>Transparent</source>
+      <translation>Transparent</translation>
+    </message>
+  </context>
+  <context>
+    <name>MiniPlayerLyrics</name>
+    <message>
+      <source>No lyrics</source>
+      <translation>Kein Songtext</translation>
     </message>
   </context>
 </TS>

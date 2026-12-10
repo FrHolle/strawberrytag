@@ -121,6 +121,8 @@ class ContextView : public QWidget {
   void SaveLyrics(const Song &song, const QString &lyrics, const QString &synced_lyrics);
   // Opens the lyrics editor for the song.
   void EditLyrics(const Song &song);
+  // The lyrics shown for the playing song, plain or synchronized, both empty when there are none, for the mini player.
+  void LyricsChanged(const QString &lyrics, const Utilities::LRCLines &synced_lyrics_lines, const qint64 offset_msec);
 
  private Q_SLOTS:
   void ActionShowAlbum();

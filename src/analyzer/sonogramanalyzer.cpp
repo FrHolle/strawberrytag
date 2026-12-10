@@ -57,6 +57,8 @@ void SonogramAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame
   const QColor background = palette().color(QPalette::Window);
 
   QPainter canvas_painter(&canvas_);
+  // Replace the pixels instead of blending, so a see-through background color doesn't leave the old ones behind.
+  canvas_painter.setCompositionMode(QPainter::CompositionMode_Source);
   canvas_painter.drawPixmap(0, 0, canvas_, 1, 0, width() - 1, -1);
 
   Scope::const_iterator it = s.begin(), end = s.end();
@@ -73,7 +75,7 @@ void SonogramAnalyzer::analyze(QPainter &p, const Scope &s, const bool new_frame
         const QColor from = level < 0.5 ? background : built_mood_;
         const QColor to = level < 0.5 ? built_mood_ : built_mood_.lighter(170);
         const double f = level < 0.5 ? level * 2.0 : (level - 0.5) * 2.0;
-        c = QColor(from.red() + static_cast<int>((to.red() - from.red()) * f), from.green() + static_cast<int>((to.green() - from.green()) * f), from.blue() + static_cast<int>((to.blue() - from.blue()) * f));
+        c = QColor(from.red() + static_cast<int>((to.red() - from.red()) * f), from.green() + static_cast<int>((to.green() - from.green()) * f), from.blue() + static_cast<int>((to.blue() - from.blue()) * f), from.alpha() + static_cast<int>((to.alpha() - from.alpha()) * f));
       }
     }
     else if (it >= end || *it < .005) {

@@ -66,8 +66,9 @@ constexpr int kHighFramerate = 30;
 constexpr int kSuperHighFramerate = 60;
 }  // namespace
 
-AnalyzerContainer::AnalyzerContainer(QWidget *parent)
+AnalyzerContainer::AnalyzerContainer(QWidget *parent, const QString &settings_group)
     : QWidget(parent),
+      settings_group_(settings_group.isEmpty() ? QString::fromLatin1(kSettingsGroup) : settings_group),
       current_framerate_(kMediumFramerate),
       context_menu_(new QMenu(this)),
       context_menu_framerate_(new QMenu(tr("Framerate"), this)),
@@ -182,6 +183,20 @@ void AnalyzerContainer::SetMoodbarData(const QByteArray &moodbar_data) {
 
 }
 
+void AnalyzerContainer::SetMoodColorsEnabled(const bool enabled) {
+
+  if (mood_action_ && mood_action_->isChecked() != enabled) mood_action_->setChecked(enabled);
+
+}
+
+void AnalyzerContainer::AddMenu(QMenu *menu) {
+
+  QAction *first = context_menu_->actions().value(0);
+  context_menu_->insertMenu(first, menu);
+  context_menu_->insertSeparator(first);
+
+}
+
 void AnalyzerContainer::DisableAnalyzer() {
 
   delete current_analyzer_;
@@ -230,7 +245,7 @@ void AnalyzerContainer::ChangeFramerate(int new_framerate) {
 void AnalyzerContainer::Load() {
 
   Settings s;
-  s.beginGroup(kSettingsGroup);
+  s.beginGroup(settings_group_);
   QString type = s.value(kSettingsType, u"BlockAnalyzer"_s).toString();
   current_framerate_ = s.value(kSettingsFramerate, kMediumFramerate).toInt();
   s.endGroup();
@@ -277,7 +292,7 @@ void AnalyzerContainer::Load() {
 void AnalyzerContainer::SaveFramerate() {
 
   Settings s;
-  s.beginGroup(kSettingsGroup);
+  s.beginGroup(settings_group_);
   s.setValue(kSettingsFramerate, current_framerate_);
   s.endGroup();
 
@@ -286,7 +301,7 @@ void AnalyzerContainer::SaveFramerate() {
 void AnalyzerContainer::Save() {
 
   Settings s;
-  s.beginGroup(kSettingsGroup);
+  s.beginGroup(settings_group_);
   s.setValue(kSettingsType, current_analyzer_ ? QString::fromLatin1(current_analyzer_->metaObject()->className()) : QVariant());
   s.endGroup();
 

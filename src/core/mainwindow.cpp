@@ -129,6 +129,7 @@
 #include "organize/organizedialog.h"
 #include "widgets/fancytabwidget.h"
 #include "widgets/playingwidget.h"
+#include "widgets/miniplayer.h"
 #include "widgets/volumeslider.h"
 #include "widgets/multiloadingindicator.h"
 #include "widgets/trackslider.h"
@@ -1024,6 +1025,28 @@ MainWindow::MainWindow(Application *app,
   QObject::connect(ui_->action_console, &QAction::triggered, this, &MainWindow::ShowConsole);
   PlayingWidgetPositionChanged(ui_->widget_playing->show_above_status_bar());
 
+  // Mini player, a separate window without a parent, so the window manager doesn't minimize it together with the main window.
+  mini_player_.reset(new MiniPlayer);
+  mini_player_->SetEngine(app_->player()->engine());
+  mini_player_->SetPlaybackActions(ui_->action_previous_track, ui_->action_play_pause, ui_->action_next_track);
+  QObject::connect(&*app_->playlist_manager(), &PlaylistManager::CurrentSongChanged, &*mini_player_, &MiniPlayer::SongChanged);
+  QObject::connect(&*app_->player(), &Player::PlaylistFinished, &*mini_player_, &MiniPlayer::Stopped);
+  QObject::connect(&*app_->player(), &Player::Stopped, &*mini_player_, &MiniPlayer::Stopped);
+  QObject::connect(this, &MainWindow::AlbumCoverReady, &*mini_player_, &MiniPlayer::AlbumCoverLoaded);
+  QObject::connect(&*mini_player_, &MiniPlayer::ShowMainWindowRequested, this, &MainWindow::ShowMainWindowFromMiniPlayer);
+  QObject::connect(&*mini_player_, &MiniPlayer::WheelEvent, this, &MainWindow::VolumeWheelEvent);
+  QObject::connect(context_view_, &ContextView::LyricsChanged, &*mini_player_, &MiniPlayer::SetLyrics);
+#ifdef HAVE_MOODBAR
+  QObject::connect(&*app_->moodbar_controller(), &MoodbarController::AnalyzerMoodbarDataChanged, mini_player_->analyzer(), &AnalyzerContainer::SetMoodbarData);
+  QObject::connect(mini_player_->analyzer(), &AnalyzerContainer::MoodbarColorsToggled, &*app_->moodbar_controller(), &MoodbarController::SetAnalyzerEnabled);
+  QObject::connect(mini_player_->analyzer(), &AnalyzerContainer::MoodbarColorsToggled, ui_->analyzer, &AnalyzerContainer::SetMoodColorsEnabled);
+  QObject::connect(ui_->analyzer, &AnalyzerContainer::MoodbarColorsToggled, mini_player_->analyzer(), &AnalyzerContainer::SetMoodColorsEnabled);
+#endif
+  QAction *action_mini_player = new QAction(IconLoader::Load(u"view-media-visualization"_s), tr("Mini player"), this);
+  action_mini_player->setShortcut(QKeySequence(u"Ctrl+Shift+M"_s));
+  ui_->menu_tools->addAction(action_mini_player);
+  QObject::connect(action_mini_player, &QAction::triggered, this, &MainWindow::ShowMiniPlayer);
+
   // Load theme
   // We need to save the default/system palette now, before loading user preferred theme (which will override it), to be able to restore it later
   appearance_->set_default_style(default_style);
@@ -1158,6 +1181,9 @@ MainWindow::MainWindow(Application *app,
   QObject::connect(action_focus_search, &QAction::triggered, this, &MainWindow::FocusSearchField);
 
   CheckFullRescanRevisions();
+
+  // The main window can start minimized or hidden in the system tray.
+  QTimer::singleShot(0, this, &MainWindow::UpdateMiniPlayerVisibility);
 
   CommandlineOptionsReceived(options);
 
@@ -1521,6 +1547,8 @@ void MainWindow::SaveSettings() {
 void MainWindow::Exit() {
 
   ++exit_count_;
+
+  if (mini_player_) mini_player_->hide();
 
   SaveSettings();
 
@@ -1900,6 +1928,44 @@ void MainWindow::ToggleHide() {
   if (isVisible()) SetHiddenInTray(true);
 }
 
+void MainWindow::ShowMiniPlayer() {
+
+  mini_player_->Popup();
+  SetHiddenInTray(true);
+
+}
+
+void MainWindow::ShowMainWindowFromMiniPlayer() {
+
+  if (isHidden()) SetHiddenInTray(false);
+  if (isMinimized()) setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+  show();
+  activateWindow();
+  raise();
+  mini_player_->hide();
+
+}
+
+void MainWindow::UpdateMiniPlayerVisibility() {
+
+  if (!mini_player_ || exit_count_ > 0) return;
+
+  if (isVisible() && !isMinimized()) {
+    mini_player_->hide();
+  }
+  else if (mini_player_->show_when_minimized() && (!mini_player_->isVisible() || mini_player_->isMinimized())) {
+    mini_player_->Popup();
+  }
+
+}
+
+void MainWindow::showEvent(QShowEvent *e) {
+
+  QMainWindow::showEvent(e);
+  QTimer::singleShot(0, this, &MainWindow::UpdateMiniPlayerVisibility);
+
+}
+
 void MainWindow::StopAfterCurrent() {
   // The playing playlist, not the playlist which is shown, which can be another playlist.
   app_->player()->StopAfterCurrent();
@@ -1915,6 +1981,8 @@ void MainWindow::hideEvent(QHideEvent *e) {
   was_minimized_ = isMinimized();
 
   QMainWindow::hideEvent(e);
+
+  QTimer::singleShot(0, this, &MainWindow::UpdateMiniPlayerVisibility);
 
 }
 
@@ -1932,6 +2000,7 @@ void MainWindow::changeEvent(QEvent *e) {
 
   if (e->type() == QEvent::Show || e->type() == QEvent::WindowStateChange || e->type() == QEvent::WindowActivate) {
     CheckShowErrorDialog();
+    if (e->type() == QEvent::WindowStateChange) QTimer::singleShot(0, this, &MainWindow::UpdateMiniPlayerVisibility);
   }
   else if (e->type() == QEvent::PaletteChange) {
     // The sidebar colors are derived from the highlight color, recalculate them when the palette changes.

@@ -501,6 +501,7 @@ void ContextView::Stopped() {
   timer_synced_lyrics_->stop();
   // Ignore a pending lyrics search, so a late result does not show lyrics or restart the timer with no song playing.
   lyrics_id_ = -1;
+  Q_EMIT LyricsChanged(QString(), Utilities::LRCLines(), 0);
   image_original_ = QImage();
   widget_album_->SetImage();
 
@@ -759,6 +760,7 @@ void ContextView::SetLyricsText() {
     timer_synced_lyrics_->stop();
     textedit_play_lyrics_->Clear();
     textedit_play_lyrics_->hide();
+    Q_EMIT LyricsChanged(QString(), Utilities::LRCLines(), 0);
     return;
   }
 
@@ -797,6 +799,7 @@ void ContextView::SetLyricsText() {
       textedit_play_lyrics_->show();
     }
     UpdateSyncedLyricsPosition();
+    Q_EMIT LyricsChanged(QString(), synced_lyrics_lines_, synced_lyrics_offset_msec_);
     return;
   }
 
@@ -826,6 +829,7 @@ void ContextView::SetLyricsText() {
     textedit_play_lyrics_->SetPlainText(text);
     textedit_play_lyrics_->show();
   }
+  Q_EMIT LyricsChanged(text, Utilities::LRCLines(), 0);
 
 }
 

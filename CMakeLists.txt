@@ -869,6 +869,8 @@ set(SOURCES
   src/widgets/linetextedit.cpp
   src/widgets/multiloadingindicator.cpp
   src/widgets/playingwidget.cpp
+  src/widgets/miniplayer.cpp
+  src/widgets/miniplayerlyrics.cpp
   src/widgets/renametablineedit.cpp
   src/widgets/sliderslider.cpp
   src/widgets/prettyslider.cpp
@@ -1197,6 +1199,8 @@ set(HEADERS
   src/widgets/linetextedit.h
   src/widgets/multiloadingindicator.h
   src/widgets/playingwidget.h
+  src/widgets/miniplayer.h
+  src/widgets/miniplayerlyrics.h
   src/widgets/renametablineedit.h
   src/widgets/sliderslider.h
   src/widgets/prettyslider.h

@@ -126,6 +126,37 @@ bündig und die Wiedergabeknöpfe unter dem Text; neben dem Analyzer ist die Tex
 Mausrad = Lautstärke, Doppelklick holt das Hauptfenster zurück. Moodbar-Farben gelten für beide Analyzer. Umsetzung:
 `src/widgets/miniplayer.*`, `src/widgets/miniplayerlyrics.*`, `src/constants/miniplayersettings.h`.
 
+Für einen hochkant gestellten Miniplayer gibt es den Analyzer **Spiegelsäule** („Mirror column“,
+`MirrorColumnAnalyzer`): Die Frequenzbänder liegen logarithmisch verteilt übereinander, Bass unten,
+Höhen oben (leicht angehoben), und schlagen von einer Mittellinie symmetrisch nach links und rechts
+aus, mit Spitzenmarken, die kurz stehen bleiben und dann fallen. Die Zahl der Bänder folgt der Höhe
+(6 bis 64), die Breite nur dem Ausschlag; im breiten, flachen Analyzer des Hauptfensters bleibt er
+ein ruhiger Pegelstreifen. Klassische Farben aus der Palette (Hervorhebungsfarbe, Bass etwas wärmer,
+Höhen etwas kühler, auf hellem Hintergrund zu den Spitzen dunkler), mit „Colors from moodbar“ die
+Moodbar-Farbe mit Leuchten. Die Leinwand wird jedes Bild neu gefüllt, so funktioniert auch der
+durchsichtige Hintergrund des Miniplayers. Umsetzung: `src/analyzer/mirrorcolumnanalyzer.*`.
+Geprüft im Miniplayer im Hochformat-Layout von tag4.4.1 (220×640 und 140×520) mit und ohne
+Moodbar-Farben, deckend und transparent, und im Hauptfenster, mit Testtönen auf einer stummen
+PulseAudio-Senke.
+
+**Form → Tropfen** (Einstellung `[MiniPlayer] shape`, Vorgabe Rechteck) gibt dem Miniplayer eine
+frei geformte Oberfläche: ein hoher Tropfen aus einem runden Kopf, einem Hals und einem breiten,
+unten runden Bauch, als `QPainterPath` gezeichnet. Das Cover sitzt kreisrund im Kopf und dreht sich
+während der Wiedergabe langsam wie eine CD (eine Umdrehung in 6 s, mit Mittelloch, das den
+Hintergrund durchlässt; bei Pause steht es, bei Stopp springt es zurück; abschaltbar,
+`[MiniPlayer] spin_cover`). Titel und Interpret stehen im Hals, so breit wie der Hals es erlaubt. Im
+Bauch steht der Analyzer, auf den Umriss zugeschnitten (am besten die Spiegelsäule); ein Klick auf
+das Cover zeigt dort stattdessen den Songtext. Die Wiedergabeknöpfe sind runde Perlen am Rand: zurück
+links, weiter rechts, Wiedergabe/Pause unten; der Analyzer endet über der unteren Perle. Der Rand
+ist ein Lichtsaum mit Verlauf, ein Ring fasst das Cover ein; ohne Hintergrund erscheinen beide nur
+unter der Maus. Eine Fenstermaske aus dem Umriss (mit Rand für die weiche Kante) lässt Klicks
+neben dem Tropfen durch. Im Tropfen werden die Elemente von `LayoutDrop()` platziert, die Layouts
+des Rechtecks ruhen dann. Ist das Fenster nicht höher als breit, gilt das Rechteck; beim Wählen des
+Tropfens in einem breiten Fenster wird es auf 220×520 gestellt. Geprüft mit Testtönen auf einer
+stummen PulseAudio-Senke: 240×560 deckend klassisch, transparent mit Moodbar-Farben,
+halbtransparent mit Songtext, 170×420 ohne Knöpfe, Wechsel Hochformat/Querformat in beide
+Richtungen, das Rechteck unverändert, Drehung beim Spielen und Stillstand bei Pause.
+
 ## 4. Querschnittsanforderungen
 
 ### 4.1 Datensicherheit und Datenschutz
@@ -221,7 +252,9 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
 - Windows-Build von tag4.4.2 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.4.2`).
-- Idee für die nächste Version: ein vertikaler Analyzer-Effekt für einen hochkant gestellten Miniplayer.
+- Spiegelsäule und Tropfen-Form (Abschnitt 3.11) sind gebaut und geprüft, aber noch nicht committet;
+  sie kommen zusammen in dieselbe Version. Ohne Compositor ist der Rand des Tropfens hart (die
+  Fenstermaske schneidet), das ist noch nicht geprüft.
 
 ## 9. Releases
 

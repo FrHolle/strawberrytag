@@ -122,6 +122,24 @@ Wiedergabeknöpfen.
 - Der Analyzer des Miniplayers hat einen eigenen Typ und eine eigene
   Bildrate; „Colors from moodbar“ gilt für beide Analyzer. Der Nyan-Cat-
   Analyzer behält seinen blauen Hintergrund.
+- Für einen hochkant gestellten Miniplayer gibt es den Analyzer
+  **Spiegelsäule**: Die Frequenzbänder liegen übereinander, Bass unten,
+  Höhen oben, und schlagen von einer Mittellinie nach links und rechts aus,
+  mit fallenden Spitzenmarken. Am besten in einem schmalen, hohen Fenster,
+  dort steht der Analyzer von selbst unter den anderen Anzeigen auf voller
+  Breite. Die Zahl der Bänder richtet
+  sich nach der Höhe (6 bis 64), im breiten Hauptfenster ist er ein ruhiger
+  Pegelstreifen. Moodbar-Farben und durchsichtiger Hintergrund werden
+  unterstützt.
+- **Form → Tropfen** gibt dem Miniplayer statt des Rechtecks die Form eines
+  hohen Tropfens: oben das Cover rund im Kopf, darunter Titel und Interpret,
+  im breiten Bauch der Analyzer (am schönsten die Spiegelsäule) oder der
+  Songtext, die Wiedergabeknöpfe als runde Perlen am Rand. Während der
+  Wiedergabe dreht sich das Cover langsam wie eine CD, mit Mittelloch;
+  abschaltbar über **Cover im Tropfen wie eine CD drehen**. Klicks neben
+  den Tropfen gehen an das Fenster dahinter. Wird das Fenster breiter als
+  hoch, zeigt es wieder das Rechteck. Hintergrund und Deckkraft wirken wie
+  beim Rechteck.
 
 ## Windows
 

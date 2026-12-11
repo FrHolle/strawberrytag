@@ -53,6 +53,12 @@
 #include <QWheelEvent>
 #include <QHideEvent>
 #include <QCloseEvent>
+#include <QPainterPath>
+#include <QPolygonF>
+#include <QRegion>
+#include <QBitmap>
+#include <QPen>
+#include <QLinearGradient>
 
 #include "core/settings.h"
 #include "core/iconloader.h"
@@ -71,6 +77,46 @@ constexpr int kDefaultHeight = 84;
 constexpr int kOpacities[] = { 100, 90, 75, 60, 40 };
 constexpr int kBackgroundOpacityHalf = 50;
 constexpr int kLyricsUpdateMsec = 200;
+
+// The drop shape.
+constexpr int kDropWidth = 220;     // Size when the drop is chosen in a mini player that is wider than high.
+constexpr int kDropHeight = 520;
+constexpr double kDropPad = 3.0;    // Room around the outline for the soft edge.
+constexpr int kDropRing = 6;        // Gap between the cover and the edge of the head.
+constexpr int kBeadSize = 28;
+constexpr int kBeadIconSize = 16;
+constexpr int kButtonIconSize = 22;
+constexpr int kSpinIntervalMsec = 40;
+constexpr double kSpinSecondsPerTurn = 6.0;
+
+// The head is a circle at the top, the belly the lower half of an ellipse at the bottom, the sides join them in a soft curve.
+struct DropGeometry {
+  double cx;   // Middle.
+  double rh;   // Radius of the head.
+  double cyh;  // Center of the head.
+  double rb;   // Half width of the belly.
+  double rby;  // Half height of the belly.
+  double cyb;  // Center of the belly.
+};
+
+DropGeometry ComputeDropGeometry(const QSize &size) {
+
+  const double w = qMax(1.0, size.width() - 2 * kDropPad);
+  const double h = qMax(1.0, size.height() - 2 * kDropPad);
+  DropGeometry g{};
+  g.cx = size.width() / 2.0;
+  g.rb = w / 2.0;
+  g.rh = qMin(g.rb * 0.64, h * 0.2);
+  g.cyh = kDropPad + g.rh;
+  g.rby = qMin(g.rb * 1.1, h * 0.3);
+  g.cyb = kDropPad + h - g.rby;
+  return g;
+
+}
+
+}  // namespace
+
+namespace {
 
 // A label which shortens its text with an ellipsis to its current width, the whole text is in the tooltip then.
 class ElidedLabel : public QLabel {
@@ -133,6 +179,11 @@ MiniPlayer::MiniPlayer(QWidget *parent)
       hovered_(false),
       show_lyrics_(MiniPlayerSettings::kDefaultShowLyrics),
       portrait_(false),
+      drop_shape_(MiniPlayerSettings::kDefaultShape == MiniPlayerSettings::kShapeDrop),
+      drop_active_(false),
+      spin_cover_(MiniPlayerSettings::kDefaultSpinCover),
+      spin_angle_(0.0),
+      spin_timer_(new QTimer(this)),
       pressed_(false) {
 
   // Needed for the see-through background, it has to be set before the window is created.
@@ -160,6 +211,8 @@ MiniPlayer::MiniPlayer(QWidget *parent)
 
   lyrics_timer_->setInterval(kLyricsUpdateMsec);
   QObject::connect(lyrics_timer_, &QTimer::timeout, this, &MiniPlayer::UpdateLyricsPosition);
+  spin_timer_->setInterval(kSpinIntervalMsec);
+  QObject::connect(spin_timer_, &QTimer::timeout, this, &MiniPlayer::SpinCover);
   click_timer_->setSingleShot(true);
   click_timer_->setInterval(QApplication::doubleClickInterval());
   QObject::connect(click_timer_, &QTimer::timeout, this, [this]() { SetShowLyrics(!show_lyrics_); });
@@ -187,7 +240,7 @@ MiniPlayer::MiniPlayer(QWidget *parent)
   for (QToolButton *button : { previous_button_, play_pause_button_, next_button_ }) {
     button->setAutoRaise(true);
     button->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    button->setIconSize(QSize(22, 22));
+    button->setIconSize(QSize(kButtonIconSize, kButtonIconSize));
     buttons_layout->addWidget(button);
   }
   buttons_widget_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
@@ -220,6 +273,16 @@ MiniPlayer::MiniPlayer(QWidget *parent)
   QAction *show_when_minimized_action = menu_->addAction(tr("Show when the main window is minimized"));
   show_when_minimized_action->setCheckable(true);
   QActionGroup *position_group = AddChoices(menu_->addMenu(tr("Analyzer position")), { { tr("Beside the other elements"), 0 }, { tr("Below the other elements"), 1 } }, analyzer_below_ ? 1 : 0);
+  QActionGroup *shape_group = AddChoices(menu_->addMenu(tr("Shape")), { { tr("Rectangle"), MiniPlayerSettings::kShapeRectangle }, { tr("Drop"), MiniPlayerSettings::kShapeDrop } }, drop_shape_ ? MiniPlayerSettings::kShapeDrop : MiniPlayerSettings::kShapeRectangle);
+  QAction *spin_cover_action = menu_->addAction(tr("Spin the cover like a CD in the drop"));
+  spin_cover_action->setCheckable(true);
+  spin_cover_action->setChecked(spin_cover_);
+  QObject::connect(spin_cover_action, &QAction::toggled, this, [this](const bool checked) {
+    spin_cover_ = checked;
+    if (!spin_cover_) spin_angle_ = 0.0;
+    UpdateCover();
+    Save();
+  });
   QActionGroup *background_group = AddChoices(menu_->addMenu(tr("Background")), { { tr("Opaque"), 100 }, { tr("Semi-transparent"), kBackgroundOpacityHalf }, { tr("Transparent"), 0 } }, background_opacity_);
   QList<std::pair<QString, int>> opacities;
   for (const int opacity : kOpacities) opacities << std::make_pair(tr("%1 %").arg(opacity), opacity);
@@ -247,6 +310,10 @@ MiniPlayer::MiniPlayer(QWidget *parent)
     SetAnalyzerBelow(action->data().toInt() == 1);
     Save();
   });
+  QObject::connect(shape_group, &QActionGroup::triggered, this, [this](QAction *action) {
+    SetDropShape(action->data().toInt() == MiniPlayerSettings::kShapeDrop);
+    Save();
+  });
   QObject::connect(background_group, &QActionGroup::triggered, this, [this](QAction *action) {
     SetBackgroundOpacity(action->data().toInt());
     Save();
@@ -257,6 +324,7 @@ MiniPlayer::MiniPlayer(QWidget *parent)
   SetStayOnTop(stay_on_top_);
   setWindowOpacity(opacity_ / 100.0);
   ApplyVisibility();
+  UpdateShape(true);
   Stopped();
 
 }
@@ -279,6 +347,8 @@ void MiniPlayer::Load() {
   analyzer_below_ = s.value(MiniPlayerSettings::kAnalyzerBelow, MiniPlayerSettings::kDefaultAnalyzerBelow).toBool();
   background_opacity_ = qBound(0, s.value(MiniPlayerSettings::kBackgroundOpacity, MiniPlayerSettings::kDefaultBackgroundOpacity).toInt(), 100);
   show_lyrics_ = s.value(MiniPlayerSettings::kShowLyrics, MiniPlayerSettings::kDefaultShowLyrics).toBool();
+  spin_cover_ = s.value(MiniPlayerSettings::kSpinCover, MiniPlayerSettings::kDefaultSpinCover).toBool();
+  drop_shape_ = s.value(MiniPlayerSettings::kShape, MiniPlayerSettings::kDefaultShape).toInt() == MiniPlayerSettings::kShapeDrop;
   const QByteArray geometry = s.value(MiniPlayerSettings::kGeometry).toByteArray();
   s.endGroup();
 
@@ -304,6 +374,8 @@ void MiniPlayer::Save() {
   s.setValue(MiniPlayerSettings::kAnalyzerBelow, analyzer_below_);
   s.setValue(MiniPlayerSettings::kBackgroundOpacity, background_opacity_);
   s.setValue(MiniPlayerSettings::kShowLyrics, show_lyrics_);
+  s.setValue(MiniPlayerSettings::kSpinCover, spin_cover_);
+  s.setValue(MiniPlayerSettings::kShape, drop_shape_ ? MiniPlayerSettings::kShapeDrop : MiniPlayerSettings::kShapeRectangle);
   if (isVisible()) s.setValue(MiniPlayerSettings::kGeometry, saveGeometry());
   s.endGroup();
 
@@ -326,7 +398,8 @@ QAction *MiniPlayer::AddToggle(const QString &text, bool *value) {
 
 void MiniPlayer::ApplyVisibility() {
 
-  cover_label_->setVisible(show_cover_ && !show_lyrics_);
+  // In the drop the cover stays in the head and the lyrics take the place of the analyzer in the belly.
+  cover_label_->setVisible(show_cover_ && (!show_lyrics_ || drop_active_));
   lyrics_widget_->setVisible(show_cover_ && show_lyrics_);
   if (lyrics_widget_->isVisibleTo(this)) {
     lyrics_timer_->start();
@@ -339,11 +412,20 @@ void MiniPlayer::ApplyVisibility() {
   artist_label_->setVisible(show_artist_);
   album_label_->setVisible(show_album_);
   const bool show_buttons = show_buttons_ && play_pause_button_->defaultAction();
-  buttons_widget_->setVisible(show_buttons);
-  text_widget_->setVisible(show_title_ || show_artist_ || show_album_ || show_buttons);
-  analyzer_->setVisible(show_analyzer_);
+  if (drop_active_) {
+    buttons_widget_->setVisible(false);
+    for (QToolButton *button : { previous_button_, play_pause_button_, next_button_ }) button->setVisible(show_buttons);
+    text_widget_->setVisible(show_title_ || show_artist_ || show_album_);
+    analyzer_->setVisible(show_analyzer_ && !lyrics_widget_->isVisibleTo(this));
+  }
+  else {
+    buttons_widget_->setVisible(show_buttons);
+    text_widget_->setVisible(show_title_ || show_artist_ || show_album_ || show_buttons);
+    analyzer_->setVisible(show_analyzer_);
+  }
   UpdateCover();
   UpdateLabels();
+  if (drop_active_) LayoutDrop();
 
 }
 
@@ -393,6 +475,16 @@ void MiniPlayer::UpdateLayout() {
 
   portrait_ = height() > width();
 
+  if (drop_active_) {
+    for (QLabel *label : { title_label_, artist_label_, album_label_ }) {
+      label->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+    }
+    UpdateTextWidth();
+    UpdateCover();
+    LayoutDrop();
+    return;
+  }
+
   top_layout_->setDirection(portrait_ ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
   main_layout_->setStretchFactor(top_layout_, analyzer_below_ ? 0 : 1);
 
@@ -419,7 +511,7 @@ void MiniPlayer::UpdateLayout() {
 
 void MiniPlayer::UpdateTextWidth() {
 
-  if (portrait_ || analyzer_below_ || !show_analyzer_) {
+  if (drop_active_ || portrait_ || analyzer_below_ || !show_analyzer_) {
     text_widget_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Maximum);
     text_widget_->setMinimumWidth(40);
     text_widget_->setMaximumWidth(QWIDGETSIZE_MAX);
@@ -538,6 +630,7 @@ void MiniPlayer::AlbumCoverLoaded(const Song &song, const QImage &image) {
 
 void MiniPlayer::Stopped() {
 
+  spin_angle_ = 0.0;
   title_ = tr("Not playing");
   artist_.clear();
   album_.clear();
@@ -563,7 +656,13 @@ void MiniPlayer::UpdateCover() {
 
   int size = 0;
   int lyrics_height = 0;
-  if (portrait_) {
+  if (drop_active_) {
+    // The cover fills the round head, the lyrics get their height in LayoutDrop().
+    const DropGeometry g = ComputeDropGeometry(this->size());
+    size = qMax(16, static_cast<int>(2 * (g.rh - kDropRing)));
+    lyrics_height = lyrics_widget_->height();
+  }
+  else if (portrait_) {
     // Below each other the cover gets the full width, as far as the height allows, the analyzer gets the other half of the height.
     int height_left = height() - 2 * kMargin;
     if (text_widget_->isVisibleTo(this)) height_left -= text_widget_->sizeHint().height() + kMargin;
@@ -583,12 +682,42 @@ void MiniPlayer::UpdateCover() {
 
   QPixmap pixmap;
   if (cover_.isNull()) {
-    pixmap = IconLoader::Load(u"strawberry"_s).pixmap(size, size);
+    pixmap = IconLoader::Load(u"strawberry"_s).pixmap(drop_active_ ? size * 2 / 3 : size, drop_active_ ? size * 2 / 3 : size);
+  }
+  else if (drop_active_) {
+    // In the drop the cover is cut to a circle, filling it without bars at the sides.
+    const int pixels = static_cast<int>(size * devicePixelRatio());
+    const QImage scaled = cover_.scaled(pixels, pixels, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    pixmap = QPixmap(pixels, pixels);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    QPainterPath circle;
+    circle.addEllipse(QRectF(0, 0, pixels, pixels));
+    p.setClipPath(circle);
+    p.drawImage((pixels - scaled.width()) / 2, (pixels - scaled.height()) / 2, scaled);
+    p.end();
+    pixmap.setDevicePixelRatio(devicePixelRatio());
   }
   else {
     pixmap = QPixmap::fromImage(cover_.scaled(size * devicePixelRatio(), size * devicePixelRatio(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
     pixmap.setDevicePixelRatio(devicePixelRatio());
   }
+
+  if (drop_active_) {
+    cover_round_ = pixmap;
+    DrawSpinningCover();
+    if (spin_cover_ && !cover_.isNull()) {
+      spin_timer_->start();
+    }
+    else {
+      spin_timer_->stop();
+    }
+    return;
+  }
+
+  spin_timer_->stop();
   cover_label_->setPixmap(pixmap);
 
 }
@@ -683,6 +812,43 @@ void MiniPlayer::paintEvent(QPaintEvent *e) {
   Q_UNUSED(e)
 
   QPainter p(this);
+
+  if (drop_active_) {
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.fillRect(rect(), Qt::transparent);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+
+    const QPainterPath path = DropPath();
+    p.fillPath(path, palette().color(QPalette::Window));
+
+    // The analyzer paints the same window color, so the belly has no seam where it starts.
+    const DropGeometry g = ComputeDropGeometry(size());
+
+    // Without a background the edge only shows while the mouse is over the mini player, so it can be found and moved.
+    if (background_opacity_ > 0 || hovered_) {
+      QLinearGradient edge(0, 0, width(), height());
+      QColor light = palette().color(QPalette::Active, QPalette::Highlight).lighter(150);
+      light.setAlpha(220);
+      QColor dark = palette().color(QPalette::Active, QPalette::Shadow);
+      dark.setAlpha(200);
+      edge.setColorAt(0.0, light);
+      edge.setColorAt(1.0, dark);
+      p.setPen(QPen(QBrush(edge), 2.0));
+      p.setBrush(Qt::NoBrush);
+      p.drawPath(path);
+
+      if (cover_label_->isVisible()) {
+        QColor ring = palette().color(QPalette::Active, QPalette::Highlight);
+        ring.setAlpha(170);
+        p.setPen(QPen(ring, 2.0));
+        const double radius = cover_label_->width() / 2.0 + 2.0;
+        p.drawEllipse(QPointF(g.cx, g.cyh), radius, radius);
+      }
+    }
+    return;
+  }
+
   p.setCompositionMode(QPainter::CompositionMode_Source);
   p.fillRect(rect(), palette().color(QPalette::Window));
   p.setCompositionMode(QPainter::CompositionMode_SourceOver);
@@ -701,7 +867,14 @@ void MiniPlayer::resizeEvent(QResizeEvent *e) {
 
   size_grip_->move(width() - size_grip_->width(), height() - size_grip_->height());
   size_grip_->raise();
-  if ((height() > width()) != portrait_) {
+  if (drop_shape_ && (height() > width()) != drop_active_) {
+    UpdateShape();
+  }
+  else if (drop_active_) {
+    UpdateCover();
+    LayoutDrop();
+  }
+  else if ((height() > width()) != portrait_) {
     UpdateLayout();
   }
   else {
@@ -727,5 +900,226 @@ void MiniPlayer::closeEvent(QCloseEvent *e) {
   // Closing only hides the mini player, it must never end the application.
   e->ignore();
   hide();
+
+}
+
+void MiniPlayer::SetDropShape(const bool drop) {
+
+  drop_shape_ = drop;
+  // The drop needs a mini player that is higher than wide.
+  if (drop_shape_ && height() <= width()) resize(kDropWidth, kDropHeight);
+  UpdateShape(true);
+
+}
+
+void MiniPlayer::UpdateShape(const bool force) {
+
+  const bool active = drop_shape_ && height() > width();
+  if (active == drop_active_ && !force) return;
+  drop_active_ = active;
+
+  // In the drop the elements are placed by LayoutDrop(), the layouts only arrange the rectangle.
+  main_layout_->setEnabled(!drop_active_);
+  SetBeads(drop_active_);
+
+  if (!drop_active_) {
+    clearMask();
+    analyzer_->clearMask();
+    lyrics_widget_->clearMask();
+    lyrics_widget_->setMinimumHeight(0);
+    lyrics_widget_->setMaximumHeight(QWIDGETSIZE_MAX);
+  }
+
+  ApplyVisibility();
+  UpdateLayout();
+  if (!drop_active_) main_layout_->activate();
+  update();
+
+}
+
+void MiniPlayer::SetBeads(const bool beads) {
+
+  QHBoxLayout *buttons_layout = static_cast<QHBoxLayout*>(buttons_widget_->layout());
+  for (QToolButton *button : { previous_button_, play_pause_button_, next_button_ }) {
+    if (beads) {
+      if (button->parentWidget() == this) continue;
+      buttons_layout->removeWidget(button);
+      button->setParent(this);
+      button->setIconSize(QSize(kBeadIconSize, kBeadIconSize));
+      button->setFixedSize(kBeadSize, kBeadSize);
+      // A round bead in the color of the buttons, visible on any background.
+      QColor fill = palette().color(QPalette::Active, QPalette::Button);
+      QColor border = palette().color(QPalette::Active, QPalette::Highlight);
+      button->setStyleSheet(u"QToolButton { border-radius: %1px; background-color: rgba(%2, %3, %4, 215); border: 1px solid rgba(%5, %6, %7, 200); } QToolButton:hover { border-width: 2px; }"_s.arg(kBeadSize / 2).arg(fill.red()).arg(fill.green()).arg(fill.blue()).arg(border.red()).arg(border.green()).arg(border.blue()));
+      button->show();
+      button->raise();
+    }
+    else {
+      if (button->parentWidget() == buttons_widget_) continue;
+      button->setStyleSheet(QString());
+      button->setMinimumSize(0, 0);
+      button->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+      button->setIconSize(QSize(kButtonIconSize, kButtonIconSize));
+      buttons_layout->addWidget(button);
+      button->show();
+    }
+  }
+
+}
+
+QPainterPath MiniPlayer::DropPath() const {
+
+  const DropGeometry g = ComputeDropGeometry(size());
+  const QRectF head(g.cx - g.rh, g.cyh - g.rh, 2 * g.rh, 2 * g.rh);
+  const QRectF belly(g.cx - g.rb, g.cyb - g.rby, 2 * g.rb, 2 * g.rby);
+  const double neck = g.cyb - g.cyh;
+
+  QPainterPath path;
+  path.moveTo(g.cx, g.cyh - g.rh);
+  path.arcTo(head, 90, -90);
+  // The sides leave the head straight down and reach the belly straight down, so the outline has no corners.
+  path.cubicTo(QPointF(g.cx + g.rh, g.cyh + neck * 0.45), QPointF(g.cx + g.rb, g.cyb - neck * 0.45), QPointF(g.cx + g.rb, g.cyb));
+  path.arcTo(belly, 0, -180);
+  path.cubicTo(QPointF(g.cx - g.rb, g.cyb - neck * 0.45), QPointF(g.cx - g.rh, g.cyh + neck * 0.45), QPointF(g.cx - g.rh, g.cyh));
+  path.arcTo(head, 180, -90);
+  path.closeSubpath();
+  return path;
+
+}
+
+double MiniPlayer::DropHalfWidthAt(const QPainterPath &path, const double y) const {
+
+  const QPolygonF polygon = path.toFillPolygon();
+  const double cx = width() / 2.0;
+  double half_width = 0.0;
+  for (qsizetype i = 0; i < polygon.size(); ++i) {
+    const QPointF a = polygon.at(i);
+    const QPointF b = polygon.at((i + 1) % polygon.size());
+    if ((a.y() <= y && b.y() >= y) || (b.y() <= y && a.y() >= y)) {
+      const double x = qFuzzyCompare(a.y(), b.y()) ? a.x() : a.x() + (y - a.y()) * (b.x() - a.x()) / (b.y() - a.y());
+      half_width = qMax(half_width, qAbs(x - cx));
+    }
+  }
+  return half_width;
+
+}
+
+void MiniPlayer::LayoutDrop() {
+
+  if (!drop_active_) return;
+
+  const DropGeometry g = ComputeDropGeometry(size());
+  const QPainterPath path = DropPath();
+  const int pad = static_cast<int>(kDropPad);
+
+  // The cover in the head.
+  int y = pad + kMargin;
+  if (cover_label_->isVisibleTo(this)) {
+    const int d = cover_label_->width();
+    cover_label_->setGeometry(static_cast<int>(g.cx - d / 2.0), static_cast<int>(g.cyh - d / 2.0), d, d);
+    y = static_cast<int>(g.cyh + g.rh) + kMargin / 2;
+  }
+
+  // The text in the neck, as wide as the neck allows.
+  if (text_widget_->isVisibleTo(this)) {
+    const int text_height = text_widget_->sizeHint().height();
+    const int half_width = qMax(20, static_cast<int>(DropHalfWidthAt(path, y + text_height / 2.0)) - kMargin - 2);
+    text_widget_->setMinimumWidth(0);
+    text_widget_->setMaximumWidth(QWIDGETSIZE_MAX);
+    text_widget_->setGeometry(static_cast<int>(g.cx) - half_width, y, 2 * half_width, text_height);
+    y += text_height + kMargin;
+  }
+
+  // The analyzer or the lyrics fill the rest of the belly, cut to the outline, the beads lie on top of them.
+  const int play_y = height() - pad - kBeadSize - 7;
+  const QRect belly_rect(pad, y, width() - 2 * pad, qMax(16, height() - pad - 2 - y));
+  const QRegion outline(path.toFillPolygon().toPolygon());
+  if (lyrics_widget_->isVisibleTo(this)) {
+    lyrics_widget_->setFixedHeight(belly_rect.height());
+    lyrics_widget_->setGeometry(belly_rect);
+    lyrics_widget_->setMask(outline.translated(-belly_rect.topLeft()));
+  }
+  analyzer_->setGeometry(belly_rect);
+  analyzer_->setMask(outline.translated(-belly_rect.topLeft()));
+
+  // The playback buttons as beads on the edge: back on the left, forward on the right, play and pause at the bottom.
+  const double bead_y = g.cyb - g.rby * 0.15;
+  const int bead_x = static_cast<int>(DropHalfWidthAt(path, bead_y)) - kBeadSize / 2 - 5;
+  previous_button_->move(static_cast<int>(g.cx) - bead_x - kBeadSize / 2, static_cast<int>(bead_y) - kBeadSize / 2);
+  next_button_->move(static_cast<int>(g.cx) + bead_x - kBeadSize / 2, static_cast<int>(bead_y) - kBeadSize / 2);
+  play_pause_button_->move(static_cast<int>(g.cx) - kBeadSize / 2, play_y);
+  for (QToolButton *button : { previous_button_, play_pause_button_, next_button_ }) button->raise();
+
+  // The size grip sits inside the lower right of the belly.
+  const QPointF grip(g.cx + g.rb * 0.66, g.cyb + g.rby * 0.66);
+  size_grip_->move(static_cast<int>(grip.x()) - size_grip_->width() + 4, static_cast<int>(grip.y()) - size_grip_->height() + 4);
+  size_grip_->raise();
+
+  // Clicks beside the drop go to the windows below it, the mask includes the soft edge.
+  QBitmap mask(size());
+  mask.fill(Qt::color0);
+  {
+    QPainter p(&mask);
+    p.setPen(QPen(Qt::color1, 4.0));
+    p.setBrush(Qt::color1);
+    p.drawPath(path);
+  }
+  setMask(mask);
+  update();
+
+}
+
+void MiniPlayer::SpinCover() {
+
+  // Only while playing and visible, a paused song keeps the cover where it is.
+  if (!drop_active_ || !isVisible() || !cover_label_->isVisible() || !engine_ || engine_->state() != EngineBase::State::Playing) return;
+
+  spin_angle_ += 360.0 * kSpinIntervalMsec / (kSpinSecondsPerTurn * 1000.0);
+  if (spin_angle_ >= 360.0) spin_angle_ -= 360.0;
+  DrawSpinningCover();
+
+}
+
+void MiniPlayer::DrawSpinningCover() {
+
+  if (cover_round_.isNull()) return;
+
+  // Without a cover the icon stays still, a cover is turned around its middle and gets the hole of a CD.
+  if (!spin_cover_ || cover_.isNull()) {
+    cover_label_->setPixmap(cover_round_);
+    return;
+  }
+
+  const QSize pixels = cover_round_.size();
+  QPixmap pixmap(pixels);
+  pixmap.fill(Qt::transparent);
+  QPainter p(&pixmap);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setRenderHint(QPainter::SmoothPixmapTransform);
+  const QPointF center(pixels.width() / 2.0, pixels.height() / 2.0);
+  p.translate(center);
+  p.rotate(spin_angle_);
+  p.translate(-center);
+  QPixmap source = cover_round_;
+  source.setDevicePixelRatio(1.0);
+  p.drawPixmap(0, 0, source);
+  p.resetTransform();
+
+  // The hole lets the background through, also a see-through one, with a light ring around it.
+  const double radius = pixels.width() / 2.0;
+  p.setCompositionMode(QPainter::CompositionMode_Clear);
+  p.setPen(Qt::NoPen);
+  p.setBrush(Qt::black);
+  p.drawEllipse(center, radius * 0.07, radius * 0.07);
+  p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+  p.setBrush(Qt::NoBrush);
+  p.setPen(QPen(QColor(255, 255, 255, 110), qMax(1.0, radius * 0.02)));
+  p.drawEllipse(center, radius * 0.16, radius * 0.16);
+  p.setPen(QPen(QColor(0, 0, 0, 90), qMax(1.0, radius * 0.015)));
+  p.drawEllipse(center, radius * 0.075, radius * 0.075);
+  p.end();
+
+  pixmap.setDevicePixelRatio(cover_round_.devicePixelRatio());
+  cover_label_->setPixmap(pixmap);
 
 }

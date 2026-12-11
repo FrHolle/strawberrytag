@@ -26,6 +26,8 @@
 #include <QString>
 #include <QImage>
 #include <QPoint>
+#include <QPainterPath>
+#include <QPixmap>
 
 #include "includes/shared_ptr.h"
 #include "core/song.h"
@@ -115,6 +117,20 @@ class MiniPlayer : public QWidget {
   void SetShowLyrics(const bool show_lyrics);
   void UpdateLyricsPosition();
 
+  // The drop shape: a round head with the cover, the text in the neck and a wide belly with the analyzer or the lyrics.
+  // It is used while the drop is chosen and the mini player is higher than wide, else the rectangle.
+  void SetDropShape(const bool drop);
+  void UpdateShape(const bool force = false);
+  // The playback buttons are round beads on the edge of the drop, else they are below the text.
+  void SetBeads(const bool beads);
+  void LayoutDrop();
+  QPainterPath DropPath() const;
+  // In the drop the round cover spins like a CD while playing.
+  void SpinCover();
+  void DrawSpinningCover();
+  // Half the width of the drop at the height y, measured from the middle.
+  double DropHalfWidthAt(const QPainterPath &path, const double y) const;
+
  private:
   QVBoxLayout *main_layout_;
   QBoxLayout *top_layout_;
@@ -151,6 +167,12 @@ class MiniPlayer : public QWidget {
   bool hovered_;
   bool show_lyrics_;
   bool portrait_;
+  bool drop_shape_;
+  bool drop_active_;
+  bool spin_cover_;
+  double spin_angle_;
+  QPixmap cover_round_;
+  QTimer *spin_timer_;
 
   QString title_;
   QString artist_;

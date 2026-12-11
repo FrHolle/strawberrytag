@@ -431,6 +431,10 @@ Soll es in %n Dateien eingebettet werden?</numerusform>
       <source>WaveRubber</source>
       <translation type="unfinished">WaveRubber</translation>
     </message>
+    <message>
+      <source>Mirror column</source>
+      <translation>Spiegelsäule</translation>
+    </message>
   </context>
   <context>
     <name>AppearanceSettingsPage</name>
@@ -10224,6 +10228,22 @@ Möchten Sie wirklich fortfahren?</translation>
     <message>
       <source>Transparent</source>
       <translation>Transparent</translation>
+    </message>
+    <message>
+      <source>Shape</source>
+      <translation>Form</translation>
+    </message>
+    <message>
+      <source>Rectangle</source>
+      <translation>Rechteck</translation>
+    </message>
+    <message>
+      <source>Drop</source>
+      <translation>Tropfen</translation>
+    </message>
+    <message>
+      <source>Spin the cover like a CD in the drop</source>
+      <translation>Cover im Tropfen wie eine CD drehen</translation>
     </message>
   </context>
   <context>

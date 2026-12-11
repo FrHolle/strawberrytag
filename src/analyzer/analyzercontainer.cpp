@@ -43,6 +43,7 @@
 #include "sonogramanalyzer.h"
 #include "waverubberanalyzer.h"
 #include "rainbowanalyzer.h"
+#include "mirrorcolumnanalyzer.h"
 
 #include "includes/shared_ptr.h"
 #include "core/logging.h"
@@ -101,6 +102,7 @@ AnalyzerContainer::AnalyzerContainer(QWidget *parent, const QString &settings_gr
   AddAnalyzerType<WaveRubberAnalyzer>();
   AddAnalyzerType<RainbowDashAnalyzer>();
   AddAnalyzerType<NyanCatAnalyzer>();
+  AddAnalyzerType<MirrorColumnAnalyzer>();
 
   disable_action_ = context_menu_->addAction(tr("No analyzer"), this, [this]() {
     DisableAnalyzer();

@@ -681,6 +681,7 @@ set(SOURCES
   src/analyzer/sonogramanalyzer.cpp
   src/analyzer/waverubberanalyzer.cpp
   src/analyzer/rainbowanalyzer.cpp
+  src/analyzer/mirrorcolumnanalyzer.cpp
 
   src/equalizer/equalizer.cpp
   src/equalizer/equalizerslider.cpp
@@ -1039,6 +1040,7 @@ set(HEADERS
   src/analyzer/sonogramanalyzer.h
   src/analyzer/waverubberanalyzer.h
   src/analyzer/rainbowanalyzer.h
+  src/analyzer/mirrorcolumnanalyzer.h
 
   src/equalizer/equalizer.h
   src/equalizer/equalizerslider.h

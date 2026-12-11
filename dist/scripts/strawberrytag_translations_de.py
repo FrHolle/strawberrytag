@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Adds the German translations of the Strawberrytag strings to src/translations/strawberry_de_DE.ts,
 # without reformatting the file like lupdate does, so the diff stays small.
-# Usage: lupdate -locations none -no-obsolete src/tagtable src/collection/collectionview.cpp src/core/mainwindow.cpp src/import src/core/settingstransfer.cpp src/main.cpp src/core/commandlineoptions.cpp src/settings/behavioursettingspage.cpp src/settings/behavioursettingspage.ui src/widgets/miniplayer.cpp src/widgets/miniplayerlyrics.cpp -ts /tmp/new.ts
+# Usage: lupdate -locations none -no-obsolete src/tagtable src/collection/collectionview.cpp src/core/mainwindow.cpp src/import src/core/settingstransfer.cpp src/main.cpp src/core/commandlineoptions.cpp src/settings/behavioursettingspage.cpp src/settings/behavioursettingspage.ui src/widgets/miniplayer.cpp src/widgets/miniplayerlyrics.cpp src/analyzer/mirrorcolumnanalyzer.cpp -ts /tmp/new.ts
 #        python3 dist/scripts/strawberrytag_translations_de.py /tmp/new.ts
 
 import sys
@@ -30,6 +30,7 @@ SHARED_STRINGS = {
               'Export the settings to a file, without passwords and logins, and exit',
               'Back up the settings, replace them with an exported file and exit, Strawberrytag must not be running',
               'Back up the settings, reset them to the defaults and exit, Strawberrytag must not be running'},
+  'AnalyzerContainer': {'Mirror column'},
   'CollectionView': {'Edit in tag table...'},
   'MainWindow': {'Mini player', 'Edit in tag table...', '&Import from Strawberry / Clementine...', 'All settings', '&Export settings...', '&Import settings...', '&Reset all settings to defaults...'},
   'BehaviourSettingsPage': {'All settings', 'Export settings...', 'Import settings...', 'Reset all settings to defaults...',
@@ -41,6 +42,8 @@ DE = {
   '<keep>': '<beibehalten>',
   '<blank>': '<leer>',
   'Edit in tag table...': 'In Tag-Tabelle bearbeiten …',
+  # Analyzer
+  'Mirror column': 'Spiegelsäule',
   # Fields
   'Filename': 'Dateiname',
   'Title': 'Titel',
@@ -482,6 +485,10 @@ DE.update({
   'Close mini player': 'Miniplayer schließen',
   'Not playing': 'Keine Wiedergabe',
   'Analyzer position': 'Position des Analyzers',
+  'Shape': 'Form',
+  'Rectangle': 'Rechteck',
+  'Drop': 'Tropfen',
+  'Spin the cover like a CD in the drop': 'Cover im Tropfen wie eine CD drehen',
   'Beside the other elements': 'Neben den anderen Anzeigen',
   'Below the other elements': 'Unter den anderen Anzeigen',
   'Background': 'Hintergrund',

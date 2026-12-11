@@ -40,6 +40,12 @@ constexpr char kAnalyzerBelow[] = "analyzer_below";
 constexpr char kBackgroundOpacity[] = "background_opacity";
 constexpr char kShowLyrics[] = "show_lyrics";
 constexpr char kGeometry[] = "geometry";
+constexpr char kShape[] = "shape";
+constexpr char kSpinCover[] = "spin_cover";
+
+// The outline of the mini player: a rectangle, or a drop with a round head for the cover and a wide belly for the analyzer.
+constexpr int kShapeRectangle = 0;
+constexpr int kShapeDrop = 1;
 
 constexpr bool kDefaultShowCover = true;
 constexpr bool kDefaultShowTitle = true;
@@ -53,6 +59,8 @@ constexpr int kDefaultOpacity = 100;
 constexpr bool kDefaultAnalyzerBelow = false;
 constexpr int kDefaultBackgroundOpacity = 100;
 constexpr bool kDefaultShowLyrics = false;
+constexpr int kDefaultShape = kShapeRectangle;
+constexpr bool kDefaultSpinCover = true;
 
 }  // namespace MiniPlayerSettings
 

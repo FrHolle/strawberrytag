@@ -130,8 +130,10 @@ Mausrad = Lautstärke, Doppelklick holt das Hauptfenster zurück. Moodbar-Farben
 Rechtsklick auf den Analyzer zeigt dessen Menü mit allen Analyzern, der Bildrate und „Colors from
 moodbar“, das Miniplayer-Menü oben als Untermenü (vorher fing der Miniplayer den Rechtsklick ab, die
 Analyzer-Auswahl war im Miniplayer nicht erreichbar). Option „Rundes Cover, dreht sich wie eine CD“
-(`[MiniPlayer] round_cover`, Vorgabe aus): Cover kreisrund mit Mittelloch, dreht sich während der
-Wiedergabe in 6 s einmal, steht bei Pause, springt bei Stopp zurück. Umsetzung:
+(`[MiniPlayer] round_cover`, Vorgabe aus): das ganze Cover auf einer runden Scheibe mit Mittelloch
+(Diagonale = Durchmesser, nichts abgeschnitten), die Scheibe drumherum in der häufigsten Randfarbe
+des Covers (`EdgeColor()`, wie ein Druck mit Anschnitt); dreht sich während der Wiedergabe in 6 s
+einmal, steht bei Pause, springt bei Stopp zurück. Umsetzung:
 `src/widgets/miniplayer.*`, `src/widgets/miniplayerlyrics.*`, `src/constants/miniplayersettings.h`.
 
 ## 4. Querschnittsanforderungen
@@ -228,13 +230,20 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
-- Windows-Build von tag4.5.0 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.5.0`).
+- Windows-Build von tag4.5.1 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.5.1`).
 - Eine frei geformte Miniplayer-Oberfläche („Tropfen“) und ein vertikaler Analyzer („Spiegelsäule“)
   wurden gebaut, getestet und wieder verworfen. Vollständige Umsetzung als Patch, Erkenntnisse und
   Screenshots für einen späteren Neuanfang: `releases/idee-freie-miniplayer-form/` und Branch
   `idee/tropfen` auf `origin` (nicht zum Mergen gedacht).
 
 ## 9. Releases
+
+### 1.2.31-tag4.5.1
+
+Release-Notes: `releases/release-notes-1.2.31-tag4.5.1.md`. Nur Linux.
+
+- Miniplayer: Das runde Cover zeigt das ganze Bild, die Scheibe drumherum hat die Randfarbe des
+  Covers; vorher schnitt der Kreis Ecken und Ränder ab.
 
 ### 1.2.31-tag4.5.0
 

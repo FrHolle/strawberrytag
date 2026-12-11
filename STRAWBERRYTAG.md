@@ -129,9 +129,11 @@ Wiedergabeknöpfen.
   (Blöcke, Boom, Turbine, Spektrogramm, WaveRubber, Rainbow Dash, Nyan Cat),
   der Bildrate und „Colors from moodbar“; das Miniplayer-Menü steht dort
   oben als Untermenü.
-- **Rundes Cover, dreht sich wie eine CD**: Das Cover wird kreisrund mit
-  Mittelloch und dreht sich während der Wiedergabe langsam (eine Umdrehung
-  in 6 Sekunden). Bei Pause bleibt es stehen, bei Stopp springt es zurück.
+- **Rundes Cover, dreht sich wie eine CD**: Das Cover liegt ganz auf einer
+  runden Scheibe mit Mittelloch, nichts wird abgeschnitten; die Scheibe um
+  das Cover hat die häufigste Randfarbe des Covers, wie ein Druck mit
+  Anschnitt. Sie dreht sich während der Wiedergabe langsam (eine Umdrehung
+  in 6 Sekunden). Bei Pause bleibt sie stehen, bei Stopp springt sie zurück.
 
 ## Windows
 

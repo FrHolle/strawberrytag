@@ -595,6 +595,14 @@ void MiniPlayer::UpdateCover() {
 
 void MiniPlayer::contextMenuEvent(QContextMenuEvent *e) {
 
+  // On the analyzer its own menu opens with the release of the button, with the analyzers, the framerate and this menu at the top.
+  // The event comes here because the analyzer doesn't handle it, opening this menu as well would leave the analyzer's menu unreachable.
+  QWidget *child = childAt(e->pos());
+  if (child && (child == analyzer_ || analyzer_->isAncestorOf(child))) {
+    e->ignore();
+    return;
+  }
+
   menu_->popup(e->globalPos());
   e->accept();
 

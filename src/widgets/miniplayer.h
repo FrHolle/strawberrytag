@@ -26,6 +26,7 @@
 #include <QString>
 #include <QImage>
 #include <QPoint>
+#include <QPixmap>
 
 #include "includes/shared_ptr.h"
 #include "core/song.h"
@@ -114,6 +115,9 @@ class MiniPlayer : public QWidget {
   void UpdateCover();
   void SetShowLyrics(const bool show_lyrics);
   void UpdateLyricsPosition();
+  // The round cover spins like a CD while playing.
+  void SpinCover();
+  void DrawRoundCover();
 
  private:
   QVBoxLayout *main_layout_;
@@ -151,6 +155,10 @@ class MiniPlayer : public QWidget {
   bool hovered_;
   bool show_lyrics_;
   bool portrait_;
+  bool round_cover_;
+  double spin_angle_;
+  QPixmap cover_round_;
+  QTimer *spin_timer_;
 
   QString title_;
   QString artist_;

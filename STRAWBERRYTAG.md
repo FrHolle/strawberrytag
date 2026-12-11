@@ -122,6 +122,13 @@ Wiedergabeknöpfen.
 - Der Analyzer des Miniplayers hat einen eigenen Typ und eine eigene
   Bildrate; „Colors from moodbar“ gilt für beide Analyzer. Der Nyan-Cat-
   Analyzer behält seinen blauen Hintergrund.
+- Rechtsklick auf den Analyzer öffnet dessen Menü mit allen Analyzern
+  (Blöcke, Boom, Turbine, Spektrogramm, WaveRubber, Rainbow Dash, Nyan Cat),
+  der Bildrate und „Colors from moodbar“; das Miniplayer-Menü steht dort
+  oben als Untermenü.
+- **Rundes Cover, dreht sich wie eine CD**: Das Cover wird kreisrund mit
+  Mittelloch und dreht sich während der Wiedergabe langsam (eine Umdrehung
+  in 6 Sekunden). Bei Pause bleibt es stehen, bei Stopp springt es zurück.
 
 ## Windows
 

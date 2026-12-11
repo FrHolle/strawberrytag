@@ -123,7 +123,12 @@ Songtexte zeigen die aktuelle Zeile in der Mitte, einfache laufen mit der Positi
 mindestens zu 78 % deckend. Der Songtext kommt aus der Kontextansicht (Signal `LyricsChanged`).
 Ist das Fenster höher als breit, steht alles untereinander auf voller Breite, sonst das Cover links
 bündig und die Wiedergabeknöpfe unter dem Text; neben dem Analyzer ist die Textspalte nur so breit wie nötig. Verschieben per Ziehen, Größe über die Ecke,
-Mausrad = Lautstärke, Doppelklick holt das Hauptfenster zurück. Moodbar-Farben gelten für beide Analyzer. Umsetzung:
+Mausrad = Lautstärke, Doppelklick holt das Hauptfenster zurück. Moodbar-Farben gelten für beide Analyzer.
+Rechtsklick auf den Analyzer zeigt dessen Menü mit allen Analyzern, der Bildrate und „Colors from
+moodbar“, das Miniplayer-Menü oben als Untermenü (vorher fing der Miniplayer den Rechtsklick ab, die
+Analyzer-Auswahl war im Miniplayer nicht erreichbar). Option „Rundes Cover, dreht sich wie eine CD“
+(`[MiniPlayer] round_cover`, Vorgabe aus): Cover kreisrund mit Mittelloch, dreht sich während der
+Wiedergabe in 6 s einmal, steht bei Pause, springt bei Stopp zurück. Umsetzung:
 `src/widgets/miniplayer.*`, `src/widgets/miniplayerlyrics.*`, `src/constants/miniplayersettings.h`.
 
 ## 4. Querschnittsanforderungen
@@ -221,7 +226,10 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
 - Windows-Build von tag4.4.2 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.4.2`).
-- Idee für die nächste Version: ein vertikaler Analyzer-Effekt für einen hochkant gestellten Miniplayer.
+- Eine frei geformte Miniplayer-Oberfläche („Tropfen“) und ein vertikaler Analyzer („Spiegelsäule“)
+  wurden gebaut, getestet und wieder verworfen. Vollständige Umsetzung als Patch, Erkenntnisse und
+  Screenshots für einen späteren Neuanfang: `releases/idee-freie-miniplayer-form/` und Branch
+  `idee/tropfen` auf `origin` (nicht zum Mergen gedacht).
 
 ## 9. Releases
 

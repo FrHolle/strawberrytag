@@ -53,6 +53,8 @@
 #include <QWheelEvent>
 #include <QHideEvent>
 #include <QCloseEvent>
+#include <QPainterPath>
+#include <QPen>
 
 #include "core/settings.h"
 #include "core/iconloader.h"
@@ -71,6 +73,8 @@ constexpr int kDefaultHeight = 84;
 constexpr int kOpacities[] = { 100, 90, 75, 60, 40 };
 constexpr int kBackgroundOpacityHalf = 50;
 constexpr int kLyricsUpdateMsec = 200;
+constexpr int kSpinIntervalMsec = 40;
+constexpr double kSpinSecondsPerTurn = 6.0;
 
 // A label which shortens its text with an ellipsis to its current width, the whole text is in the tooltip then.
 class ElidedLabel : public QLabel {
@@ -133,6 +137,9 @@ MiniPlayer::MiniPlayer(QWidget *parent)
       hovered_(false),
       show_lyrics_(MiniPlayerSettings::kDefaultShowLyrics),
       portrait_(false),
+      round_cover_(MiniPlayerSettings::kDefaultRoundCover),
+      spin_angle_(0.0),
+      spin_timer_(new QTimer(this)),
       pressed_(false) {
 
   // Needed for the see-through background, it has to be set before the window is created.
@@ -160,6 +167,8 @@ MiniPlayer::MiniPlayer(QWidget *parent)
 
   lyrics_timer_->setInterval(kLyricsUpdateMsec);
   QObject::connect(lyrics_timer_, &QTimer::timeout, this, &MiniPlayer::UpdateLyricsPosition);
+  spin_timer_->setInterval(kSpinIntervalMsec);
+  QObject::connect(spin_timer_, &QTimer::timeout, this, &MiniPlayer::SpinCover);
   click_timer_->setSingleShot(true);
   click_timer_->setInterval(QApplication::doubleClickInterval());
   QObject::connect(click_timer_, &QTimer::timeout, this, [this]() { SetShowLyrics(!show_lyrics_); });
@@ -209,6 +218,15 @@ MiniPlayer::MiniPlayer(QWidget *parent)
   show_lyrics_action_->setCheckable(true);
   show_lyrics_action_->setChecked(show_lyrics_);
   QObject::connect(show_lyrics_action_, &QAction::toggled, this, &MiniPlayer::SetShowLyrics);
+  QAction *round_cover_action = menu_->addAction(tr("Round cover spinning like a CD"));
+  round_cover_action->setCheckable(true);
+  round_cover_action->setChecked(round_cover_);
+  QObject::connect(round_cover_action, &QAction::toggled, this, [this](const bool checked) {
+    round_cover_ = checked;
+    spin_angle_ = 0.0;
+    UpdateCover();
+    Save();
+  });
   AddToggle(tr("Show title"), &show_title_);
   AddToggle(tr("Show artist"), &show_artist_);
   AddToggle(tr("Show album"), &show_album_);
@@ -279,6 +297,7 @@ void MiniPlayer::Load() {
   analyzer_below_ = s.value(MiniPlayerSettings::kAnalyzerBelow, MiniPlayerSettings::kDefaultAnalyzerBelow).toBool();
   background_opacity_ = qBound(0, s.value(MiniPlayerSettings::kBackgroundOpacity, MiniPlayerSettings::kDefaultBackgroundOpacity).toInt(), 100);
   show_lyrics_ = s.value(MiniPlayerSettings::kShowLyrics, MiniPlayerSettings::kDefaultShowLyrics).toBool();
+  round_cover_ = s.value(MiniPlayerSettings::kRoundCover, MiniPlayerSettings::kDefaultRoundCover).toBool();
   const QByteArray geometry = s.value(MiniPlayerSettings::kGeometry).toByteArray();
   s.endGroup();
 
@@ -304,6 +323,7 @@ void MiniPlayer::Save() {
   s.setValue(MiniPlayerSettings::kAnalyzerBelow, analyzer_below_);
   s.setValue(MiniPlayerSettings::kBackgroundOpacity, background_opacity_);
   s.setValue(MiniPlayerSettings::kShowLyrics, show_lyrics_);
+  s.setValue(MiniPlayerSettings::kRoundCover, round_cover_);
   if (isVisible()) s.setValue(MiniPlayerSettings::kGeometry, saveGeometry());
   s.endGroup();
 
@@ -538,6 +558,7 @@ void MiniPlayer::AlbumCoverLoaded(const Song &song, const QImage &image) {
 
 void MiniPlayer::Stopped() {
 
+  spin_angle_ = 0.0;
   title_ = tr("Not playing");
   artist_.clear();
   album_.clear();
@@ -582,6 +603,27 @@ void MiniPlayer::UpdateCover() {
   lyrics_widget_->setFixedHeight(lyrics_height);
 
   QPixmap pixmap;
+  if (round_cover_ && !cover_.isNull()) {
+    // The cover is cut to a circle, filling it without bars at the sides, and spins while playing.
+    const int pixels = static_cast<int>(size * devicePixelRatio());
+    const QImage scaled = cover_.scaled(pixels, pixels, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    cover_round_ = QPixmap(pixels, pixels);
+    cover_round_.fill(Qt::transparent);
+    QPainter p(&cover_round_);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    QPainterPath circle;
+    circle.addEllipse(QRectF(0, 0, pixels, pixels));
+    p.setClipPath(circle);
+    p.drawImage((pixels - scaled.width()) / 2, (pixels - scaled.height()) / 2, scaled);
+    p.end();
+    DrawRoundCover();
+    spin_timer_->start();
+    return;
+  }
+
+  spin_timer_->stop();
+  cover_round_ = QPixmap();
   if (cover_.isNull()) {
     pixmap = IconLoader::Load(u"strawberry"_s).pixmap(size, size);
   }
@@ -735,5 +777,54 @@ void MiniPlayer::closeEvent(QCloseEvent *e) {
   // Closing only hides the mini player, it must never end the application.
   e->ignore();
   hide();
+
+}
+
+void MiniPlayer::SpinCover() {
+
+  // Only while playing and visible, a paused song keeps the cover where it is.
+  if (!round_cover_ || cover_round_.isNull() || !isVisible() || !cover_label_->isVisible() || !engine_ || engine_->state() != EngineBase::State::Playing) return;
+
+  spin_angle_ += 360.0 * kSpinIntervalMsec / (kSpinSecondsPerTurn * 1000.0);
+  if (spin_angle_ >= 360.0) spin_angle_ -= 360.0;
+  DrawRoundCover();
+
+}
+
+void MiniPlayer::DrawRoundCover() {
+
+  if (cover_round_.isNull()) return;
+
+  const QSize pixels = cover_round_.size();
+  QPixmap pixmap(pixels);
+  pixmap.fill(Qt::transparent);
+  QPainter p(&pixmap);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setRenderHint(QPainter::SmoothPixmapTransform);
+  const QPointF center(pixels.width() / 2.0, pixels.height() / 2.0);
+  p.translate(center);
+  p.rotate(spin_angle_);
+  p.translate(-center);
+  p.drawPixmap(0, 0, cover_round_);
+  p.resetTransform();
+
+  // Like a CD: a hole that lets the background through, with a light ring around it and a thin edge.
+  const double radius = pixels.width() / 2.0;
+  p.setCompositionMode(QPainter::CompositionMode_Clear);
+  p.setPen(Qt::NoPen);
+  p.setBrush(Qt::black);
+  p.drawEllipse(center, radius * 0.07, radius * 0.07);
+  p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+  p.setBrush(Qt::NoBrush);
+  p.setPen(QPen(QColor(255, 255, 255, 110), qMax(1.0, radius * 0.02)));
+  p.drawEllipse(center, radius * 0.16, radius * 0.16);
+  p.setPen(QPen(QColor(0, 0, 0, 90), qMax(1.0, radius * 0.015)));
+  p.drawEllipse(center, radius * 0.075, radius * 0.075);
+  p.setPen(QPen(QColor(255, 255, 255, 60), 1.0));
+  p.drawEllipse(center, radius - 0.5, radius - 0.5);
+  p.end();
+
+  pixmap.setDevicePixelRatio(devicePixelRatio());
+  cover_label_->setPixmap(pixmap);
 
 }

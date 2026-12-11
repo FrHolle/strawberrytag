@@ -10225,6 +10225,10 @@ Möchten Sie wirklich fortfahren?</translation>
       <source>Transparent</source>
       <translation>Transparent</translation>
     </message>
+    <message>
+      <source>Round cover spinning like a CD</source>
+      <translation>Rundes Cover, dreht sich wie eine CD</translation>
+    </message>
   </context>
   <context>
     <name>MiniPlayerLyrics</name>

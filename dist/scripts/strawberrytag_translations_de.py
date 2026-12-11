@@ -482,6 +482,7 @@ DE.update({
   'Close mini player': 'Miniplayer schließen',
   'Not playing': 'Keine Wiedergabe',
   'Analyzer position': 'Position des Analyzers',
+  'Round cover spinning like a CD': 'Rundes Cover, dreht sich wie eine CD',
   'Beside the other elements': 'Neben den anderen Anzeigen',
   'Below the other elements': 'Unter den anderen Anzeigen',
   'Background': 'Hintergrund',

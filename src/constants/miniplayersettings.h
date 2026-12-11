@@ -40,6 +40,7 @@ constexpr char kAnalyzerBelow[] = "analyzer_below";
 constexpr char kBackgroundOpacity[] = "background_opacity";
 constexpr char kShowLyrics[] = "show_lyrics";
 constexpr char kGeometry[] = "geometry";
+constexpr char kRoundCover[] = "round_cover";
 
 constexpr bool kDefaultShowCover = true;
 constexpr bool kDefaultShowTitle = true;
@@ -53,6 +54,7 @@ constexpr int kDefaultOpacity = 100;
 constexpr bool kDefaultAnalyzerBelow = false;
 constexpr int kDefaultBackgroundOpacity = 100;
 constexpr bool kDefaultShowLyrics = false;
+constexpr bool kDefaultRoundCover = false;
 
 }  // namespace MiniPlayerSettings
 

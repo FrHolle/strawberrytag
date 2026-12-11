@@ -123,6 +123,9 @@ class MiniPlayer : public QWidget {
   QVBoxLayout *main_layout_;
   QBoxLayout *top_layout_;
   QVBoxLayout *text_layout_;
+  // The cover or the lyrics with the text and the buttons below them, as wide as the cover.
+  QVBoxLayout *cover_layout_;
+  int block_width_;
   QWidget *text_widget_;
   QLabel *cover_label_;
   MiniPlayerLyrics *lyrics_widget_;

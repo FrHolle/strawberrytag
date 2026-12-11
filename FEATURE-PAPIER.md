@@ -121,8 +121,11 @@ mit durchsichtig), immer im Vordergrund, Deckkraft 100–40 %, automatisch beim 
 Hauptfensters anzeigen. Ein Klick auf Cover oder Songtext wechselt zwischen beiden; synchronisierte
 Songtexte zeigen die aktuelle Zeile in der Mitte, einfache laufen mit der Position mit, das Feld ist
 mindestens zu 78 % deckend. Der Songtext kommt aus der Kontextansicht (Signal `LyricsChanged`).
-Ist das Fenster höher als breit, steht alles untereinander auf voller Breite, sonst das Cover links
-bündig und die Wiedergabeknöpfe unter dem Text; neben dem Analyzer ist die Textspalte nur so breit wie nötig. Verschieben per Ziehen, Größe über die Ecke,
+Cover bzw. Songtext, Titel, Interpret, Album und Wiedergabeknöpfe bilden einen festen Block
+(`cover_layout_`), der Text ist so breit wie das Cover, bündig unter einem eckigen und mittig unter
+einem runden Cover; Cover und Text teilen sich die Höhe, damit sie sich nicht überdecken. Querformat:
+Block links (höchstens halbe Breite), Analyzer daneben; Hochformat oder „Analyzer unten“: Block mittig
+über dem Analyzer. Ohne Cover ist der Text neben dem Analyzer nur so breit wie nötig. Verschieben per Ziehen, Größe über die Ecke,
 Mausrad = Lautstärke, Doppelklick holt das Hauptfenster zurück. Moodbar-Farben gelten für beide Analyzer.
 Rechtsklick auf den Analyzer zeigt dessen Menü mit allen Analyzern, der Bildrate und „Colors from
 moodbar“, das Miniplayer-Menü oben als Untermenü (vorher fing der Miniplayer den Rechtsklick ab, die

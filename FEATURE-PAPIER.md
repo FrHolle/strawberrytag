@@ -228,13 +228,22 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
-- Windows-Build von tag4.4.2 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.4.2`).
+- Windows-Build von tag4.5.0 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.5.0`).
 - Eine frei geformte Miniplayer-Oberfläche („Tropfen“) und ein vertikaler Analyzer („Spiegelsäule“)
   wurden gebaut, getestet und wieder verworfen. Vollständige Umsetzung als Patch, Erkenntnisse und
   Screenshots für einen späteren Neuanfang: `releases/idee-freie-miniplayer-form/` und Branch
   `idee/tropfen` auf `origin` (nicht zum Mergen gedacht).
 
 ## 9. Releases
+
+### 1.2.31-tag4.5.0
+
+Release-Notes: `releases/release-notes-1.2.31-tag4.5.0.md`. Nur Linux.
+
+- Miniplayer: Cover bzw. Songtext, Titel, Interpret, Album und Wiedergabeknöpfe als fester Block, der
+  Text so breit wie das Cover; Cover und Text überdecken sich nicht mehr.
+- Miniplayer: Option „Rundes Cover, dreht sich wie eine CD“.
+- Miniplayer: Rechtsklick auf den Analyzer öffnet dessen Menü mit allen Analyzern.
 
 ### 1.2.31-tag4.4.2
 

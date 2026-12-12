@@ -227,6 +227,8 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 
 ## 8. Offene Punkte
 
+### Desktop
+
 - Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
@@ -235,6 +237,34 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
   wurden gebaut, getestet und wieder verworfen. Vollständige Umsetzung als Patch, Erkenntnisse und
   Screenshots für einen späteren Neuanfang: `releases/idee-freie-miniplayer-form/` und Branch
   `idee/tropfen` auf `origin` (nicht zum Mergen gedacht).
+- Idee, nicht eingeplant: Transkripte (SRT/WebVTT) von Hörspielen, Podcasts oder eigenen Aufnahmen als
+  synchronisierte Lyrics importieren und LRC als SRT/VTT/Text exportieren; `.srt`/`.vtt` neben der
+  Mediendatei wie LRC-Dateien lesen; für Hörwerke keine automatische Lyrics-Suche. Nur lokal, kein Netz,
+  keine eingebaute Spracherkennung (Whisper-Ausgabe lässt sich importieren). Hörbücher sind zweitrangig,
+  weil es für sie kaum Transkripte gibt. Kleines Extra, keine Priorität: `releases/KONZEPT-transkript-lyrics.md`.
+- Idee, nicht eingeplant: eine minimierte Anzeige in der Taskleiste, als weitere Stufe neben dem
+  Miniplayer (Abschnitt 3.11), etwa mit Titel, Wiedergabeknöpfen oder Mini-Analyzer.
+
+### Android (`android/`)
+
+- Auf einem Pixel 7 Pro (Android 17) getestet: Bibliothek, Player, Tag-Editor, Dateiname → Tag, Aktionen,
+  Speichern (MP3, FLAC), Umbenennen, Cover einbetten, synchronisierter Songtext (LRC in `USLT`),
+  Warteschlange (springen, verschieben, entfernen) und Sleep-Timer.
+- MusicBrainz antwortet mit 503: Der Dienst verlangt im User-Agent eine Kontaktangabe (z. B. die
+  Projektadresse). Offen ist, welche Angabe die App dort senden soll.
+- Texte stehen direkt im Code (nur Deutsch), noch keine `strings.xml`.
+- Wiedergabelisten, Equalizer, ReplayGain.
+- Wiedergabestand nach Neustart und Hörpositionen pro Werk: `releases/KONZEPT-hoerpositionen.md`.
+  Speichern im `PlaybackService`, eigener `playback/ResumeStore.kt`; die MediaStore-ID nur für den
+  Neustart-Stand, für Positionen pro Werk den Werk-Schlüssel aus Abschnitt 4.
+- Erweiterte Tags (beliebige Felder), Export CSV/HTML, Discogs.
+- Release-Bau mit R8 (jaudiotagger braucht dafür Keep-Regeln) und Signatur.
+- Cloud-Sync von Einstellungen und Bibliothek: `releases/KONZEPT-cloud-sync.md` (fertig, offene Fragen in
+  Abschnitt 12).
+- Idee, nicht eingeplant: Transkripte (SRT/WebVTT) als synchronisierter Songtext, zusätzlich `SYLT` lesen,
+  Zeile antippen zum Springen. Ohne neue Berechtigung: nur Tags, Import/Export über den
+  System-Dateiauswähler, keine Ordnerfreigabe, keine eingebaute Spracherkennung. Hörbücher zweitrangig
+  (kaum Transkripte vorhanden). Konzept: `releases/KONZEPT-transkript-lyrics.md`.
 
 ## 9. Releases
 

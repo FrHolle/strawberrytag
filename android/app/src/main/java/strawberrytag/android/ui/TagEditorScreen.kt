@@ -77,7 +77,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import strawberrytag.android.data.ImageData
+import android.widget.Toast
 import strawberrytag.android.Prefs
 import strawberrytag.android.data.formatDuration
 import strawberrytag.android.tagging.MbRelease
@@ -102,10 +106,18 @@ fun TagEditorScreen(model: TagEditorModel, state: TagEditorState, prefs: Prefs, 
     val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         if (it.resultCode == Activity.RESULT_OK) model.save()
     }
+    val pickScope = rememberCoroutineScope()
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-        context.contentResolver.openInputStream(uri)?.use { model.setCover(it.readBytes(), mime) }
+        pickScope.launch {
+            // Nur JPEG/PNG bis 10 MB; der Typ wird aus dem Inhalt bestimmt, nicht aus der Angabe des Anbieters.
+            val data = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { ImageData.readLimited(it) } }.getOrNull()
+            }
+            val mime = data?.takeIf { ImageData.bounds(it) != null }?.let(ImageData::mimeType)
+            if (data != null && mime != null) model.setCover(data, mime)
+            else Toast.makeText(context, "Bild nicht verwendbar (nur JPEG oder PNG bis 10 MB)", Toast.LENGTH_LONG).show()
+        }
     }
 
     fun close() { if (state.modifiedCount > 0) confirmClose = true else onClose() }

@@ -61,7 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import strawberrytag.android.data.Artwork
+import strawberrytag.android.data.ImageData
 import strawberrytag.android.data.Song
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import strawberrytag.android.data.formatDuration
 import kotlin.math.PI
 import kotlin.math.sin
@@ -71,7 +74,7 @@ import kotlin.math.sin
 fun rememberArtwork(uri: Uri?, sizePx: Int = 512, data: ByteArray? = null): Bitmap? {
     val context = LocalContext.current
     val state = produceState<Bitmap?>(null, uri, data, Artwork.generation) {
-        value = data?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+        value = data?.let { withContext(Dispatchers.Default) { ImageData.decode(it, sizePx) } }
             ?: uri?.let { Artwork.load(context, it, sizePx) }
     }
     return state.value

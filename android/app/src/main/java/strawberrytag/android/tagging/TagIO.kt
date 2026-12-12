@@ -54,7 +54,8 @@ object TagIO {
 
     private fun workFile(context: Context, song: Song): File {
         val dir = File(context.cacheDir, "tagwork").apply { mkdirs() }
-        val ext = song.fileExtension.ifBlank { "mp3" }
+        // Nur Buchstaben und Ziffern: Der Name kommt aus dem MediaStore und landet in einem Pfad.
+        val ext = song.fileExtension.filter { it.isLetterOrDigit() }.take(8).ifBlank { "mp3" }
         return File(dir, "${song.id}.$ext")
     }
 

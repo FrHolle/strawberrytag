@@ -9,12 +9,14 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommands
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import strawberrytag.android.BuildConfig
 import strawberrytag.android.data.Artwork
 import strawberrytag.android.widget.PlayerWidget
 import strawberrytag.android.widget.WidgetState
@@ -44,7 +46,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
-        session = MediaSession.Builder(this, player).build()
+        session = MediaSession.Builder(this, player).setCallback(ForeignControllers).build()
         Companion.player = player
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
@@ -105,6 +107,31 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    /**
+     * Der Dienst ist exportiert, damit Systemsteuerung, Sperrbildschirm, Bluetooth und Auto ihn erreichen.
+     * Andere Apps, die das System nicht als vertrauenswürdig einstuft, dürfen nur steuern
+     * (Abspielen, Pause, Springen) und den laufenden Titel sehen, aber weder die Warteschlange lesen
+     * noch Titel hinzufügen oder ersetzen.
+     */
+    private object ForeignControllers : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (controller.packageName == BuildConfig.APPLICATION_ID || controller.isTrusted) {
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
+            }
+            val commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .removeAll(
+                    Player.COMMAND_GET_TIMELINE,
+                    Player.COMMAND_SET_MEDIA_ITEM,
+                    Player.COMMAND_CHANGE_MEDIA_ITEMS,
+                )
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailablePlayerCommands(commands)
+                .setAvailableSessionCommands(SessionCommands.EMPTY)
+                .build()
+        }
     }
 
     companion object {

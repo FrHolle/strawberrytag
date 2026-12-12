@@ -1,6 +1,7 @@
 package strawberrytag.android
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -82,7 +83,11 @@ class MainActivity : ComponentActivity() {
 
     /** „Öffnen mit Strawberrytag“ aus einer Dateiverwaltung. */
     private fun handleViewIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW) intent.data?.let(app.player::playUri)
+        if (intent?.action != Intent.ACTION_VIEW) return
+        // Nur content://-Adressen: Ein explizites Intent umgeht den Filter im Manifest und könnte sonst
+        // die App dazu bringen, http://- oder file://-Adressen zu öffnen.
+        val uri = intent.data?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT } ?: return
+        app.player.playUri(uri)
     }
 
     private val audioPermission =

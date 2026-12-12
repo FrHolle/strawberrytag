@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import strawberrytag.android.BuildConfig
+import strawberrytag.android.data.ImageData
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -34,6 +35,7 @@ data class MbReleaseDetail(val release: MbRelease, val tracks: List<MbTrack>, va
  */
 object MusicBrainz {
     private const val BASE = "https://musicbrainz.org/ws/2"
+    private const val MAX_JSON = 4 * 1024 * 1024
     private val USER_AGENT = "StrawberrytagAndroid/${BuildConfig.VERSION_NAME} ( https://github.com/FrHolle/strawberrytag )"
     private val mutex = Mutex()
     private var last = 0L
@@ -53,7 +55,7 @@ object MusicBrainz {
                     conn.readTimeout = 20000
                     try {
                         val c = conn.responseCode
-                        c to (if (c == 200) conn.inputStream.bufferedReader().readText() else null)
+                        c to (if (c == 200) conn.inputStream.use { ImageData.readLimited(it, MAX_JSON) }?.toString(Charsets.UTF_8) else null)
                     } finally {
                         conn.disconnect()
                     }
@@ -62,6 +64,7 @@ object MusicBrainz {
                 last = System.currentTimeMillis()
             }
             if (body != null) return@withLock JSONObject(body)
+            if (code == 200) error("Antwort von MusicBrainz zu groß")
             if (code != 503 || attempt >= 2) error("MusicBrainz antwortet mit $code")
             attempt++
         }
@@ -115,7 +118,9 @@ object MusicBrainz {
             conn.connectTimeout = 15000
             conn.readTimeout = 30000
             try {
-                if (conn.responseCode != 200) null else conn.inputStream.readBytes()
+                if (conn.responseCode != 200) null
+                // Nur ein echtes JPEG/PNG in vernünftiger Größe übernehmen.
+                else conn.inputStream.use { ImageData.readLimited(it) }?.takeIf { ImageData.bounds(it) != null && ImageData.mimeType(it) != null }
             } finally {
                 conn.disconnect()
             }

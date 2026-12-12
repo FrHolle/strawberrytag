@@ -13,6 +13,8 @@ Die √Ñnderungen werden vor dem Speichern angezeigt und sind bis zum Speichern r√
 
 ![Hauptfenster mit Kontextansicht: Cover und Songtext neben der Wiedergabeliste](docs/screenshots/hauptfenster-kontext.png)
 
+![Tag-Tabelle: mehrere Dateien gleichzeitig bearbeiten, links das Feld-Panel mit <beibehalten>, rechts eine Zeile pro Datei](docs/screenshots/tag-tabelle.png)
+
 | Miniplayer mit Spektrogramm | Miniplayer mit Balken-Analyzer |
 |---|---|
 | ![Miniplayer mit Spektrogramm](docs/screenshots/miniplayer-spektrogramm.png) | ![Miniplayer mit Balken-Analyzer](docs/screenshots/miniplayer-balken.png) |

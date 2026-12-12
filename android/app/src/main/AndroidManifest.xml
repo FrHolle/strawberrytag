@@ -47,5 +47,45 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".widget.OpaquePlayerWidget"
+            android:exported="false"
+            android:label="Strawberrytag (deckend)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_opaque" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TranslucentPlayerWidget"
+            android:exported="false"
+            android:label="Strawberrytag (halbtransparent)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_translucent" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TransparentPlayerWidget"
+            android:exported="false"
+            android:label="Strawberrytag (transparent)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_transparent" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

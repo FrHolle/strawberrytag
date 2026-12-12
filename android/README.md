@@ -23,6 +23,11 @@ Vorbilder für die Bedienung waren verbreitete Android-Player:
 Aus dem Desktop-Miniplayer: **rundes Cover, dreht sich wie eine CD**
 (eine Umdrehung in 6 Sekunden, Pause hält an), im Menü des Players.
 
+**Widget** für den Startbildschirm in drei Varianten: deckend, halbtransparent
+und transparent (weiße Schrift mit Schatten, auch auf hellen Hintergründen
+lesbar). Cover, Titel, Interpret, Zurück/Abspielen/Weiter; Standardgröße 4×1,
+in der Größe veränderbar. Läuft nichts, öffnet ein Tipp die App.
+
 ## Tagging
 
 - **„Tags“** im Vollbild-Player, in der Auswahlleiste der Bibliothek

@@ -1,11 +1,23 @@
 package strawberrytag.android.playback
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import strawberrytag.android.data.Artwork
+import strawberrytag.android.widget.PlayerWidget
+import strawberrytag.android.widget.WidgetState
 
 /**
  * Wiedergabe im Hintergrund mit Benachrichtigung, Sperrbildschirm, Kopfhörer- und Auto-Steuerung.
@@ -13,6 +25,10 @@ import androidx.media3.session.MediaSessionService
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var coverJob: Job? = null
+    private var coverUri: Uri? = null
+    private var cover: Bitmap? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -29,6 +45,47 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         session = MediaSession.Builder(this, player).build()
+        Companion.player = player
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED,
+                        Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_TIMELINE_CHANGED,
+                    )
+                ) updateWidget(player)
+            }
+        })
+    }
+
+    /** Widget auf den Stand des Players bringen; das Cover wird nur beim Titelwechsel neu geladen. */
+    private fun updateWidget(player: Player) {
+        val item = player.currentMediaItem
+        if (item == null) {
+            PlayerWidget.update(this, WidgetState())
+            return
+        }
+        val meta = item.mediaMetadata
+        fun push() = PlayerWidget.update(
+            this,
+            WidgetState(
+                title = meta.title?.toString().orEmpty().ifBlank { "Unbekannter Titel" },
+                artist = meta.artist?.toString().orEmpty(),
+                playing = player.playWhenReady,
+                cover = cover,
+                active = true,
+            ),
+        )
+        val uri = item.localConfiguration?.uri
+        if (uri != coverUri) {
+            coverUri = uri
+            cover = null
+            coverJob?.cancel()
+            coverJob = scope.launch {
+                cover = uri?.let { Artwork.load(this@PlaybackService, it, 192) }
+                push()
+            }
+        }
+        push()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -39,11 +96,21 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        player = null
+        scope.cancel()
+        PlayerWidget.update(this, WidgetState())
         session?.run {
             player.release()
             release()
         }
         session = null
         super.onDestroy()
+    }
+
+    companion object {
+        /** Player des laufenden Dienstes, für die Knöpfe des Widgets; null, wenn der Dienst nicht läuft. */
+        @Volatile
+        var player: Player? = null
+            private set
     }
 }

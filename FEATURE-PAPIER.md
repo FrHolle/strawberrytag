@@ -1,6 +1,6 @@
 # Strawberrytag – Feature-Papier
 
-Stand: 2026-12-10 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.4.2 (nur Linux-AppImage, unter Windows ist 1.2.31-tag4.3.0 aktuell)
+Stand: 2026-12-12 · Basis: Strawberry 1.2.31 · Letztes Release: 1.2.31-tag4.6.0 (nur Linux-AppImage, unter Windows ist 1.2.31-tag4.3.0 aktuell)
 
 ## 1. Zusammenfassung
 
@@ -136,6 +136,21 @@ des Covers (`EdgeColor()`, wie ein Druck mit Anschnitt); dreht sich während der
 einmal, steht bei Pause, springt bei Stopp zurück. Umsetzung:
 `src/widgets/miniplayer.*`, `src/widgets/miniplayerlyrics.*`, `src/constants/miniplayersettings.h`.
 
+### 3.12 Hörpositionen (Hörbücher, Hörspiele, Podcasts)
+Jedes Hörwerk behält seine eigene Stelle, Musik zwischendurch nimmt sie nicht weg. Erkennung am Genre
+(Hörbuch, Hörspiel, Podcast, Audiobook, Spoken Word, Lesung …, Liste in `[Hoerpositionen] genres`)
+oder an `.m4b`. Werk = Album (sonst Ordner), Podcast-Folge und `.m4b` je ein eigenes Werk; Stelle =
+Kapitel (Titel-Schlüssel `mb:`/`mbr:`/`meta:`) + Zeit. Lesezeichen erst nach mehr als 2 min Hören;
+gespeichert bei Pause, Stopp, Werkwechsel, Beenden und alle 15 s. Album von vorn gestartet → weiter
+beim gemerkten Kapitel; Zurückspulen 3/10/30 s je nach Pausenlänge; zu Ende gehört → von vorn.
+Ablauf nach 90 (Podcast), 180 (Hörspiel), 365 Tagen (Hörbuch), angeheftete nie; höchstens 500 offene.
+Gespeichert in `hoerpositionen.json` im Datenordner (nicht in der mit Strawberry geteilten Datenbank),
+nur lokal; das Format ist für einen späteren, optionalen Abgleich zwischen Geräten vorbereitet
+(Uhr `<ms>-<zähler>-<geräte-id>`, letzte Änderung gewinnt, unbekannte Felder bleiben erhalten).
+Konzept: `releases/KONZEPT-hoerpositionen.md`. Umsetzung: `src/resume/`, Einhängepunkt
+`Player::SetPlayOffsetHook()`; Android: `android/…/resume/` (gleiche Schlüssel und Regeln, gleiche
+Testfälle in `tests/src/resume_test.cpp` und `ResumeLogicTest.kt`).
+
 ## 4. Querschnittsanforderungen
 
 ### 4.1 Datensicherheit und Datenschutz
@@ -193,6 +208,10 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 - Portable: eigene Bibliothek, keine Übernahme der installierten Bibliothek.
 - Ohne Schlüsselbund speichert der Dialog den Discogs-Token verschleiert (Base64) in der
   Einstellungsdatei, ohne vorher nachzufragen; er zeigt es nur an.
+- Hörpositionen am Desktop: noch keine „Weiterhören“-Liste und kein Einstellungsdialog (nur
+  `[Hoerpositionen]` in der Einstellungsdatei), keine Rückfrage vor dem Fortsetzen, keine
+  Wiedergabegeschwindigkeit (Strawberry hat keine); Zufallswiedergabe wird für Hörwerke nicht
+  abgeschaltet. Kein Abgleich zwischen Geräten (kommt als optionaler Cloud-Sync, nur für Hörpositionen).
 - Cover-Formate AVIF und JPEG XL werden nur mitgebaut, wenn `libavif` bzw. `libjxl` beim
   Kompilieren gefunden werden: im Linux-AppImage enthalten, im Windows-Build ab tag4.1.1.
 
@@ -214,9 +233,9 @@ Sammlung. KDSingleApplication (MIT) liegt bei.
 
 Ursprünglich geplant in sechs PRs (`releases/KONZEPT.md`): Format-Parser, Tabelle, Feld-Panel,
 Konverter, MusicBrainz, Discogs/Cover. Darüber hinaus umgesetzt: erweiterte Tags, Aktionen,
-Export, Titelsuche, Keyring, Portable-Modus, Import aus Strawberry/Clementine, Sicherheitsbehebungen, Moodbar-Farben im Analyzer, Miniplayer. Releases: tag1, tag2, tag3,
-tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2, tag4.2.0, tag4.3.0, tag4.4.0, tag4.4.1 und tag4.4.2 (nur Linux) (Release-Notizen in `releases/` liegen für tag1, tag3,
-tag4.1, tag4.1.0, tag4.2, tag4.2.0, tag4.3.0, tag4.4.0, tag4.4.1 und tag4.4.2 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
+Export, Titelsuche, Keyring, Portable-Modus, Import aus Strawberry/Clementine, Sicherheitsbehebungen, Moodbar-Farben im Analyzer, Miniplayer, Hörpositionen. Releases: tag1, tag2, tag3,
+tag4.1, tag4.1.0, tag4.1.1 (nur Windows), tag4.2, tag4.2.0, tag4.3.0, tag4.4.0, tag4.4.1, tag4.4.2, tag4.5.0, tag4.5.1 und tag4.6.0 (nur Linux) (Release-Notizen in `releases/` liegen für tag1, tag3,
+tag4.1, tag4.1.0, tag4.2, tag4.2.0, tag4.3.0, tag4.4.0, tag4.4.1, tag4.4.2, tag4.5.0, tag4.5.1 und tag4.6.0 vor, für tag2 nur das AppImage, für tag4.1.1 nur auf GitHub).
 
 Upstream-Status (laut `releases/PR-TEXTE.md`): PR 1–9 liegen als Branches `pr/01-…` bis
 `pr/09-…` auf `origin`. Für den Cover-Formate-PR A gibt es keinen eigenen Branch
@@ -232,7 +251,11 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 - Windows-Release auf einem Windows-Rechner testen (Installer und portables ZIP).
 - Entscheiden, welche Teile als einzelne Upstream-PRs eingereicht werden (`releases/PR-TEXTE.md`).
 - Windows-Installer signieren über SignPath Foundation (vorbereitet im Branch `windows-code-signing`, siehe `dist/windows/SIGNING.md`).
-- Windows-Build von tag4.5.1 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.5.1`).
+- Windows-Build von tag4.6.0 bei Bedarf per Hand starten (Workflow „Strawberrytag Windows release“, Tag `v1.2.31-tag4.6.0`).
+- Hörpositionen: „Weiterhören“-Liste, Einstellungsseite (Genres, Ordner als Hörwerk markieren, Fristen),
+  „Als Hörbuch/Musik behandeln“ pro Album, Rückfrage „Weiter bei …“ (`releases/KONZEPT-hoerpositionen.md`).
+- Optionaler Cloud-Sync nur für Hörpositionen, Verschlüsselung optional (`releases/KONZEPT-cloud-sync.md`,
+  Branch `cloud-sync`), auf Basis von `ResumeStore::Records()/ApplyRemote()/SetClock()`.
 - Eine frei geformte Miniplayer-Oberfläche („Tropfen“) und ein vertikaler Analyzer („Spiegelsäule“)
   wurden gebaut, getestet und wieder verworfen. Vollständige Umsetzung als Patch, Erkenntnisse und
   Screenshots für einen späteren Neuanfang: `releases/idee-freie-miniplayer-form/` und Branch
@@ -253,9 +276,10 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
   Übernahme mit Cover) und das Widget in allen drei Varianten.
 - Texte stehen direkt im Code (nur Deutsch), noch keine `strings.xml`.
 - Wiedergabelisten, Equalizer, ReplayGain.
-- Wiedergabestand nach Neustart und Hörpositionen pro Werk: `releases/KONZEPT-hoerpositionen.md`.
-  Speichern im `PlaybackService`, eigener `playback/ResumeStore.kt`; die MediaStore-ID nur für den
-  Neustart-Stand, für Positionen pro Werk den Werk-Schlüssel aus Abschnitt 4.
+- Hörpositionen: Bausteine in `android/…/resume/` (Erkennung, Schlüssel, Speicher, `ResumeTracker`),
+  einzubauen in `PlaybackService`, `Song.toMediaItem()` (Extras) und `Library.kt`
+  (`IS_PODCAST`/`IS_AUDIOBOOK`); danach „Weiterhören“-Zeile in der Bibliothek. Wiedergabestand nach
+  Neustart (MediaStore-ID nur dafür, nicht als Werk-Schlüssel).
 - Erweiterte Tags (beliebige Felder), Export CSV/HTML, Discogs.
 - Release-Bau mit R8 (jaudiotagger braucht dafür Keep-Regeln) und Signatur.
 - Cloud-Sync von Einstellungen und Bibliothek: `releases/KONZEPT-cloud-sync.md` (fertig, offene Fragen in
@@ -266,6 +290,13 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
   (kaum Transkripte vorhanden). Konzept: `releases/KONZEPT-transkript-lyrics.md`.
 
 ## 9. Releases
+
+### 1.2.31-tag4.6.0
+
+Release-Notes: `releases/release-notes-1.2.31-tag4.6.0.md`. Nur Linux.
+
+- Hörpositionen: Hörbücher, Hörspiele und Podcast-Folgen behalten ihre Stelle, auch wenn zwischendurch
+  Musik läuft (Abschnitt 3.12).
 
 ### 1.2.31-tag4.5.1
 

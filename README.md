@@ -20,8 +20,8 @@ With Strawberry you play and organize your music; with Strawberrytag you can als
 without switching to a separate tag editor, on Linux too.
 Instead of working through dialogs, you edit many files side by side in one table, build tags from file names
 (or file names from tags) and fix spelling across whole albums with a few actions.
-Albums can be found on MusicBrainz and Discogs by text search, not only by audio fingerprint,
-and synced lyrics survive transcoding.
+Albums can be found on MusicBrainz and Discogs by text search, not only by audio fingerprint.
+Also handy: when you convert music to another format, the embedded lyrics come along, synced ones too.
 It can also run portably and take over your settings and library from Strawberry or Clementine.
 
 Changes are shown before saving and can be undone until you save.
@@ -117,8 +117,8 @@ Mit Strawberry hört und verwaltet man seine Musik, mit Strawberrytag bringt man
 in Ordnung, ohne in ein separates Tag-Programm zu wechseln, auch unter Linux.
 Statt sich durch Dialoge zu arbeiten, bearbeitet man viele Dateien nebeneinander in einer Tabelle, erzeugt Tags aus
 Dateinamen (oder Dateinamen aus Tags) und korrigiert die Schreibweise ganzer Alben mit wenigen Aktionen.
-Alben findet man bei MusicBrainz und Discogs auch per Textsuche, nicht nur per Fingerabdruck,
-und synchronisierte Lyrics bleiben beim Umwandeln erhalten.
+Alben findet man bei MusicBrainz und Discogs auch per Textsuche, nicht nur per Fingerabdruck.
+Praktisch auch: Wandelt man Musik in ein anderes Format um, kommen die eingebetteten Lyrics mit, auch synchronisierte.
 Außerdem läuft es auf Wunsch portabel und übernimmt Einstellungen und Bibliothek aus Strawberry oder Clementine.
 
 Die Änderungen werden vor dem Speichern angezeigt und sind bis zum Speichern rückgängig zu machen.

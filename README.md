@@ -1,143 +1,89 @@
-# :strawberry: Strawberry Music Player [![Build Status](https://github.com/strawberrymusicplayer/strawberry/actions/workflows/build.yaml/badge.svg?branch=master)](https://github.com/strawberrymusicplayer/strawberry/actions)
-[![Sponsor](https://img.shields.io/badge/-Sponsor-green?logo=github)](https://github.com/sponsors/jonaski)
-[![Patreon](https://img.shields.io/badge/patreon-donate-green.svg)](https://patreon.com/jonaskvinge)
-[![PayPal](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://paypal.me/jonaskvinge)
+# Strawberrytag
 
-Strawberry is a music player and music collection organizer.
-It’s written in C++ using the Qt framework and GStreamer, designed for audiophiles and music collectors.
+Strawberrytag ist ein **inoffizieller Fork** des Musikplayers
+[Strawberry](https://github.com/strawberrymusicplayer/strawberry).
+Er ergänzt Mp3tag-artige Tag-Werkzeuge direkt in der Musikverwaltung, auch unter Linux:
+Massenbearbeitung in einer Tabelle, Konverter, Aktionen, Online-Tag-Quellen, Export und einen Portable-Modus.
 
-![Screenshot of Strawberry Music Player](https://strawberrymusicplayer.org/pictures/screenshot-011-large.png)
+Die Änderungen werden vor dem Speichern angezeigt und sind bis zum Speichern rückgängig zu machen.
 
----
+> **Hinweis:** Strawberrytag schreibt direkt in die Musikdateien. Vor dem Speichern eine Sicherung anlegen.
 
-## :globe_with_meridians: Resources
+## Funktionen
 
-- **Website:** https://www.strawberrymusicplayer.org
-- **Wiki:** https://wiki.strawberrymusicplayer.org
-- **Forum:** https://forum.strawberrymusicplayer.org
-- **GitHub:** https://github.com/strawberrymusicplayer/strawberry
-- **Latest builds:** https://builds.strawberrymusicplayer.org
-- **openSUSE Build Service:**
-  - Stable: https://build.opensuse.org/package/show/home:jonaski:strawberry/strawberry
-  - Unstable: https://build.opensuse.org/package/show/home:jonaski:strawberry-dev/strawberry
-- **Ubuntu PPAs:**
-  - Stable: https://launchpad.net/~jonaski/+archive/ubuntu/strawberry
-  - Unstable: https://launchpad.net/~jonaski/+archive/ubuntu/strawberry-unstable
-- **Translations:** https://crowdin.com/project/strawberrymusicplayer
+| Bereich | Kurzbeschreibung | Kürzel |
+|---|---|---|
+| **Tag-Tabelle** | Eine Zeile pro Datei, Zellen direkt editierbar, Feld-Panel für alle markierten Dateien (`<keep>`, `<blank>`), Speichern schreibt nur geänderte Felder, Undo/Redo | Rechtsklick → *Edit in tag table...*, Strg+S |
+| **Konverter** | Filename → Tag, Tag → Filename, Tag → Tag, mit Vorschau | Alt+1 / Alt+2 / Alt+3 |
+| **Erweiterte Tags** | Alle Textfelder (ID3v2, Vorbis Comments, MP4, APE, ASF), z. B. `ISRC`, `BPM`, `MUSICBRAINZ_*`, `REPLAYGAIN_*` | Alt+T |
+| **Aktionen** | Ersetzen, reguläre Ausdrücke, Groß-/Kleinschreibung, Formatstrings, Feld leeren, Leerzeichen bereinigen; Aktionsgruppen | Alt+6, Schnellaktion Alt+5 |
+| **Online-Tag-Quellen** | MusicBrainz (ohne Anmeldung) und Discogs (eigener Token); Zuordnung Datei ↔ Titel, Cover einbetten oder als `cover.jpg` speichern | Alt+S |
+| **Export** | Markierte oder alle Dateien als CSV (UTF-8 mit BOM) oder HTML-Tabelle | Schaltfläche *Export* |
+| **Lyrics und Cover** | Lyrics-Editor (auch synchronisiert, LRC/SYLT), Cover-Verwaltung, Cover-Formate **AVIF** und **JPEG XL** | |
+| **Musik umwandeln** | Übernimmt eingebettete Lyrics, auch synchronisierte, in die umgewandelte Datei | |
+| **Miniplayer** | Rahmenloses Fenster mit eigenem Analyzer, Cover oder Songtext, optional **rundes, rotierendes Cover** | Strg+Umschalt+M |
+| **Analyzer** | Farben aus der Moodbar für alle Analyzer | Rechtsklick auf den Analyzer |
+| **Portable-Modus** | Einstellungen, Datenbank und Cache im Ordner `portable` neben dem Programm | |
+| **Import** | Einstellungen, Bibliothek und Cover aus Strawberry oder Clementine in eine portable Kopie | Extras → *Aus Strawberry / Clementine importieren …* |
 
----
+Die ausführliche Bedienung steht in [STRAWBERRYTAG.md](STRAWBERRYTAG.md),
+der Funktionsumfang mit Grenzen und Historie im [FEATURE-PAPIER.md](FEATURE-PAPIER.md).
 
-## :warning: Opening an Issue
+## Download
 
-Before creating a new GitHub issue:
+Releases: <https://github.com/FrHolle/strawberrytag/releases>
 
-1. **Read the [FAQ](https://wiki.strawberrymusicplayer.org/wiki/FAQ)**.
-2. **Search existing issues** to avoid duplicates. If one already exists, comment there with any additional information.
-3. **Use the [forum](https://forum.strawberrymusicplayer.org/)** for technical problems, discussions or feature suggestions — it’s better suited for back-and-forth conversation.
-4. **Feature requests are not accepted on GitHub.** Issues created for feature requests will be closed. You can still discuss ideas on the forum.
-5. **Flatpak users:** We do **not** maintain the Flatpak package. Report Flatpak-specific issues via [Flatpak support](https://flatpak.org/about/).
+- **Linux:** AppImage für x86_64. Die GStreamer-Plugins kommen vom System.
+- **Windows:** Installer (Deutsch/Englisch, eigener Installationsordner, ein installiertes Strawberry bleibt unberührt)
+  oder portables ZIP. Nicht signiert, daher warnt SmartScreen beim ersten Start.
+  Nicht jedes Linux-Release erscheint auch für Windows, die Releases-Seite zeigt, was jeweils verfügbar ist.
 
----
+## Portable-Modus
 
-## :moneybag: Sponsoring
+Ordner `portable` neben die AppImage-Datei bzw. neben `strawberry.exe` legen. Dann liegen
+`portable/config` (Einstellungen), `portable/data` (Datenbank) und `portable/cache` dort statt im Benutzerprofil.
+Eine portable Kopie hat eine eigene Bibliothek und läuft unabhängig von anderen Installationen.
+Der Discogs-Token liegt weiterhin im Schlüsselbund des Systems. Den Ordner `portable` nicht weitergeben.
 
-Strawberry is **free software released under the GPL**.
-If you enjoy using it, please consider **supporting development** through sponsorship or donation.
+## Datenschutz und Sicherheit
 
-**Sponsorship options:**
-1. [Patreon](https://www.patreon.com/jonaskvinge)
-2. [GitHub](https://github.com/sponsors/jonaski)
-3. [Ko-fi](https://ko-fi.com/jonaskvinge)
-4. [PayPal](https://paypal.me/jonaskvinge)
+- Keine Telemetrie, keine Nutzungsstatistik, keine Absturzberichte.
+- MusicBrainz und Discogs werden nur auf ausdrückliche Suche abgefragt.
+- Keine API-Schlüssel einkompiliert. Last.fm, ListenBrainz, AcoustID, Tidal, Spotify und Genius sind im Release daher nicht nutzbar.
+- Den Discogs-Token trägt jeder selbst ein (<https://www.discogs.com> → Settings → Developers).
+  Er wird im Schlüsselbund gespeichert und nur per HTTPS an `api.discogs.com` gesendet.
 
-Supporting open-source developers helps ensure continued maintenance and improvements.
+## Bauen
 
----
+Voraussetzungen wie bei Strawberry: C++20-Compiler, CMake, Qt 6, GStreamer, TagLib, KDSingleApplication und weitere
+(Liste in der Dokumentation von [Strawberry](https://github.com/strawberrymusicplayer/strawberry#gear-requirements)).
+Optional: `libavif` und `libjxl` für AVIF- und JPEG-XL-Cover (`-DENABLE_AVIF=ON/OFF`, `-DENABLE_JXL=ON/OFF`).
 
-## :white_check_mark: Features
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_LAYERSHELLQT=OFF
+cmake --build build -j$(nproc)
+./build/strawberry
+```
 
-- Play and organize your music collection
-- Support for WAV, FLAC, Ogg FLAC, WavPack, Ogg Vorbis, Opus, Ogg Speex, MPC, TrueAudio, AIFF, MP4/AAC, ALAC, MP3, ASF, Monkey’s Audio, and DSD (DSF/DSDIFF)
-- Bit-perfect playback on Linux
-- MPRIS2 / D-Bus remote control on Linux
-- Native desktop notifications
-- Advanced playlist management
-- Smart and dynamic playlists
-- Audio analyzer, equalizer, moodbar, and waveform seek bar
-- Volume normalization with ReplayGain and EBU R128 loudness analysis
-- Editing tags, and fetching missing tags via acoustic fingerprinting using [AcoustID](https://acoustid.org/) and [MusicBrainz](https://musicbrainz.org/)
-- Album cover art from: [Last.fm](https://www.last.fm/), [MusicBrainz](https://musicbrainz.org/), [Discogs](https://www.discogs.com/), [Deezer](https://www.deezer.com/), [Tidal](https://www.tidal.com/), [Qobuz](https://www.qobuz.com/) and [Spotify](https://www.spotify.com/)
-- Lyrics from: [Genius](https://genius.com/), [lyrics.ovh](https://lyrics.ovh/), [songlyrics](https://www.songlyrics.com/), [azlyrics](https://www.azlyrics.com/), [elyrics](https://www.elyrics.net/), [letras](https://www.letras.mus.br) and [lrclib.net](https://lrclib.net/)
-- Audio format conversion (transcoding) to MP3, AAC, FLAC, Ogg Vorbis, Opus, Speex, WavPack, and ASF
-- Music transfer to USB, MTP and iPod devices
-- Scrobbling to [Last.fm](https://www.last.fm/), [ListenBrainz](https://listenbrainz.org/) and Subsonic
-- Global keyboard shortcuts (Linux, macOS, and Windows)
-- Discord Rich Presence
-- Audio CD playback
-- Integrated radio stream support for [Radio Paradise](https://radioparadise.com/), [SomaFM](https://somafm.com/) and [Radio Browser](https://www.radio-browser.info/)
-- Streaming from Subsonic-compatible servers
-- Unofficial Tidal, Spotify and Qobuz integration
+Tests:
 
----
+```bash
+cmake --build build --target tagformatparser_test tagtableeditor_test tagsourcesearch_test tagactions_test tagreader_test
+```
 
-:white_check_mark: Tested on **Linux**, **OpenBSD**, **FreeBSD**, **macOS**, and **Windows**.
+Release zum Testen (eigenes Profil, ohne Installation): `dist/scripts/strawberrytag_build_release.sh`.
 
-> **Note:** macOS and Windows releases are currently **available to sponsors only**.
-> A monthly sponsorship via [Patreon](https://www.patreon.com/jonaskvinge) grants direct access to new releases.
+## Bekannte Grenzen
 
----
+- Keine Skriptsprache wie bei Mp3tag, nur die festen Aktionstypen.
+- *Tag → Filename* benennt nur im selben Ordner um.
+- Die portable Kopie übernimmt die Bibliothek einer Installation nicht automatisch (Import siehe oben).
+- Windows-Build nicht signiert.
 
-## :gear: Requirements
+## Lizenz und Hinweise
 
-To build Strawberry from source, you’ll need:
-
-**Dependencies:**
-- C++20 compatible compiler
-- [CMake 3.25 or higher](https://cmake.org/)
-- [pkg-config](https://www.freedesktop.org/wiki/Software/pkg-config/) or [pkgconf](https://github.com/pkgconf/pkgconf)
-- [GLib](https://developer.gnome.org/glib/)
-- [OpenSSL](https://www.openssl.org/)
-- [Qt 6.4 or higher](https://www.qt.io/) (Core, Concurrent, Gui, Widgets, Network, SQL, D-Bus)
-- [SQLite 3.9 or higher](https://www.sqlite.org)
-- [ALSA (Linux only)](https://www.alsa-project.org/)
-- [GStreamer](https://gstreamer.freedesktop.org/)
-- [TagLib 1.12 or higher](https://www.taglib.org/)
-- [ICU](https://unicode-org.github.io/icu/)
-- [uchardet](https://www.freedesktop.org/wiki/Software/uchardet/)
-- [KDSingleApplication 1.1.0 or higher](https://github.com/KDAB/KDSingleApplication)
-
-**Dependencies for optional features:**
-- Fingerprinting & tagging: [Chromaprint](https://acoustid.org/chromaprint)
-- Fast Spectrum Moodbar: [FFTW3](http://www.fftw.org/)
-- PulseAudio integration: [PulseAudio](https://www.freedesktop.org/wiki/Software/PulseAudio/)
-- Audio CD support: [libcdio](https://www.gnu.org/software/libcdio/)
-- MTP devices: [libmtp](http://libmtp.sourceforge.net/)
-- iPod Classic: [libgpod](http://www.gtkpod.org/libgpod/)
-- EBU R128 normalization: [libebur128](https://github.com/jiixyj/libebur128)
-- Secure password storage using libsecret on Linux/BSD: [libsecret](https://gnome.pages.gitlab.gnome.org/libsecret/)
-- Pretty OSD on Wayland: [LayerShellQt 6](https://invent.kde.org/plasma/layer-shell-qt) and [Wayland](https://wayland.freedesktop.org/) (requires Qt 6.5 or higher)
-
-Also install GStreamer plugins **base**, **good**, and optionally **bad**, **ugly** and **libav** for full codec support.
-
----
-
-## :wrench: Build from Source
-
-**Get the code:**
-
-    git clone --recursive https://github.com/strawberrymusicplayer/strawberry
-
-**Build and install:**
-
-    cd strawberry
-    cmake -S . -B build
-    cmake --build build --parallel $(nproc)
-    sudo cmake --install build
-
-For building on Windows with Visual Studio 2022/2026, see: :point_right: https://github.com/strawberrymusicplayer/strawberry-msvc-build-tools
-
----
-
-## :package: Packaging status
-
-[![Packaging status](https://repology.org/badge/vertical-allrepos/strawberry.svg?columns=3&header=Strawberry&exclude_unsupported=1)](https://repology.org/metapackage/strawberry/versions)
+GNU General Public License Version 3 (siehe [COPYING](COPYING)), wie Strawberry, ohne jede Gewährleistung.
+Strawberrytag steht in keiner Verbindung zu Strawberry oder zu Mp3tag; „Mp3tag“ ist eine Marke ihres Inhabers
+und wird nur zur Beschreibung von Funktionen genannt. Metadaten von MusicBrainz stehen überwiegend unter CC0,
+Discogs-Daten unterliegen den Discogs-API-Nutzungsbedingungen. Cover gehören den Rechteinhabern und sind nur
+für die eigene Sammlung gedacht.

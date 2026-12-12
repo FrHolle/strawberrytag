@@ -1,5 +1,111 @@
 # Strawberrytag
 
+**[English](#english)** | **[Deutsch](#deutsch)**
+
+![Main window with the context view: cover and lyrics next to the playlist / Hauptfenster mit Kontextansicht](docs/screenshots/hauptfenster-kontext.png)
+
+![Tag table: edit many files at once / Tag-Tabelle: mehrere Dateien gleichzeitig bearbeiten](docs/screenshots/tag-tabelle.png)
+
+| Mini player: spectrogram / Spektrogramm | Mini player: bar analyzer / Balken-Analyzer |
+|---|---|
+| ![Mini player with spectrogram](docs/screenshots/miniplayer-spektrogramm.png) | ![Mini player with bar analyzer](docs/screenshots/miniplayer-balken.png) |
+
+---
+
+## English
+
+Strawberrytag is an **unofficial fork** of the music player
+[Strawberry](https://github.com/strawberrymusicplayer/strawberry).
+It adds Mp3tag-style tagging tools right inside the music library, on Linux too:
+bulk editing in a table, converters, actions, online tag sources, export and a portable mode.
+
+Changes are shown before saving and can be undone until you save.
+
+> **Note:** Strawberrytag writes directly to your music files. Make a backup before saving.
+
+### Features
+
+| Area | Summary | Shortcut |
+|---|---|---|
+| **Tag table** | One row per file, cells editable in place, field panel for all selected files (`<keep>`, `<blank>`), saving writes only changed fields, undo/redo | Right-click → *Edit in tag table...*, Ctrl+S |
+| **Converters** | Filename → Tag, Tag → Filename, Tag → Tag, with preview | Alt+1 / Alt+2 / Alt+3 |
+| **Extended tags** | All text fields (ID3v2, Vorbis Comments, MP4, APE, ASF), e.g. `ISRC`, `BPM`, `MUSICBRAINZ_*`, `REPLAYGAIN_*` | Alt+T |
+| **Actions** | Replace, regular expressions, case conversion, format strings, clear field, trim whitespace; action groups | Alt+6, quick action Alt+5 |
+| **Online tag sources** | MusicBrainz (no login) and Discogs (your own token); match files ↔ tracks, embed cover or save it as `cover.jpg` | Alt+S |
+| **Export** | Selected or all files as CSV (UTF-8 with BOM) or HTML table | *Export* button |
+| **Lyrics and covers** | Lyrics editor (synced too, LRC/SYLT), cover management, **AVIF** and **JPEG XL** covers | |
+| **Transcode music** | Carries embedded lyrics, synced ones too, over to the converted file | |
+| **Mini player** | Frameless window with its own analyzer, cover or lyrics, optional **round spinning cover** | Ctrl+Shift+M |
+| **Analyzer** | Moodbar colors for all analyzers | Right-click on the analyzer |
+| **Portable mode** | Settings, database and cache in a `portable` folder next to the program | |
+| **Import** | Settings, library and covers from Strawberry or Clementine into a portable copy | Tools → *Import from Strawberry / Clementine...* |
+
+Detailed usage (German): [STRAWBERRYTAG.md](STRAWBERRYTAG.md),
+feature scope with limits and history: [FEATURE-PAPIER.md](FEATURE-PAPIER.md).
+
+### Download
+
+Releases: <https://github.com/FrHolle/strawberrytag/releases>
+
+- **Linux:** AppImage for x86_64. GStreamer plugins come from the system.
+- **Windows:** installer (German/English, its own install folder, an installed Strawberry stays untouched)
+  or portable ZIP. Not signed, so SmartScreen warns on first start.
+  Not every Linux release is also built for Windows; the releases page shows what is available.
+
+### Portable mode
+
+Put a folder named `portable` next to the AppImage or next to `strawberry.exe`. Then
+`portable/config` (settings), `portable/data` (database) and `portable/cache` live there instead of in your user profile.
+A portable copy has its own library and runs independently of other installations.
+The Discogs token stays in the system keyring. Don't share the `portable` folder.
+
+### Privacy and security
+
+- No telemetry, no usage statistics, no crash reports.
+- MusicBrainz and Discogs are only queried when you search.
+- No API keys compiled in, so Last.fm, ListenBrainz, AcoustID, Tidal, Spotify and Genius don't work in the release.
+- Everyone enters their own Discogs token (<https://www.discogs.com> → Settings → Developers).
+  It is stored in the keyring and sent only over HTTPS to `api.discogs.com`.
+
+### Building
+
+Same requirements as Strawberry: C++20 compiler, CMake, Qt 6, GStreamer, TagLib, KDSingleApplication and more
+(see the [Strawberry](https://github.com/strawberrymusicplayer/strawberry#gear-requirements) documentation).
+Optional: `libavif` and `libjxl` for AVIF and JPEG XL covers (`-DENABLE_AVIF=ON/OFF`, `-DENABLE_JXL=ON/OFF`).
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_LAYERSHELLQT=OFF
+cmake --build build -j$(nproc)
+./build/strawberry
+```
+
+Tests:
+
+```bash
+cmake --build build --target tagformatparser_test tagtableeditor_test tagsourcesearch_test tagactions_test tagreader_test
+```
+
+Test release (own profile, no installation): `dist/scripts/strawberrytag_build_release.sh`.
+
+### Known limits
+
+- No scripting language like Mp3tag, only the fixed action types.
+- *Tag → Filename* renames only within the same folder.
+- A portable copy doesn't pick up an installation's library automatically (see Import above).
+- Windows build not signed.
+
+### License and notes
+
+GNU General Public License version 3 (see [COPYING](COPYING)), like Strawberry, without any warranty.
+Strawberrytag is not affiliated with Strawberry or Mp3tag; "Mp3tag" is a trademark of its owner
+and is mentioned only to describe features. MusicBrainz metadata is mostly CC0,
+Discogs data is subject to the Discogs API terms of use. Covers belong to their rights holders and are meant
+for your own collection only.
+
+---
+
+## Deutsch
+
 Strawberrytag ist ein **inoffizieller Fork** des Musikplayers
 [Strawberry](https://github.com/strawberrymusicplayer/strawberry).
 Er ergänzt Mp3tag-artige Tag-Werkzeuge direkt in der Musikverwaltung, auch unter Linux:
@@ -9,17 +115,7 @@ Die Änderungen werden vor dem Speichern angezeigt und sind bis zum Speichern r�
 
 > **Hinweis:** Strawberrytag schreibt direkt in die Musikdateien. Vor dem Speichern eine Sicherung anlegen.
 
-## Screenshots
-
-![Hauptfenster mit Kontextansicht: Cover und Songtext neben der Wiedergabeliste](docs/screenshots/hauptfenster-kontext.png)
-
-![Tag-Tabelle: mehrere Dateien gleichzeitig bearbeiten, links das Feld-Panel mit <beibehalten>, rechts eine Zeile pro Datei](docs/screenshots/tag-tabelle.png)
-
-| Miniplayer mit Spektrogramm | Miniplayer mit Balken-Analyzer |
-|---|---|
-| ![Miniplayer mit Spektrogramm](docs/screenshots/miniplayer-spektrogramm.png) | ![Miniplayer mit Balken-Analyzer](docs/screenshots/miniplayer-balken.png) |
-
-## Funktionen
+### Funktionen
 
 | Bereich | Kurzbeschreibung | Kürzel |
 |---|---|---|
@@ -34,12 +130,12 @@ Die Änderungen werden vor dem Speichern angezeigt und sind bis zum Speichern r�
 | **Miniplayer** | Rahmenloses Fenster mit eigenem Analyzer, Cover oder Songtext, optional **rundes, rotierendes Cover** | Strg+Umschalt+M |
 | **Analyzer** | Farben aus der Moodbar für alle Analyzer | Rechtsklick auf den Analyzer |
 | **Portable-Modus** | Einstellungen, Datenbank und Cache im Ordner `portable` neben dem Programm | |
-| **Import** | Einstellungen, Bibliothek und Cover aus Strawberry oder Clementine in eine portable Kopie | Extras → *Aus Strawberry / Clementine importieren …* |
+| **Import** | Einstellungen, Bibliothek und Cover aus Strawberry oder Clementine in eine portable Kopie | Werkzeuge → *Aus Strawberry / Clementine importieren …* |
 
 Die ausführliche Bedienung steht in [STRAWBERRYTAG.md](STRAWBERRYTAG.md),
 der Funktionsumfang mit Grenzen und Historie im [FEATURE-PAPIER.md](FEATURE-PAPIER.md).
 
-## Download
+### Download
 
 Releases: <https://github.com/FrHolle/strawberrytag/releases>
 
@@ -48,14 +144,14 @@ Releases: <https://github.com/FrHolle/strawberrytag/releases>
   oder portables ZIP. Nicht signiert, daher warnt SmartScreen beim ersten Start.
   Nicht jedes Linux-Release erscheint auch für Windows, die Releases-Seite zeigt, was jeweils verfügbar ist.
 
-## Portable-Modus
+### Portable-Modus
 
 Ordner `portable` neben die AppImage-Datei bzw. neben `strawberry.exe` legen. Dann liegen
 `portable/config` (Einstellungen), `portable/data` (Datenbank) und `portable/cache` dort statt im Benutzerprofil.
 Eine portable Kopie hat eine eigene Bibliothek und läuft unabhängig von anderen Installationen.
 Der Discogs-Token liegt weiterhin im Schlüsselbund des Systems. Den Ordner `portable` nicht weitergeben.
 
-## Datenschutz und Sicherheit
+### Datenschutz und Sicherheit
 
 - Keine Telemetrie, keine Nutzungsstatistik, keine Absturzberichte.
 - MusicBrainz und Discogs werden nur auf ausdrückliche Suche abgefragt.
@@ -63,34 +159,24 @@ Der Discogs-Token liegt weiterhin im Schlüsselbund des Systems. Den Ordner `por
 - Den Discogs-Token trägt jeder selbst ein (<https://www.discogs.com> → Settings → Developers).
   Er wird im Schlüsselbund gespeichert und nur per HTTPS an `api.discogs.com` gesendet.
 
-## Bauen
+### Bauen
 
 Voraussetzungen wie bei Strawberry: C++20-Compiler, CMake, Qt 6, GStreamer, TagLib, KDSingleApplication und weitere
 (Liste in der Dokumentation von [Strawberry](https://github.com/strawberrymusicplayer/strawberry#gear-requirements)).
 Optional: `libavif` und `libjxl` für AVIF- und JPEG-XL-Cover (`-DENABLE_AVIF=ON/OFF`, `-DENABLE_JXL=ON/OFF`).
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_LAYERSHELLQT=OFF
-cmake --build build -j$(nproc)
-./build/strawberry
-```
-
-Tests:
-
-```bash
-cmake --build build --target tagformatparser_test tagtableeditor_test tagsourcesearch_test tagactions_test tagreader_test
-```
+Befehle zum Bauen und für die Tests: siehe [Building](#building) im englischen Teil.
 
 Release zum Testen (eigenes Profil, ohne Installation): `dist/scripts/strawberrytag_build_release.sh`.
 
-## Bekannte Grenzen
+### Bekannte Grenzen
 
 - Keine Skriptsprache wie bei Mp3tag, nur die festen Aktionstypen.
 - *Tag → Filename* benennt nur im selben Ordner um.
 - Die portable Kopie übernimmt die Bibliothek einer Installation nicht automatisch (Import siehe oben).
 - Windows-Build nicht signiert.
 
-## Lizenz und Hinweise
+### Lizenz und Hinweise
 
 GNU General Public License Version 3 (siehe [COPYING](COPYING)), wie Strawberry, ohne jede Gewährleistung.
 Strawberrytag steht in keiner Verbindung zu Strawberry oder zu Mp3tag; „Mp3tag“ ist eine Marke ihres Inhabers

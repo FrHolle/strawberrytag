@@ -25,7 +25,7 @@ Aus dem Desktop-Miniplayer: **rundes Cover, dreht sich wie eine CD**
 
 **Widget** für den Startbildschirm in drei Varianten: deckend, halbtransparent
 und transparent (weiße Schrift mit Schatten, auch auf hellen Hintergründen
-lesbar). Cover, Titel, Interpret, Zurück/Abspielen/Weiter; Standardgröße 4×1,
+lesbar). Cover, Titel, Interpret, Zurück/Abspielen/Weiter darunter; Standardgröße 4×2,
 in der Größe veränderbar. Läuft nichts, öffnet ein Tipp die App.
 
 ## Tagging

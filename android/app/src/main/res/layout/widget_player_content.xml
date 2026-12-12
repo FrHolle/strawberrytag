@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:padding="12dp">
 
     <ImageView
         android:id="@+id/widget_cover"
@@ -19,6 +19,7 @@
         android:scaleType="centerCrop"
         android:src="@drawable/widget_note" />
 
+    <!-- Rechts vom Cover: Angaben zum Titel, darunter die Steuerknöpfe. -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -40,26 +41,35 @@
             style="@style/WidgetText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:alpha="0.8"
+            android:alpha="0.85"
             android:text="Nichts wird gespielt"
             android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="-10dp"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/widget_previous"
+                style="@style/WidgetButton"
+                android:contentDescription="Zurück"
+                android:src="@drawable/widget_previous" />
+
+            <ImageButton
+                android:id="@+id/widget_play"
+                style="@style/WidgetButton"
+                android:layout_marginHorizontal="8dp"
+                android:contentDescription="Abspielen"
+                android:src="@drawable/widget_play" />
+
+            <ImageButton
+                android:id="@+id/widget_next"
+                style="@style/WidgetButton"
+                android:contentDescription="Weiter"
+                android:src="@drawable/widget_next" />
+        </LinearLayout>
     </LinearLayout>
-
-    <ImageButton
-        android:id="@+id/widget_previous"
-        style="@style/WidgetButton"
-        android:contentDescription="Zurück"
-        android:src="@drawable/widget_previous" />
-
-    <ImageButton
-        android:id="@+id/widget_play"
-        style="@style/WidgetButton"
-        android:contentDescription="Abspielen"
-        android:src="@drawable/widget_play" />
-
-    <ImageButton
-        android:id="@+id/widget_next"
-        style="@style/WidgetButton"
-        android:contentDescription="Weiter"
-        android:src="@drawable/widget_next" />
 </LinearLayout>

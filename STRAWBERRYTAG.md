@@ -135,6 +135,41 @@ Wiedergabeknöpfen.
   Anschnitt. Sie dreht sich während der Wiedergabe langsam (eine Umdrehung
   in 6 Sekunden). Bei Pause bleibt sie stehen, bei Stopp springt sie zurück.
 
+## Hörbücher, Hörspiele und Podcasts
+
+Strawberrytag merkt sich bei Hörbüchern, Hörspielen und Podcast-Folgen die
+Stelle, an der man aufgehört hat, und zwar für jedes Werk einzeln. Wer
+zwischendurch Musik hört, verliert die Stelle nicht.
+
+- **Erkannt** wird ein Hörwerk am Genre (enthält z. B. „Hörbuch“, „Hörspiel“,
+  „Podcast“, „Audiobook“, „Spoken Word“, „Lesung“) oder an der Dateiendung
+  `.m4b`. Alles andere gilt als Musik und wird wie bisher gespielt.
+- **Ein Werk** ist ein Album (alle Kapitel teilen sich eine Stelle: Kapitel
+  und Zeit), ohne Album-Tag der Ordner. Jede Podcast-Folge und jede
+  `.m4b`-Datei ist ein Werk für sich.
+- **Gemerkt** wird erst nach mehr als 2 Minuten Hören in einem Werk, kurzes
+  Reinhören hinterlässt nichts. Gespeichert wird bei Pause, Stopp, beim
+  Wechsel zu anderer Musik, beim Beenden und alle 15 Sekunden.
+- **Fortsetzen:** Startet man das Album von vorn (Doppelklick auf das erste
+  Kapitel oder das Album), geht es beim gemerkten Kapitel an der gemerkten
+  Stelle weiter. Wählt man bewusst ein anderes Kapitel, spielt dieses. Beim
+  Fortsetzen wird ein Stück zurückgespult: 3 Sekunden nach einer kurzen
+  Pause, 10 Sekunden bis zu einer Stunde, 30 Sekunden nach längerer Pause.
+- **Zu Ende gehört** (letztes Kapitel bis auf 30 Sekunden bzw. 97 %): Das
+  Lesezeichen wird gelöscht, beim nächsten Mal beginnt das Werk von vorn.
+- **Aufräumen:** Ein Lesezeichen, das lange nicht angefasst wurde, läuft ab:
+  Podcast-Folgen nach 90 Tagen, Hörspiele nach 180, Hörbücher nach 365
+  Tagen. Es gibt höchstens 500 offene Lesezeichen, die ältesten fallen
+  zuerst weg.
+- **Speicherort:** `hoerpositionen.json` im Datenordner (unter Linux
+  `~/.local/share/strawberry/strawberry/`, im Portable-Modus im Ordner
+  `portable`), nicht in der Datenbank, die ein installiertes Strawberrytag
+  mit Strawberry teilt. Alles bleibt auf dem Rechner, nichts geht ins Netz.
+- **Einstellungen** (noch ohne Dialog, in `strawberry.conf`, Gruppe
+  `[Hoerpositionen]`): `enabled=false` schaltet die Funktion ab, `genres`
+  legt die Liste der Genres fest. `device_id` ist eine zufällige Kennung
+  dieses Rechners für einen späteren Abgleich zwischen Geräten.
+
 ## Windows
 
 - **Installer:** Deutsch oder Englisch je nach Windows-Sprache, Installationsordner

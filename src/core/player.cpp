@@ -882,6 +882,10 @@ void Player::PlayAt(const int index, const bool pause, const quint64 offset_nano
   Playlist *active_playlist = playlist_manager_->active();
   current_item_ = active_playlist->current_item();
 
+  if (play_offset_hook_ && current_item_) {
+    play_offset_nanosec_ = play_offset_hook_(current_item_->EffectiveMetadata(), active_playlist->current_row(), play_offset_nanosec_, change);
+  }
+
   // play_offset_nanosec_ was already set to offset_nanosec above, and is only raised here if it's too low for the scan requirements.
   play_end_sec_ = 0;
 

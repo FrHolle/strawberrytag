@@ -24,6 +24,8 @@
 
 #include "config.h"
 
+#include <functional>
+
 #include <QtGlobal>
 #include <QObject>
 #include <QMap>
@@ -76,6 +78,11 @@ class Player : public PlayerInterface {
 
   // Called regularly with the position while playing.
   void TrackPositionChanged(const int position);
+
+  // Called for every track that starts with the song, its playlist row, the requested offset and the kind of change, returns the offset to start at.
+  // Used by ResumeManager to continue spoken word works where they were left.
+  using PlayOffsetHook = std::function<quint64(const Song &song, const int row, const quint64 offset_nanosec, const EngineBase::TrackChangeFlags change)>;
+  void SetPlayOffsetHook(const PlayOffsetHook &hook) { play_offset_hook_ = hook; }
 
  public Q_SLOTS:
   void ReloadSettings() override;
@@ -164,6 +171,7 @@ class Player : public PlayerInterface {
 
   bool playlists_loaded_;
   bool skip_resume_playback_;
+  PlayOffsetHook play_offset_hook_;
   bool play_requested_;
 
   PlaylistItemPtr current_item_;

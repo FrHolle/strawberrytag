@@ -903,6 +903,11 @@ set(SOURCES
   src/tagtable/tagactionsdialog.cpp
   src/tagtable/tagexport.cpp
 
+  src/resume/resumerecord.cpp
+  src/resume/workkey.cpp
+  src/resume/resumestore.cpp
+  src/resume/resumemanager.cpp
+
   src/osd/osdbase.cpp
   src/osd/osdpretty.cpp
 
@@ -1229,6 +1234,9 @@ set(HEADERS
   src/tagtable/tagsourcesearch.h
   src/tagtable/tagsourcedialog.h
   src/tagtable/tagactionsdialog.h
+
+  src/resume/resumestore.h
+  src/resume/resumemanager.h
 
   src/osd/osdbase.h
   src/osd/osdpretty.h

@@ -71,6 +71,9 @@
 #include "lyrics/letraslyricsprovider.h"
 #include "lyrics/lrcliblyricsprovider.h"
 
+#include "resume/resumestore.h"
+#include "resume/resumemanager.h"
+
 #include "scrobbler/audioscrobbler.h"
 #include "scrobbler/lastfmscrobbler.h"
 #include "scrobbler/listenbrainzscrobbler.h"
@@ -218,7 +221,9 @@ class ApplicationImpl {
           scrobbler->AddService(make_shared<JellyfinScrobbler>(scrobbler->settings(), app->network(), app->streaming_services(), app->player(), app->playlist_manager(), app));
 #endif
           return scrobbler;
-        })
+        }),
+        resume_store_([]() { return new ResumeStore(); }),
+        resume_manager_([app]() { return new ResumeManager(app->player(), app->playlist_manager(), app->resume_store()); })
   {}
 
   Lazy<TagReaderClient> tagreader_client_;
@@ -248,6 +253,8 @@ class ApplicationImpl {
   Lazy<WaveformController> waveform_controller_;
 #endif
   Lazy<AudioScrobbler> scrobbler_;
+  Lazy<ResumeStore> resume_store_;
+  Lazy<ResumeManager> resume_manager_;
 
 };
 
@@ -417,6 +424,8 @@ SharedPtr<WaveformController> Application::waveform_controller() const { return 
 SharedPtr<WaveformLoader> Application::waveform_loader() const { return p_->waveform_loader_.ptr(); }
 #endif
 SharedPtr<AudioScrobbler> Application::scrobbler() const { return p_->scrobbler_.ptr(); }
+SharedPtr<ResumeStore> Application::resume_store() const { return p_->resume_store_.ptr(); }
+SharedPtr<ResumeManager> Application::resume_manager() const { return p_->resume_manager_.ptr(); }
 
 StreamingServicePtr Application::CreateStreamingService(const Song::Source source) const {
 

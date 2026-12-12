@@ -109,6 +109,7 @@
 #include "core/deletefiles.h"
 #include "core/settings.h"
 #include "core/player.h"
+#include "resume/resumemanager.h"
 #include "core/appearance.h"
 #include "utilities/envutils.h"
 #include "utilities/filemanagerutils.h"
@@ -513,6 +514,7 @@ MainWindow::MainWindow(Application *app,
   app_->player()->SetAnalyzer(ui_->analyzer);
   app_->player()->SetEqualizer(equalizer_);
   app_->player()->Init();
+  app_->resume_manager()->Init();
 
   const uint volume = app_->player()->GetVolume();
   ui_->volume->SetValue(volume);

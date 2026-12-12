@@ -29,6 +29,8 @@ android {
 
     buildFeatures {
         compose = true
+        // Für BuildConfig.VERSION_NAME, z. B. im User-Agent für MusicBrainz.
+        buildConfig = true
     }
 
     packaging {

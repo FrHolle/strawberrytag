@@ -6,6 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import strawberrytag.android.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -33,7 +34,7 @@ data class MbReleaseDetail(val release: MbRelease, val tracks: List<MbTrack>, va
  */
 object MusicBrainz {
     private const val BASE = "https://musicbrainz.org/ws/2"
-    private const val USER_AGENT = "StrawberrytagAndroid/0.1.0 ( https://github.com/FrHolle/strawberrytag )"
+    private val USER_AGENT = "StrawberrytagAndroid/${BuildConfig.VERSION_NAME} ( https://github.com/FrHolle/strawberrytag )"
     private val mutex = Mutex()
     private var last = 0L
 

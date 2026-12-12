@@ -1,0 +1,89 @@
+package strawberrytag.android.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.Composable
+import strawberrytag.android.playback.PlayerConnection
+import strawberrytag.android.playback.PlayerState
+
+/** Schwebende Leiste über der Navigation; Tippen oder nach oben wischen öffnet den Player, seitlich wischen springt. */
+@Composable
+fun MiniPlayer(state: PlayerState, player: PlayerConnection, onExpand: () -> Unit, modifier: Modifier = Modifier) {
+    val entry = state.current ?: return
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .pointerInput(Unit) {
+                var dy = 0f
+                detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (dy < -60f) onExpand() }) { _, d -> dy += d }
+            }
+            .pointerInput(Unit) {
+                var dx = 0f
+                detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+                    if (dx < -120f) player.next() else if (dx > 120f) player.previous()
+                }) { _, d -> dx += d }
+            }
+            .clickable(onClick = onExpand),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+    ) {
+        Column {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ArtworkImage(artworkUriFor(entry.mediaId) ?: entry.uri, Modifier.size(48.dp), RoundedCornerShape(14.dp), sizePx = 144, data = state.artworkData)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    AnimatedContent(entry.title, label = "miniTitle") { t ->
+                        Text(t, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(entry.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FilledIconButton(onClick = player::togglePlay, shape = RoundedCornerShape(if (state.isPlaying) 24.dp else 14.dp)) {
+                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Abspielen")
+                }
+                IconButton(onClick = player::next) { Icon(Icons.Rounded.SkipNext, "Weiter") }
+            }
+            Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
+                LinearProgressIndicator(
+                    progress = { state.progress },
+                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+            }
+        }
+    }
+}

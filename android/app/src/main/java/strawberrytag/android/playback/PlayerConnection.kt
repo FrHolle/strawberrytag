@@ -1,0 +1,197 @@
+package strawberrytag.android.playback
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import strawberrytag.android.data.Song
+
+data class QueueEntry(val index: Int, val mediaId: String, val title: String, val artist: String, val uri: Uri?)
+
+data class PlayerState(
+    val connected: Boolean = false,
+    val current: QueueEntry? = null,
+    val album: String = "",
+    val artworkData: ByteArray? = null,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val shuffle: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val queue: List<QueueEntry> = emptyList(),
+    val currentIndex: Int = -1,
+) {
+    val hasMedia: Boolean get() = current != null
+    val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+}
+
+/** Verbindung der Oberfläche zum [PlaybackService] über einen MediaController. */
+class PlayerConnection(private val context: Context, private val scope: CoroutineScope) {
+    private val _state = MutableStateFlow(PlayerState())
+    val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    private var controller: MediaController? = null
+    private var ticker: Job? = null
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = publish()
+    }
+
+    fun connect() {
+        if (controller != null) return
+        scope.launch {
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            val c = MediaController.Builder(context, token).buildAsync().await()
+            controller = c
+            c.addListener(listener)
+            publish()
+            ticker = scope.launch {
+                while (isActive) {
+                    controller?.let { p -> if (p.isPlaying) _state.update { it.copy(positionMs = p.currentPosition) } }
+                    delay(200)
+                }
+            }
+        }
+    }
+
+    fun release() {
+        ticker?.cancel()
+        controller?.removeListener(listener)
+        controller?.release()
+        controller = null
+    }
+
+    private fun publish() {
+        val p = controller ?: return
+        val queue = (0 until p.mediaItemCount).map { i -> p.getMediaItemAt(i).toEntry(i) }
+        val index = p.currentMediaItemIndex
+        val meta = p.mediaMetadata
+        _state.value = PlayerState(
+            connected = true,
+            current = p.currentMediaItem?.toEntry(index)?.let {
+                // Die vom Player gelesenen Tags haben Vorrang (z. B. nach dem Bearbeiten).
+                it.copy(
+                    title = meta.title?.toString()?.takeIf { t -> t.isNotBlank() } ?: it.title,
+                    artist = meta.artist?.toString()?.takeIf { a -> a.isNotBlank() } ?: it.artist,
+                )
+            },
+            album = meta.albumTitle?.toString().orEmpty(),
+            artworkData = meta.artworkData,
+            isPlaying = p.isPlaying,
+            isBuffering = p.playbackState == Player.STATE_BUFFERING,
+            positionMs = p.currentPosition,
+            durationMs = p.duration.coerceAtLeast(0),
+            shuffle = p.shuffleModeEnabled,
+            repeatMode = p.repeatMode,
+            queue = queue,
+            currentIndex = index,
+        )
+    }
+
+    fun play(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false) {
+        val p = controller ?: return
+        p.shuffleModeEnabled = shuffle
+        p.setMediaItems(songs.map { it.toMediaItem() }, startIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0)), 0)
+        p.prepare()
+        p.play()
+    }
+
+    fun playNext(songs: List<Song>) {
+        val p = controller ?: return
+        if (p.mediaItemCount == 0) return play(songs)
+        p.addMediaItems(p.currentMediaItemIndex + 1, songs.map { it.toMediaItem() })
+    }
+
+    fun enqueue(songs: List<Song>) {
+        val p = controller ?: return
+        if (p.mediaItemCount == 0) return play(songs)
+        p.addMediaItems(songs.map { it.toMediaItem() })
+    }
+
+    fun playUri(uri: Uri) {
+        val p = controller ?: return
+        p.setMediaItem(MediaItem.Builder().setUri(uri).setMediaId(uri.toString()).build())
+        p.prepare()
+        p.play()
+    }
+
+    fun togglePlay() = controller?.run { if (isPlaying) pause() else { if (playbackState == Player.STATE_ENDED) seekTo(0); play() } }
+    fun next() = controller?.seekToNext()
+    fun previous() = controller?.seekToPrevious()
+    fun seekTo(ms: Long) { controller?.seekTo(ms); _state.update { it.copy(positionMs = ms) } }
+    fun skipTo(index: Int) = controller?.run { seekToDefaultPosition(index); play() }
+    fun toggleShuffle() = controller?.run { shuffleModeEnabled = !shuffleModeEnabled }
+    fun cycleRepeat() = controller?.run {
+        repeatMode = when (repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+    fun removeAt(index: Int) = controller?.removeMediaItem(index)
+    fun move(from: Int, to: Int) = controller?.moveMediaItem(from, to)
+
+    /** Nach dem Speichern von Tags: betroffene Einträge mit neuen Angaben ersetzen, ohne die Wiedergabe zu unterbrechen. */
+    fun refresh(songs: List<Song>) {
+        val p = controller ?: return
+        val byId = songs.associateBy { it.id.toString() }
+        for (i in 0 until p.mediaItemCount) {
+            val song = byId[p.getMediaItemAt(i).mediaId] ?: continue
+            p.replaceMediaItem(i, song.toMediaItem())
+        }
+    }
+
+    /** Sleep-Timer: Pause nach der Zeit. */
+    private var sleepJob: Job? = null
+    fun sleepIn(minutes: Int?) {
+        sleepJob?.cancel()
+        if (minutes == null) return
+        sleepJob = scope.launch { delay(minutes * 60_000L); controller?.pause() }
+    }
+}
+
+private const val EXTRA_SONG_ID = "song_id"
+
+fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setMediaId(id.toString())
+    .setUri(uri)
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setAlbumArtist(albumArtist)
+            .setGenre(genre)
+            .setTrackNumber(track)
+            .setDiscNumber(disc.takeIf { it > 0 })
+            .setReleaseYear(year.takeIf { it > 0 })
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .setExtras(Bundle().apply { putLong(EXTRA_SONG_ID, id) })
+            .build(),
+    )
+    .build()
+
+private fun MediaItem.toEntry(index: Int) = QueueEntry(
+    index = index,
+    mediaId = mediaId,
+    title = mediaMetadata.title?.toString().orEmpty().ifBlank { localConfiguration?.uri?.lastPathSegment.orEmpty() },
+    artist = mediaMetadata.artist?.toString().orEmpty(),
+    uri = localConfiguration?.uri,
+)

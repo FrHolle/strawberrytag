@@ -1,0 +1,79 @@
+package strawberrytag.android
+
+import android.app.Application
+import android.content.Context
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import strawberrytag.android.data.Artwork
+import strawberrytag.android.data.LibrarySnapshot
+import strawberrytag.android.data.MediaStoreLibrary
+import strawberrytag.android.data.Song
+import strawberrytag.android.playback.PlayerConnection
+import strawberrytag.android.tagging.TagActions
+
+/** Einstellungen, nur auf dem Gerät (keine Cloud-Sicherung, siehe data_extraction_rules.xml). */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("strawberrytag", Context.MODE_PRIVATE)
+
+    var actionGroups: List<TagActions.Group>
+        get() = sp.getString("action_groups", null)?.let(TagActions::groupsFromJson) ?: TagActions.defaultGroups()
+        set(value) = sp.edit { putString("action_groups", TagActions.groupsToJson(value)) }
+
+    fun recent(key: String, defaults: List<String>): List<String> =
+        sp.getString("recent_$key", null)?.split('\n')?.filter { it.isNotBlank() } ?: defaults
+
+    fun remember(key: String, value: String, defaults: List<String>) {
+        if (value.isBlank()) return
+        val list = (listOf(value) + recent(key, defaults).filter { it != value }).take(10)
+        sp.edit { putString("recent_$key", list.joinToString("\n")) }
+    }
+
+    var spinningDisc: Boolean
+        get() = sp.getBoolean("spinning_disc", false)
+        set(v) = sp.edit { putBoolean("spinning_disc", v) }
+
+    var coverColors: Boolean
+        get() = sp.getBoolean("cover_colors", true)
+        set(v) = sp.edit { putBoolean("cover_colors", v) }
+}
+
+class AppModel(app: Application) : AndroidViewModel(app) {
+    val prefs = Prefs(app)
+    private val library = MediaStoreLibrary(app)
+
+    private val _snapshot = MutableStateFlow(LibrarySnapshot())
+    val snapshot: StateFlow<LibrarySnapshot> = _snapshot.asStateFlow()
+
+    private val _loading = MutableStateFlow(false)
+    val loading: StateFlow<Boolean> = _loading.asStateFlow()
+
+    val player = PlayerConnection(app, viewModelScope)
+
+    fun reload(afterSave: List<Song> = emptyList()) {
+        viewModelScope.launch {
+            _loading.value = true
+            // Der MediaStore liest geschriebene Dateien kurz danach neu ein.
+            if (afterSave.isNotEmpty()) delay(1200)
+            val snap = library.load()
+            _snapshot.value = snap
+            _loading.value = false
+            if (afterSave.isNotEmpty()) {
+                val ids = afterSave.map { it.id }.toSet()
+                player.refresh(snap.songs.filter { it.id in ids })
+                Artwork.refresh(afterSave.map { it.uri })
+            }
+        }
+    }
+
+    fun songById(id: String): Song? = id.toLongOrNull()?.let { l -> _snapshot.value.songs.firstOrNull { it.id == l } }
+
+    override fun onCleared() {
+        player.release()
+    }
+}

@@ -1,0 +1,282 @@
+package strawberrytag.android.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import strawberrytag.android.data.Album
+import strawberrytag.android.data.Group
+import strawberrytag.android.data.LibrarySnapshot
+import strawberrytag.android.data.Song
+import strawberrytag.android.data.formatDuration
+
+/** Aktionen, die die Bibliothek auslösen kann. */
+interface LibraryActions {
+    fun play(songs: List<Song>, index: Int = 0, shuffle: Boolean = false)
+    fun playNext(songs: List<Song>)
+    fun enqueue(songs: List<Song>)
+    fun editTags(songs: List<Song>)
+    fun openAlbum(album: Album)
+    fun openGroup(title: String, group: Group)
+}
+
+private val tabs = listOf("Titel", "Alben", "Interpreten", "Genres", "Ordner")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    snapshot: LibrarySnapshot,
+    currentMediaId: String?,
+    actions: LibraryActions,
+    bottomPadding: androidx.compose.ui.unit.Dp,
+) {
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var selection by remember { mutableStateOf(setOf<Long>()) }
+    val q = query.trim()
+
+    val songs = remember(snapshot, q) {
+        if (q.isEmpty()) snapshot.songs else snapshot.songs.filter {
+            it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) || it.displayName.contains(q, true)
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (selection.isNotEmpty()) {
+            val selected = snapshot.songs.filter { it.id in selection }
+            SelectionBar(
+                count = selection.size,
+                onClear = { selection = emptySet() },
+                onPlay = { actions.play(selected); selection = emptySet() },
+                onPlayNext = { actions.playNext(selected); selection = emptySet() },
+                onEnqueue = { actions.enqueue(selected); selection = emptySet() },
+                onTags = { actions.editTags(selected); selection = emptySet() },
+            )
+        } else {
+            Row(Modifier.statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Bibliothek", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                    Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, "Suchen")
+                }
+            }
+        }
+        if (searching) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            OutlinedTextField(
+                query, { query = it },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus),
+                placeholder = { Text("Titel, Interpret, Album, Dateiname") },
+                singleLine = true, shape = RoundedCornerShape(28.dp),
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            )
+        }
+        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 16.dp, containerColor = Color.Transparent, divider = {}) {
+            tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+        }
+        val contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = bottomPadding + 16.dp)
+        when (tab) {
+            0 -> LazyColumn(contentPadding = contentPadding) {
+                item {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { actions.play(songs, 0, shuffle = true) }, enabled = songs.isNotEmpty()) {
+                            Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Zufällig")
+                        }
+                        FilledTonalButton(onClick = { actions.play(songs) }, enabled = songs.isNotEmpty()) {
+                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("${songs.size} Titel")
+                        }
+                    }
+                }
+                items(songs, key = { it.id }) { s ->
+                    SongRow(
+                        s,
+                        playing = s.id.toString() == currentMediaId,
+                        selected = s.id in selection,
+                        onClick = {
+                            if (selection.isNotEmpty()) selection = selection.toggle(s.id)
+                            else actions.play(songs, songs.indexOf(s))
+                        },
+                        onLongClick = { selection = selection.toggle(s.id) },
+                    )
+                }
+            }
+            1 -> AlbumGrid(snapshot.albums.filter { q.isEmpty() || it.title.contains(q, true) || it.artist.contains(q, true) }, contentPadding, actions)
+            2 -> GroupList(snapshot.artists.filter { q.isEmpty() || it.name.contains(q, true) }, Icons.Rounded.Person, contentPadding) { actions.openGroup(it.name, it) }
+            3 -> GroupList(snapshot.genres.filter { q.isEmpty() || it.name.contains(q, true) }, Icons.Rounded.Style, contentPadding) { actions.openGroup(it.name, it) }
+            4 -> GroupList(snapshot.folders.filter { q.isEmpty() || it.name.contains(q, true) }, Icons.Rounded.Folder, contentPadding, isPath = true) { actions.openGroup(it.name.substringAfterLast('/'), it) }
+        }
+    }
+}
+
+private fun Set<Long>.toggle(id: Long) = if (id in this) this - id else this + id
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(count: Int, onClear: () -> Unit, onPlay: () -> Unit, onPlayNext: () -> Unit, onEnqueue: () -> Unit, onTags: () -> Unit) {
+    TopAppBar(
+        title = { Text("$count", maxLines = 1) },
+        navigationIcon = { IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, "Auswahl aufheben") } },
+        actions = {
+            IconButton(onClick = onPlay) { Icon(Icons.Rounded.PlayArrow, "Abspielen") }
+            IconButton(onClick = onPlayNext) { Icon(Icons.Rounded.SkipNext, "Als Nächstes") }
+            IconButton(onClick = onEnqueue) { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Anhängen") }
+            FilledTonalButton(onClick = onTags, modifier = Modifier.padding(end = 8.dp)) {
+                Icon(Icons.Rounded.Sell, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Tags")
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AlbumGrid(albums: List<Album>, padding: PaddingValues, actions: LibraryActions) {
+    LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(albums, key = { it.id }) { a ->
+            Column(
+                Modifier
+                    .padding(6.dp)
+                    .combinedClickable(onClick = { actions.openAlbum(a) }, onLongClick = { actions.editTags(a.songs) }),
+            ) {
+                ArtworkImage(a.coverSong.uri, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(18.dp), sizePx = 400)
+                Spacer(Modifier.height(6.dp))
+                Text(a.title.ifBlank { "Unbekanntes Album" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                Text(a.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupList(groups: List<Group>, icon: androidx.compose.ui.graphics.vector.ImageVector, padding: PaddingValues, isPath: Boolean = false, onOpen: (Group) -> Unit) {
+    LazyColumn(contentPadding = padding) {
+        items(groups, key = { it.name }) { g ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpen(g) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(48.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(icon, null) }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    // Bei Ordnern steht der Ordnername vorn, der übergeordnete Pfad darunter.
+                    val title = if (isPath) g.name.substringAfterLast('/') else g.name
+                    val parent = if (isPath) g.name.substringBeforeLast('/', "") else ""
+                    Text(title.ifBlank { "Unbekannt" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                    Text(
+                        listOf(parent, "${g.songs.size} Titel").filter { it.isNotBlank() }.joinToString(" · "),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Album oder Gruppe: großes Cover, Abspielen, Zufall und Tags für alle. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SongListScreen(
+    title: String,
+    subtitle: String,
+    songs: List<Song>,
+    coverUri: android.net.Uri?,
+    numbered: Boolean,
+    currentMediaId: String?,
+    actions: LibraryActions,
+    onBack: () -> Unit,
+    bottomPadding: androidx.compose.ui.unit.Dp,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding + 16.dp)) {
+        item {
+            Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Zurück") }
+                if (coverUri != null) {
+                    ArtworkImage(coverUri, Modifier.padding(horizontal = 40.dp, vertical = 8.dp).fillMaxWidth().aspectRatio(1f), RoundedCornerShape(28.dp), sizePx = 800)
+                }
+                Text(title.ifBlank { "Unbekannt" }, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "$subtitle · ${songs.size} Titel · ${formatDuration(songs.sumOf { it.durationMs })}",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { actions.play(songs) }) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Abspielen") }
+                    FilledTonalButton(onClick = { actions.play(songs, shuffle = true) }) { Icon(Icons.Rounded.Shuffle, null) }
+                    FilledTonalButton(onClick = { actions.editTags(songs) }) {
+                        Icon(Icons.Rounded.Sell, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Tags")
+                    }
+                }
+            }
+        }
+        items(songs, key = { it.id }) { s ->
+            SongRow(
+                s, Modifier.padding(horizontal = 8.dp),
+                playing = s.id.toString() == currentMediaId, showArt = !numbered,
+                onClick = { actions.play(songs, songs.indexOf(s)) },
+                onLongClick = { actions.editTags(listOf(s)) },
+            )
+        }
+    }
+}

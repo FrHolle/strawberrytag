@@ -1,0 +1,218 @@
+package strawberrytag.android.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import strawberrytag.android.data.Artwork
+import strawberrytag.android.data.Song
+import strawberrytag.android.data.formatDuration
+import kotlin.math.PI
+import kotlin.math.sin
+
+/** Lädt das Cover einer Datei (oder eingebettete Bilddaten) als Bitmap. */
+@Composable
+fun rememberArtwork(uri: Uri?, sizePx: Int = 512, data: ByteArray? = null): Bitmap? {
+    val context = LocalContext.current
+    val state = produceState<Bitmap?>(null, uri, data, Artwork.generation) {
+        value = data?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+            ?: uri?.let { Artwork.load(context, it, sizePx) }
+    }
+    return state.value
+}
+
+@Composable
+fun ArtworkImage(
+    uri: Uri?,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    sizePx: Int = 256,
+    data: ByteArray? = null,
+) {
+    val bitmap = rememberArtwork(uri, sizePx, data)
+    Box(
+        modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SongRow(
+    song: Song,
+    modifier: Modifier = Modifier,
+    playing: Boolean = false,
+    selected: Boolean = false,
+    showArt: Boolean = true,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showArt) {
+            Box {
+                ArtworkImage(song.uri, Modifier.size(48.dp), RoundedCornerShape(10.dp), sizePx = 144)
+                if (selected) Icon(
+                    Icons.Rounded.CheckCircle, null,
+                    Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            Text(
+                if (song.track > 0) song.track.toString() else "–",
+                Modifier.width(32.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium,
+                color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(formatDuration(song.durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        trailing?.invoke()
+    }
+}
+
+/**
+ * Wellige Fortschrittsleiste: der gespielte Teil schwingt während der Wiedergabe, der Rest ist eine ruhige Linie.
+ * Tippen und Ziehen springt im Titel.
+ */
+@Composable
+fun WavySeekBar(
+    progress: Float,
+    playing: Boolean,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 36.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
+    track: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    val shown = if (dragging) dragValue else progress
+    val amplitude by animateFloatAsState(if (playing && !dragging) 1f else 0f, tween(400), label = "amp")
+    val phase by rememberInfiniteTransition(label = "wave").animateFloat(
+        0f, (2 * PI).toFloat(),
+        infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "phase",
+    )
+    val density = LocalDensity.current
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .pointerInput(Unit) {
+                detectTapGestures { onSeek((it.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true; dragValue = (it.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = { dragging = false; onSeek(dragValue) },
+                    onDragCancel = { dragging = false },
+                ) { change, _ -> dragValue = (change.position.x / size.width).coerceIn(0f, 1f) }
+            },
+    ) {
+        val stroke = with(density) { 4.dp.toPx() }
+        val amp = with(density) { 3.5.dp.toPx() } * amplitude
+        val wavelength = with(density) { 28.dp.toPx() }
+        val cy = size.height / 2
+        val x = size.width * shown
+        val path = Path().apply {
+            moveTo(0f, cy)
+            var px = 0f
+            while (px <= x) {
+                lineTo(px, cy + amp * sin(px / wavelength * 2 * PI.toFloat() - phase))
+                px += 2f
+            }
+        }
+        drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round))
+        drawLine(track, Offset(x + stroke * 1.5f, cy), Offset(size.width, cy), stroke, StrokeCap.Round)
+        // Griff als senkrechter Balken.
+        drawLine(color, Offset(x, cy - stroke * 2.4f), Offset(x, cy + stroke * 2.4f), stroke * 1.4f, StrokeCap.Round)
+    }
+}
+
+/** Sanfter Verlauf aus der Coverfarbe als Hintergrund. */
+fun coverGradient(top: Color, bottom: Color) = Brush.verticalGradient(listOf(top, bottom))

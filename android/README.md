@@ -1,0 +1,85 @@
+# Strawberrytag für Android
+
+Moderner Musikplayer für die eigene Musiksammlung, mit den Tag-Werkzeugen des
+Desktop-Strawberrytag. Kotlin, Jetpack Compose (Material 3), Media3/ExoPlayer,
+jaudiotagger. Mindestens Android 11.
+
+## Leitidee
+
+Der Player steht im Vordergrund, Tagging ist immer einen Tipp entfernt.
+Vorbilder für die Bedienung waren verbreitete Android-Player:
+
+| Idee | übernommen als |
+|---|---|
+| Material-You-Player mit Farben aus dem Cover | Farbschema folgt dem laufenden Cover, weich überblendet |
+| schwebender Miniplayer, der zum Vollbild aufgeht | Miniplayer über der Navigation, Tippen/Wischen nach oben öffnet, seitlich wischen springt |
+| großes Cover, wischen für Weiter/Zurück | Cover im Vollbild-Player, mit Wischgeste |
+| wellige Fortschrittsleiste (Material 3 Expressive) | `WavySeekBar`, schwingt nur während der Wiedergabe |
+| Mehrfachwerte bei Interpreten (`;`, `feat.`) | Interpreten-Liste teilt Mehrfachwerte auf |
+| Warteschlange als eigenes Blatt | Warteschlange: springen, nach oben schieben, entfernen |
+| synchronisierte Songtexte | LRC aus den Tags, aktuelle Zeile hervorgehoben |
+| kein Internet nötig | Netz nur für MusicBrainz, nur auf Knopfdruck |
+
+Aus dem Desktop-Miniplayer: **rundes Cover, dreht sich wie eine CD**
+(eine Umdrehung in 6 Sekunden, Pause hält an), im Menü des Players.
+
+## Tagging
+
+- **„Tags“** im Vollbild-Player, in der Auswahlleiste der Bibliothek
+  (lange tippen = auswählen), bei Alben und Gruppen; langes Tippen auf ein
+  Album bearbeitet das ganze Album.
+- **Feld-Panel** wie in der Tag-Tabelle: unterschiedliche Werte stehen als
+  `<keep>`, `<blank>` leert ein Feld; geänderte Felder sind rot mit `*`.
+- **Dateiname → Tag**, **Tag → Dateiname**, **Tag → Tag** mit Vorschau,
+  `%dummy%`, Ordnerebenen mit `/`, `%track2%`/`%disc2%`; zuletzt benutzte
+  Muster werden gemerkt.
+- **Aktionen**: Ersetzen, Regex (`$1`/`\1`), Groß-/Kleinschreibung, Format,
+  Feld leeren, Leerzeichen bereinigen. Gleiches JSON-Format wie die
+  Aktionsgruppen am Desktop.
+- **MusicBrainz**: Suche nach Interpret + Album, Zuordnung über Titelnummer
+  (sonst Reihenfolge), Felder wählbar, Cover aus dem Cover Art Archive.
+- **Cover** aus der Galerie einbetten oder entfernen; **Songtext** bei
+  einzelnen Dateien.
+- **Tag-Werkstatt** (zweiter Reiter): findet Titel ohne Interpret, Album,
+  Titelnummer, Jahr, Genre, mit Dateiname als Titel oder Unterstrichen.
+- Rückgängig/Wiederherstellen bis zum Speichern. Gespeichert werden nur
+  geänderte Felder; Android fragt einmal pro Speichern nach der
+  Schreibfreigabe für die Dateien.
+
+Die Formatstring- und Aktionslogik ist aus `src/tagtable/tagformatparser.cpp`
+und `tagactions.cpp` portiert (`tagging/TagFormat.kt`, `tagging/TagActions.kt`),
+Tests in `app/src/test`.
+
+## Privatsphäre
+
+Kein Konto, keine Telemetrie, keine Werbe- oder Analysebibliotheken.
+Keine Android-Cloud-Sicherung der Einstellungen (`data_extraction_rules.xml`).
+MusicBrainz bekommt nur die Suchbegriffe und einen allgemeinen
+Programmnamen als User-Agent.
+
+## Bauen
+
+```bash
+./gradlew assembleDebug
+```
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+APK: `app/build/outputs/apk/debug/app-debug.apk`. Braucht JDK 17 und das
+Android-SDK mit Plattform 37 (`local.properties`).
+
+Liegt der Projektordner in einem Cloud-Ordner, lassen sich die Build-Ausgaben
+mit `build.dir=/pfad/außerhalb` in `local.properties` dorthin verlegen; die APK
+liegt dann unter `<build.dir>/app/outputs/apk/debug/`.
+
+Hinweis: Die Compose-BOM steht auf `2026.09.00`, weil neuere Versionen
+compileSdk 37.1 verlangen, installiert ist 37.0.
+
+Offene Punkte und Ideen: [FEATURE-PAPIER.md, Abschnitt 8 „Android“](../FEATURE-PAPIER.md).
+
+## Lizenz
+
+GPLv3 wie Strawberrytag und Strawberry (`../COPYING`). Teile der Tag-Logik
+sind aus dem Desktop-Code portiert.

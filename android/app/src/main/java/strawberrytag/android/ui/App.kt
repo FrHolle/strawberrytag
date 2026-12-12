@@ -1,0 +1,151 @@
+package strawberrytag.android.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import strawberrytag.android.AppModel
+import strawberrytag.android.data.Album
+import strawberrytag.android.data.Group
+import strawberrytag.android.data.Song
+import strawberrytag.android.tagging.TagEditorModel
+import strawberrytag.android.ui.theme.StrawberryTheme
+import strawberrytag.android.ui.theme.seedFromCover
+
+private sealed interface Page {
+    data class AlbumPage(val album: Album) : Page
+    data class GroupPage(val title: String, val group: Group) : Page
+}
+
+@Composable
+fun App(app: AppModel = viewModel(), tagModel: TagEditorModel = viewModel()) {
+    val snapshot by app.snapshot.collectAsState()
+    val playerState by app.player.state.collectAsState()
+    var tab by rememberSaveable { mutableStateOf(0) }
+    val stack = remember { mutableStateListOf<Page>() }
+    var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var spinning by remember { mutableStateOf(app.prefs.spinningDisc) }
+    val tagState by tagModel.state.collectAsState()
+
+    LaunchedEffect(Unit) {
+        tagModel.onSaved = { saved -> app.reload(saved) }
+    }
+
+    // Farben aus dem Cover des laufenden Titels.
+    val currentUri = artworkUriFor(playerState.current?.mediaId) ?: playerState.current?.uri
+    val coverBitmap = rememberArtwork(currentUri, 128, playerState.artworkData)
+    val seed = remember(coverBitmap) { if (app.prefs.coverColors) seedFromCover(coverBitmap) else null }
+    val currentSong = playerState.current?.mediaId?.let(app::songById)
+
+    val actions = remember(app) {
+        object : LibraryActions {
+            override fun play(songs: List<Song>, index: Int, shuffle: Boolean) = app.player.play(songs, index, shuffle)
+            override fun playNext(songs: List<Song>) = app.player.playNext(songs)
+            override fun enqueue(songs: List<Song>) = app.player.enqueue(songs)
+            override fun editTags(songs: List<Song>) { if (songs.isNotEmpty()) { tagModel.open(songs); editing = true } }
+            override fun openAlbum(album: Album) { stack.add(Page.AlbumPage(album)) }
+            override fun openGroup(title: String, group: Group) { stack.add(Page.GroupPage(title, group)) }
+        }
+    }
+
+    StrawberryTheme(seed) {
+        val bottomPadding = if (playerState.hasMedia) 88.dp else 0.dp
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        AnimatedContent(stack.lastOrNull() to tab, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }, label = "page") { (page, t) ->
+                            when (page) {
+                                is Page.AlbumPage -> {
+                                    // Nach dem Speichern die frischen Daten des Albums zeigen.
+                                    val album = snapshot.albums.firstOrNull { it.id == page.album.id } ?: page.album
+                                    SongListScreen(
+                                        album.title, listOf(album.artist, album.year.takeIf { it > 0 }?.toString().orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
+                                        album.songs, album.coverSong.uri, numbered = true, playerState.current?.mediaId, actions,
+                                        onBack = { stack.removeAt(stack.lastIndex) }, bottomPadding,
+                                    )
+                                }
+                                is Page.GroupPage -> {
+                                    val ids = page.group.songs.map { it.id }.toSet()
+                                    val songs = snapshot.songs.filter { it.id in ids }.ifEmpty { page.group.songs }
+                                    SongListScreen(
+                                        page.title, page.group.name.substringBeforeLast('/', ""), songs, null, numbered = false,
+                                        playerState.current?.mediaId, actions, onBack = { stack.removeAt(stack.lastIndex) }, bottomPadding,
+                                    )
+                                }
+                                null -> when (t) {
+                                    0 -> LibraryScreen(snapshot, playerState.current?.mediaId, actions, bottomPadding)
+                                    else -> TagWorkshopScreen(snapshot, onOpen = { title, g -> stack.add(Page.GroupPage(title, g)) }, bottomPadding)
+                                }
+                            }
+                        }
+                        MiniPlayer(playerState, app.player, onExpand = { nowPlaying = true }, Modifier.align(Alignment.BottomCenter))
+                    }
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        NavigationBarItem(tab == 0, { tab = 0; stack.clear() }, { Icon(Icons.Rounded.LibraryMusic, null) }, label = { Text("Bibliothek") })
+                        NavigationBarItem(tab == 1, { tab = 1; stack.clear() }, { Icon(Icons.Rounded.Sell, null) }, label = { Text("Tag-Werkstatt") })
+                    }
+                }
+
+                AnimatedVisibility(
+                    nowPlaying && playerState.hasMedia,
+                    enter = slideInVertically(tween(350)) { it } + fadeIn(),
+                    exit = slideOutVertically(tween(300)) { it } + fadeOut(),
+                ) {
+                    NowPlayingScreen(
+                        playerState, app.player, currentSong,
+                        spinningDisc = spinning,
+                        onSpinningDiscChange = { spinning = it; app.prefs.spinningDisc = it },
+                        onCollapse = { nowPlaying = false },
+                        onEditTags = { actions.editTags(listOf(it)) },
+                    )
+                }
+
+                AnimatedVisibility(editing, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                    // Die obere Leiste des Editors berücksichtigt die Statusleiste selbst.
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+                        TagEditorScreen(tagModel, tagState, app.prefs, onClose = { editing = false })
+                    }
+                }
+            }
+        }
+
+        BackHandler(enabled = !editing && (nowPlaying || stack.isNotEmpty())) {
+            if (nowPlaying) nowPlaying = false else stack.removeAt(stack.lastIndex)
+        }
+    }
+}

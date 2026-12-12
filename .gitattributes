@@ -1,0 +1,2 @@
+# Die Android-App gehört nicht in die Quellarchive der Desktop-Releases.
+android/ export-ignore

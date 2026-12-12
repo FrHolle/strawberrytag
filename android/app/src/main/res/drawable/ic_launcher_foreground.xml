@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Frucht -->
+    <path android:fillColor="#E0384E"
+        android:pathData="M54,40 C70,38 80,46 78,60 C76,74 64,86 54,88 C44,86 32,74 30,60 C28,46 38,38 54,40 Z" />
+    <!-- Kerne -->
+    <path android:fillColor="#FFD9DE"
+        android:pathData="M44,54 a1.8,2.6 0 1,0 0.1,0 Z M56,52 a1.8,2.6 0 1,0 0.1,0 Z M66,56 a1.8,2.6 0 1,0 0.1,0 Z M48,66 a1.8,2.6 0 1,0 0.1,0 Z M60,66 a1.8,2.6 0 1,0 0.1,0 Z M54,77 a1.8,2.6 0 1,0 0.1,0 Z" />
+    <!-- Blätter -->
+    <path android:fillColor="#3FA34D"
+        android:pathData="M54,42 L44,32 L52,36 L54,26 L56,36 L64,32 Z" />
+    <!-- Etikett mit Schnur -->
+    <path android:strokeColor="#F3E9E0" android:strokeWidth="1.6" android:fillColor="#00000000"
+        android:pathData="M60,30 C66,26 70,26 72,30" />
+    <path android:fillColor="#F3E9E0"
+        android:pathData="M70,28 L84,28 L88,34 L84,40 L70,40 Z" />
+    <path android:fillColor="#1A1012"
+        android:pathData="M73,33 L81,33 L81,35 L73,35 Z" />
+</vector>

@@ -1,0 +1,488 @@
+package strawberrytag.android.ui
+
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TextSnippet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import strawberrytag.android.Prefs
+import strawberrytag.android.data.formatDuration
+import strawberrytag.android.tagging.MbRelease
+import strawberrytag.android.tagging.MbReleaseDetail
+import strawberrytag.android.tagging.Multi
+import strawberrytag.android.tagging.MusicBrainz
+import strawberrytag.android.tagging.TagActions
+import strawberrytag.android.tagging.TagEditorModel
+import strawberrytag.android.tagging.TagEditorState
+import strawberrytag.android.tagging.TagFields
+
+private enum class Tool { FilenameToTag, TagToFilename, TagToTag, Actions, MusicBrainz }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TagEditorScreen(model: TagEditorModel, state: TagEditorState, prefs: Prefs, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var tool by remember { mutableStateOf<Tool?>(null) }
+    var confirmClose by remember { mutableStateOf(false) }
+    val single = state.entries.size == 1
+
+    val writeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) model.save()
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+        context.contentResolver.openInputStream(uri)?.use { model.setCover(it.readBytes(), mime) }
+    }
+
+    fun close() { if (state.modifiedCount > 0) confirmClose = true else onClose() }
+    BackHandler { close() }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopAppBar(
+            title = {
+                Column {
+                    Text("Tags", maxLines = 1)
+                    Text(
+                        if (single) state.entries.firstOrNull()?.song?.displayName.orEmpty() else "${state.entries.size} Dateien",
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            navigationIcon = { IconButton(onClick = ::close) { Icon(Icons.Rounded.Close, "Schließen") } },
+            actions = {
+                IconButton(onClick = model::undo, enabled = state.canUndo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Rückgängig") }
+                IconButton(onClick = model::redo, enabled = state.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Wiederherstellen") }
+                Button(
+                    onClick = { model.writeRequest()?.let { writeLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build()) } },
+                    enabled = state.modifiedCount > 0 && !state.saving,
+                    modifier = Modifier.padding(end = 8.dp),
+                ) {
+                    if (state.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text(if (state.modifiedCount > 0) "Speichern (${state.modifiedCount})" else "Speichern")
+                }
+            },
+        )
+
+        if (state.loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Column
+        }
+
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp)) {
+            item {
+                CoverCard(state, onPick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onRemove = model::removeCover)
+                Spacer(Modifier.height(12.dp))
+                // Werkzeuge wie im Konverter-Menü der Desktop-Tag-Tabelle.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip({ tool = Tool.FilenameToTag }, { Text("Dateiname → Tag") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) })
+                    AssistChip({ tool = Tool.TagToFilename }, { Text("Tag → Dateiname") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) })
+                    AssistChip({ tool = Tool.TagToTag }, { Text("Tag → Tag") }, leadingIcon = { Icon(Icons.Rounded.TextSnippet, null) })
+                    AssistChip({ tool = Tool.Actions }, { Text("Aktionen") }, leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null) })
+                    AssistChip({ tool = Tool.MusicBrainz }, { Text("MusicBrainz") }, leadingIcon = { Icon(Icons.Rounded.CloudDownload, null) })
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            items(TagFields.form) { field ->
+                FieldEditor(field, state.shared(field), state.isFieldModified(field), multi = !single) { model.setField(field, it) }
+            }
+            if (single) {
+                item { FieldEditor(TagFields.FILENAME, state.shared(TagFields.FILENAME), state.isFieldModified(TagFields.FILENAME), multi = false) { model.setField(TagFields.FILENAME, it) } }
+                item { FieldEditor("lyrics", state.shared("lyrics"), state.isFieldModified("lyrics"), multi = false, lines = 6) { model.setField("lyrics", it) } }
+            }
+            if (!single) {
+                item {
+                    Text("Dateien", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                }
+                items(state.entries, key = { it.song.id }) { e ->
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (e.isModified) "*" else " ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, modifier = Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.value(TagFields.FILENAME) + "." + e.song.fileExtension, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (e.changes.containsKey(TagFields.FILENAME)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                            Text("${e.value("track")} · ${e.value("artist")} – ${e.value("title")}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    tool?.let { t ->
+        ModalBottomSheet(
+            onDismissRequest = { tool = null; model.clearPreview() },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            when (t) {
+                Tool.FilenameToTag -> ConverterSheet(
+                    "Dateiname → Tag", "Muster", "filename_to_tag",
+                    listOf("%track% - %artist% - %title%", "%artist% - %title%", "%artist%/%album%/%track% %title%", "%track%. %title%"),
+                    "%dummy% überspringt Teile, / greift auf Ordner zu.", state, prefs,
+                    onPreview = model::previewFilenameToTag, onApply = { model.applyFilenameToTag(it); tool = null },
+                )
+                Tool.TagToFilename -> ConverterSheet(
+                    "Tag → Dateiname", "Format", "tag_to_filename",
+                    listOf("%track2% - %artist% - %title%", "%artist% - %title%", "%track2% %title%"),
+                    "%track2% und %disc2% sind zweistellig. Umbenannt wird beim Speichern, die Datei bleibt im Ordner.", state, prefs,
+                    onPreview = model::previewTagToFilename, onApply = { model.applyTagToFilename(it); tool = null },
+                )
+                Tool.TagToTag -> TagToTagSheet(state, prefs, model) { tool = null }
+                Tool.Actions -> ActionsSheet(state, prefs, model) { tool = null }
+                Tool.MusicBrainz -> MusicBrainzSheet(state, model) { tool = null }
+            }
+        }
+    }
+
+    state.message?.let { msg ->
+        if (msg.startsWith("Fehler")) {
+            AlertDialog(onDismissRequest = model::consumeMessage, confirmButton = { TextButton(onClick = model::consumeMessage) { Text("OK") } }, text = { Text(msg) })
+        } else {
+            LaunchedEffect(msg) { kotlinx.coroutines.delay(2500); model.consumeMessage() }
+            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
+                    Text(msg, Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+                }
+            }
+        }
+    }
+    if (confirmClose) {
+        AlertDialog(
+            onDismissRequest = { confirmClose = false },
+            title = { Text("Änderungen verwerfen?") },
+            text = { Text("${state.modifiedCount} Datei(en) haben ungespeicherte Änderungen.") },
+            confirmButton = { TextButton(onClick = { confirmClose = false; onClose() }) { Text("Verwerfen") } },
+            dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Weiter bearbeiten") } },
+        )
+    }
+}
+
+@Composable
+private fun CoverCard(state: TagEditorState, onPick: () -> Unit, onRemove: () -> Unit) {
+    val covers = state.entries.map { it.cover }
+    val same = covers.all { a -> covers.first()?.contentEquals(a) ?: (a == null) }
+    val modified = state.entries.any { it.coverChange != strawberrytag.android.tagging.CoverChange.Keep }
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            ArtworkImage(null, Modifier.size(96.dp), RoundedCornerShape(16.dp), data = covers.firstOrNull())
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        !same -> "Unterschiedliche Cover <keep>"
+                        covers.firstOrNull() == null -> "Kein eingebettetes Cover"
+                        else -> "Eingebettetes Cover"
+                    } + if (modified) " *" else "",
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (modified) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onPick) { Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Bild") }
+                    OutlinedButton(onClick = onRemove, enabled = covers.any { it != null }) { Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp)) }
+                }
+            }
+        }
+    }
+}
+
+/** Ein Feld des Feld-Panels; übernommen wird mit „Fertig“ oder beim Verlassen des Feldes. */
+@Composable
+private fun FieldEditor(field: String, shared: String, modified: Boolean, multi: Boolean, lines: Int = 1, onCommit: (String) -> Unit) {
+    var text by remember(shared) { mutableStateOf(shared) }
+    var menu by remember { mutableStateOf(false) }
+    val commit = { if (text != shared) onCommit(text) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text(TagFields.label(field) + if (modified) " *" else "", fontWeight = if (modified) FontWeight.Bold else null) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .onFocusChanged { if (!it.isFocused) commit() }
+            .let { if (lines > 1) it.heightIn(min = 140.dp) else it },
+        singleLine = lines == 1,
+        minLines = lines,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (field in TagFields.numeric) KeyboardType.Number else KeyboardType.Text,
+            imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default,
+        ),
+        keyboardActions = KeyboardActions(onDone = { commit() }),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = if (modified) MaterialTheme.colorScheme.error else if (text == Multi.KEEP) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        ),
+        trailingIcon = if (multi) ({
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Optionen") }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("<keep> – Werte behalten") }, onClick = { text = shared; menu = false })
+                    DropdownMenuItem(text = { Text("<blank> – Feld leeren") }, onClick = { text = ""; onCommit(Multi.BLANK); menu = false })
+                }
+            }
+        }) else null,
+        shape = RoundedCornerShape(14.dp),
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConverterSheet(
+    title: String, label: String, key: String, defaults: List<String>, hint: String,
+    state: TagEditorState, prefs: Prefs,
+    onPreview: (String) -> Unit, onApply: (String) -> Unit,
+) {
+    val recent = remember { prefs.recent(key, defaults) }
+    var pattern by remember { mutableStateOf(recent.first()) }
+    LaunchedEffect(pattern) { onPreview(pattern) }
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(pattern, { pattern = it }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(14.dp))
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            recent.forEach { r -> FilterChip(selected = r == pattern, onClick = { pattern = r }, label = { Text(r, maxLines = 1) }) }
+        }
+        PreviewList(state)
+        Button(
+            onClick = { prefs.remember(key, pattern, defaults); onApply(pattern) },
+            enabled = state.preview.any { it.second.isNotEmpty() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Übernehmen (${state.preview.count { it.second.isNotEmpty() }} Dateien)") }
+    }
+}
+
+@Composable
+private fun PreviewList(state: TagEditorState) {
+    Text("Vorschau", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+        items(state.preview) { (file, changes) ->
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Text(file, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (changes.isEmpty()) "– passt nicht / keine Änderung" else changes.entries.joinToString("  ·  ") { "${TagFields.label(it.key)}: ${it.value}" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (changes.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                )
+            }
+            HorizontalDivider()
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagToTagSheet(state: TagEditorState, prefs: Prefs, model: TagEditorModel, onDone: () -> Unit) {
+    val defaults = listOf("%title% (%year%)", "%artist%", "%album% [%year%]")
+    val recent = remember { prefs.recent("tag_to_tag", defaults) }
+    var target by remember { mutableStateOf("title") }
+    var format by remember { mutableStateOf(recent.first()) }
+    LaunchedEffect(target, format) { model.previewTagToTag(target, format) }
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Text("Tag → Tag", style = MaterialTheme.typography.titleLarge)
+        Text("Zielfeld", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TagFields.form.forEach { f -> FilterChip(selected = f == target, onClick = { target = f }, label = { Text(TagFields.label(f)) }) }
+        }
+        OutlinedTextField(format, { format = it }, Modifier.fillMaxWidth(), label = { Text("Format") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            recent.forEach { r -> FilterChip(selected = r == format, onClick = { format = r }, label = { Text(r) }) }
+        }
+        PreviewList(state)
+        Button(onClick = { prefs.remember("tag_to_tag", format, defaults); model.applyTagToTag(target, format); onDone() }, modifier = Modifier.fillMaxWidth()) { Text("Übernehmen") }
+    }
+}
+
+@Composable
+private fun ActionsSheet(state: TagEditorState, prefs: Prefs, model: TagEditorModel, onDone: () -> Unit) {
+    val groups = remember { prefs.actionGroups }
+    var selected by remember { mutableStateOf<TagActions.Group?>(null) }
+    LaunchedEffect(selected) { selected?.let(model::previewGroup) ?: model.clearPreview() }
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Text("Aktionen", style = MaterialTheme.typography.titleLarge)
+        Text("Gleiches Format wie die Aktionsgruppen am Desktop.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        groups.forEach { g ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (g == selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selected = g },
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(g.name, fontWeight = FontWeight.SemiBold)
+                    g.actions.forEach { a -> Text("• " + a.description(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+        }
+        if (selected != null) {
+            PreviewList(state)
+            Button(onClick = { selected?.let(model::runGroup); onDone() }, modifier = Modifier.fillMaxWidth(), enabled = state.preview.any { it.second.isNotEmpty() }) {
+                Text("Ausführen (${state.preview.count { it.second.isNotEmpty() }} Dateien)")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MusicBrainzSheet(state: TagEditorState, model: TagEditorModel, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var artist by remember { mutableStateOf(state.shared("albumartist").takeUnless { it == Multi.KEEP || it.isBlank() } ?: state.shared("artist").takeUnless { it == Multi.KEEP }.orEmpty()) }
+    var album by remember { mutableStateOf(state.shared("album").takeUnless { it == Multi.KEEP }.orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var releases by remember { mutableStateOf<List<MbRelease>>(emptyList()) }
+    var detail by remember { mutableStateOf<MbReleaseDetail?>(null) }
+    var fields by remember { mutableStateOf(setOf("title", "artist", "album", "albumartist", "track", "disc", "year")) }
+    var withCover by remember { mutableStateOf(true) }
+
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Text("MusicBrainz", style = MaterialTheme.typography.titleLarge)
+        Text("Ohne Anmeldung. Gesendet werden nur Interpret und Album.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val d = detail
+        if (d == null) {
+            OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth(), label = { Text("Interpret") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+            OutlinedTextField(album, { album = it }, Modifier.fillMaxWidth(), label = { Text("Album") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+            Button(
+                onClick = {
+                    busy = true; error = null
+                    scope.launch {
+                        runCatching { MusicBrainz.searchReleases(artist, album) }
+                            .onSuccess { releases = it }.onFailure { error = it.message }
+                        busy = false
+                    }
+                },
+                enabled = !busy, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            ) { Text("Suchen") }
+            if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(releases, key = { it.id }) { r ->
+                    Column(
+                        Modifier.fillMaxWidth().clickable {
+                            busy = true
+                            scope.launch {
+                                runCatching { MusicBrainz.release(r.id) }.onSuccess { detail = it }.onFailure { error = it.message }
+                                busy = false
+                            }
+                        }.padding(vertical = 8.dp),
+                    ) {
+                        Text("${r.artist} – ${r.title}", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            listOf(r.date, r.country, r.format, "${r.trackCount} Titel", r.label).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalDivider()
+                }
+            }
+        } else {
+            Text("${d.release.artist} – ${d.release.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+            Text("Zuordnung nach Titelnummer (sonst Reihenfolge). ${state.entries.size} Dateien, ${d.tracks.size} Titel.", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("title", "artist", "album", "albumartist", "track", "disc", "year").forEach { f ->
+                    FilterChip(selected = f in fields, onClick = { fields = if (f in fields) fields - f else fields + f }, label = { Text(TagFields.label(f)) })
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(withCover, { withCover = it }); Text("Cover einbetten (Cover Art Archive)")
+            }
+            LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                items(d.tracks) { t ->
+                    Text(
+                        "${if (d.discCount > 1) "${t.disc}." else ""}${t.position}  ${t.title}  ·  ${formatDuration(t.lengthMs)}",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                OutlinedButton(onClick = { detail = null }) { Text("Zurück") }
+                Button(
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            val cover = if (withCover) MusicBrainz.cover(d.release.id) else null
+                            model.applyRelease(d, fields, cover)
+                            busy = false
+                            onDone()
+                        }
+                    },
+                    enabled = !busy, modifier = Modifier.weight(1f),
+                ) { Text(if (busy) "Lade Cover …" else "In die Tags übernehmen") }
+            }
+        }
+    }
+}

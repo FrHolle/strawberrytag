@@ -59,8 +59,9 @@ Tests in `app/src/test`.
 
 Kein Konto, keine Telemetrie, keine Werbe- oder Analysebibliotheken.
 Keine Android-Cloud-Sicherung der Einstellungen (`data_extraction_rules.xml`).
-MusicBrainz bekommt nur die Suchbegriffe und einen allgemeinen
-Programmnamen als User-Agent.
+MusicBrainz bekommt nur die Suchbegriffe und den Programmnamen mit der
+öffentlichen Projektadresse als User-Agent; ohne Kontaktangabe lehnt der
+Dienst Anfragen ab.
 
 ## Bauen
 

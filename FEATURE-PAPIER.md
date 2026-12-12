@@ -249,9 +249,8 @@ Der Inhalt von PR A und PR 9 (Cover-Formate) ist in `master` und seit tag1 im Re
 
 - Auf einem Pixel 7 Pro (Android 17) getestet: Bibliothek, Player, Tag-Editor, Dateiname → Tag, Aktionen,
   Speichern (MP3, FLAC), Umbenennen, Cover einbetten, synchronisierter Songtext (LRC in `USLT`),
-  Warteschlange (springen, verschieben, entfernen) und Sleep-Timer.
-- MusicBrainz antwortet mit 503: Der Dienst verlangt im User-Agent eine Kontaktangabe (z. B. die
-  Projektadresse). Offen ist, welche Angabe die App dort senden soll.
+  Warteschlange (springen, verschieben, entfernen), Sleep-Timer, MusicBrainz (Suche, Titelliste,
+  Übernahme mit Cover) und das Widget in allen drei Varianten.
 - Texte stehen direkt im Code (nur Deutsch), noch keine `strings.xml`.
 - Wiedergabelisten, Equalizer, ReplayGain.
 - Wiedergabestand nach Neustart und Hörpositionen pro Werk: `releases/KONZEPT-hoerpositionen.md`.

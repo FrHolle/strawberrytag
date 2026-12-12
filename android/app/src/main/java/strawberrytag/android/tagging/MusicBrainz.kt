@@ -28,33 +28,44 @@ data class MbReleaseDetail(val release: MbRelease, val tracks: List<MbTrack>, va
 /**
  * MusicBrainz ohne Anmeldung, gedrosselt auf eine Anfrage pro Sekunde wie am Desktop.
  * Es wird nur gesendet, was man sucht (Interpret, Album), keine Gerätedaten.
+ * MusicBrainz verlangt im User-Agent eine Kontaktangabe, sonst kommt 503;
+ * dafür steht dort die öffentliche Projektadresse.
  */
 object MusicBrainz {
     private const val BASE = "https://musicbrainz.org/ws/2"
-    private const val USER_AGENT = "StrawberrytagAndroid/0.1.0"
+    private const val USER_AGENT = "StrawberrytagAndroid/0.1.0 ( https://github.com/FrHolle/strawberrytag )"
     private val mutex = Mutex()
     private var last = 0L
 
     private suspend fun get(url: String): JSONObject = mutex.withLock {
-        val wait = 1100 - (System.currentTimeMillis() - last)
-        if (wait > 0) delay(wait)
-        try {
-            withContext(Dispatchers.IO) {
-                val conn = URL(url).openConnection() as HttpURLConnection
-                conn.setRequestProperty("User-Agent", USER_AGENT)
-                conn.setRequestProperty("Accept", "application/json")
-                conn.connectTimeout = 15000
-                conn.readTimeout = 20000
-                try {
-                    if (conn.responseCode != 200) error("MusicBrainz antwortet mit ${conn.responseCode}")
-                    JSONObject(conn.inputStream.bufferedReader().readText())
-                } finally {
-                    conn.disconnect()
+        // 503 heißt bei MusicBrainz meist „zu viele Anfragen“: bis zu zweimal mit längerer Pause wiederholen.
+        var attempt = 0
+        while (true) {
+            val wait = 1100L * (1 shl attempt) - (System.currentTimeMillis() - last)
+            if (wait > 0) delay(wait)
+            val (code, body) = try {
+                withContext(Dispatchers.IO) {
+                    val conn = URL(url).openConnection() as HttpURLConnection
+                    conn.setRequestProperty("User-Agent", USER_AGENT)
+                    conn.setRequestProperty("Accept", "application/json")
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 20000
+                    try {
+                        val c = conn.responseCode
+                        c to (if (c == 200) conn.inputStream.bufferedReader().readText() else null)
+                    } finally {
+                        conn.disconnect()
+                    }
                 }
+            } finally {
+                last = System.currentTimeMillis()
             }
-        } finally {
-            last = System.currentTimeMillis()
+            if (body != null) return@withLock JSONObject(body)
+            if (code != 503 || attempt >= 2) error("MusicBrainz antwortet mit $code")
+            attempt++
         }
+        @Suppress("UNREACHABLE_CODE")
+        error("unerreichbar")
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

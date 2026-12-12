@@ -9,6 +9,14 @@ Die Änderungen werden vor dem Speichern angezeigt und sind bis zum Speichern r�
 
 > **Hinweis:** Strawberrytag schreibt direkt in die Musikdateien. Vor dem Speichern eine Sicherung anlegen.
 
+## Screenshots
+
+![Hauptfenster mit Kontextansicht: Cover und Songtext neben der Wiedergabeliste](docs/screenshots/hauptfenster-kontext.png)
+
+| Miniplayer mit Spektrogramm | Miniplayer mit Balken-Analyzer |
+|---|---|
+| ![Miniplayer mit Spektrogramm](docs/screenshots/miniplayer-spektrogramm.png) | ![Miniplayer mit Balken-Analyzer](docs/screenshots/miniplayer-balken.png) |
+
 ## Funktionen
 
 | Bereich | Kurzbeschreibung | Kürzel |
